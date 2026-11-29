@@ -12,10 +12,12 @@ import {
   type StripeCustomerId,
   type StripePaymentIntentId,
   type StripePaymentMethodId,
+  type StripeSetupIntentId,
 } from '../common/stripe-ids';
 import type { EnvironmentVariables } from '../config/env.validation';
 import { StripeMisconfiguredError, StripeRejectedError, StripeUnavailableError } from '../common/stripe-errors';
 import {
+  SETUP_INTENT_STATUSES,
   StripeGateway,
   type AuthorizeHoldInput,
   type ConnectAccountSnapshot,
@@ -25,6 +27,8 @@ import {
   type OnboardingLink,
   type PaymentMethodSnapshot,
   type SetupIntentHandle,
+  type SetupIntentSnapshot,
+  type SetupIntentStatus,
   type StripeEvent,
   type WebhookChannel,
 } from './stripe-gateway';
@@ -36,6 +40,7 @@ const MILLIS_PER_SECOND = 1000;
 const MAX_NETWORK_RETRIES = 2;
 const REQUEST_TIMEOUT_MS = 20_000;
 const MISCONFIGURED_ERROR_TYPES: ReadonlySet<string> = new Set(['StripeAuthenticationError', 'StripePermissionError']);
+const KNOWN_SETUP_INTENT_STATUSES: ReadonlySet<string> = new Set(SETUP_INTENT_STATUSES);
 const REJECTED_ERROR_TYPES: ReadonlySet<string> = new Set([
   'StripeCardError',
   'StripeInvalidRequestError',
@@ -43,6 +48,10 @@ const REJECTED_ERROR_TYPES: ReadonlySet<string> = new Set([
 ]);
 const HOLD_CURRENCY = 'usd';
 const UNUSABLE_PAYMENT_METHOD_PARAMS: ReadonlySet<string> = new Set(['payment_method']);
+
+function isKnownSetupIntentStatus(status: string): status is SetupIntentStatus {
+  return KNOWN_SETUP_INTENT_STATUSES.has(status);
+}
 
 function secondsToDate(epochSeconds: number): Date {
   return new Date(epochSeconds * MILLIS_PER_SECOND);
@@ -137,6 +146,38 @@ export class StripeAdapter implements StripeGateway {
     return {
       id: this.brandReturnedId('setup intent', intent.id, stripeSetupIntentId),
       clientSecret: intent.client_secret,
+    };
+  }
+
+  async retrieveSetupIntent(setupIntentId: StripeSetupIntentId): Promise<SetupIntentSnapshot> {
+    const intent = await this.call('retrieveSetupIntent', () => this.client.setupIntents.retrieve(setupIntentId));
+
+    if (intent.client_secret == null) {
+      this.logger.error(`Stripe setup intent ${intent.id} has no client secret`);
+
+      throw new StripeUnavailableError();
+    }
+
+    if (!isKnownSetupIntentStatus(intent.status)) {
+      this.logger.error(`Stripe setup intent ${intent.id} has an unknown status ${intent.status}`);
+
+      throw new StripeUnavailableError();
+    }
+
+    const rawCustomerId = typeof intent.customer === 'string' ? intent.customer : (intent.customer?.id ?? null);
+    const rawPaymentMethodId =
+      typeof intent.payment_method === 'string' ? intent.payment_method : (intent.payment_method?.id ?? null);
+
+    return {
+      id: this.brandReturnedId('setup intent', intent.id, stripeSetupIntentId),
+      clientSecret: intent.client_secret,
+      status: intent.status,
+      customerId: rawCustomerId == null ? null : this.brandReturnedId('customer', rawCustomerId, stripeCustomerId),
+      paymentMethodId:
+        rawPaymentMethodId == null
+          ? null
+          : this.brandReturnedId('payment method', rawPaymentMethodId, stripePaymentMethodId),
+      paymentMethodTypes: intent.payment_method_types,
     };
   }
 
