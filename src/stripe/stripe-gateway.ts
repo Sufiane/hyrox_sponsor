@@ -46,6 +46,26 @@ export type SetupIntentHandle = {
   clientSecret: string;
 };
 
+export const SETUP_INTENT_STATUSES = [
+  'requires_payment_method',
+  'requires_confirmation',
+  'requires_action',
+  'processing',
+  'canceled',
+  'succeeded',
+] as const;
+
+export type SetupIntentStatus = (typeof SETUP_INTENT_STATUSES)[number];
+
+export type SetupIntentSnapshot = {
+  id: StripeSetupIntentId;
+  clientSecret: string;
+  status: SetupIntentStatus;
+  customerId: StripeCustomerId | null;
+  paymentMethodId: StripePaymentMethodId | null;
+  paymentMethodTypes: readonly string[];
+};
+
 export type PaymentMethodSnapshot = {
   id: StripePaymentMethodId;
   customerId: StripeCustomerId | null;
@@ -61,6 +81,7 @@ export abstract class StripeGateway {
   abstract retrieveAccount(accountId: StripeConnectAccountId): Promise<ConnectAccountSnapshot>;
   abstract createCustomer(input: CreateCustomerInput): Promise<StripeCustomerId>;
   abstract createSetupIntent(customerId: StripeCustomerId): Promise<SetupIntentHandle>;
+  abstract retrieveSetupIntent(setupIntentId: StripeSetupIntentId): Promise<SetupIntentSnapshot>;
   abstract retrievePaymentMethod(paymentMethodId: StripePaymentMethodId): Promise<PaymentMethodSnapshot>;
   abstract constructWebhookEvent(rawBody: Buffer, signature: string, channel: WebhookChannel): StripeEvent;
 }
