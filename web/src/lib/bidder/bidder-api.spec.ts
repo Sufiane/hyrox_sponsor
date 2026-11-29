@@ -70,4 +70,55 @@ describe('createBidderApi', () => {
       });
     });
   });
+
+  describe('reissueToken', () => {
+    beforeEach(() => {
+      fetchImpl.mockResolvedValue(
+        jsonResponse({ bidderToken: 'n.e.w', bidderTokenExpiresAt: '2026-11-29T00:00:00.000Z' }, 201),
+      );
+    });
+
+    describe('when a token is stored', () => {
+      it('posts the client secret with the token header', async () => {
+        await createBidderApi('http://api.test', fetchImpl).reissueToken('seti_1_secret_x', 'o.l.d');
+
+        expect(fetchImpl).toHaveBeenCalledWith('http://api.test/bidders/tokens', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-bidder-token': 'o.l.d' },
+          body: JSON.stringify({ setupIntentClientSecret: 'seti_1_secret_x' }),
+        });
+      });
+
+      it('returns the new token', async () => {
+        await expect(
+          createBidderApi('http://api.test', fetchImpl).reissueToken('seti_1_secret_x', 'o.l.d'),
+        ).resolves.toEqual({
+          ok: true,
+          value: { bidderToken: 'n.e.w', bidderTokenExpiresAt: '2026-11-29T00:00:00.000Z' },
+        });
+      });
+    });
+
+    describe('when no token is stored', () => {
+      it('omits the token header', async () => {
+        await createBidderApi('http://api.test', fetchImpl).reissueToken('seti_1_secret_x', null);
+
+        expect(fetchImpl.mock.calls[0][1]).toEqual(
+          expect.objectContaining({ headers: { 'content-type': 'application/json' } }),
+        );
+      });
+    });
+
+    describe('when the server rejects', () => {
+      beforeEach(() => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'bidder_token_required' }, 401));
+      });
+
+      it('returns the error code', async () => {
+        await expect(
+          createBidderApi('http://api.test', fetchImpl).reissueToken('seti_1_secret_x', 'o.l.d'),
+        ).resolves.toEqual({ ok: false, status: 401, code: 'bidder_token_required' });
+      });
+    });
+  });
 });
