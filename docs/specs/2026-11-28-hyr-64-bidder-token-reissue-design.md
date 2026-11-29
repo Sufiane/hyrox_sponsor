@@ -129,7 +129,7 @@ execute(input):
 - `bidder-api.ts`: `reissueToken(setupIntentClientSecret: string, token: string | null): Promise<ApiResult<BidderTokenResponse>>`, POST `${baseUrl}/bidders/tokens`, header `x-bidder-token` when the token is non-null.
 - `GuestCardCapture.svelte`: new phases `finalizing` and `finalize_failed`.
   - `save()` success: set `savedCard`, `phase = 'finalizing'`, call `finalize()`.
-  - `finalize()`: `api.reissueToken(clientSecret, tokenStore.get())`. ok -> `tokenStore.set(...)`, `phase = 'saved'`. `bidder_token_required` -> `token_required` (existing terminal message). Any other failure -> `finalize_failed` with message "Your card is saved, but we could not finish signing you in." and a "Try again" button that calls `finalize()` only (never a new setup intent).
+  - `finalize()`: `api.reissueToken(clientSecret, tokenStore.get())`. ok -> `tokenStore.set(...)`, `phase = 'saved'`. `bidder_token_required` -> `token_required` (existing terminal message). `card_not_saved` -> `declined` with its error message (retry starts a new setup intent, like a card decline). Any other failure -> `finalize_failed` with message "Your card is saved, but we could not finish signing you in." and a "Try again" button that calls `finalize()` only (never a new setup intent).
   - No automatic polling (inline sync makes the first call deterministic).
 - `bidder-errors.ts`: `setup_intent_not_succeeded`, `card_not_saved` messages.
 - `/dev/card` page unchanged (component props unchanged).
