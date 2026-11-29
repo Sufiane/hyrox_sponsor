@@ -47,7 +47,7 @@ describe.skipIf(!reachable)('setup_intent.succeeded webhook (postgres)', () => {
       retrievePaymentMethod,
     } as unknown as StripeGateway;
     const usecase = new SyncPaymentMethodUsecase(new SyncPaymentMethodUsecaseDb(prisma), gateway);
-    const bidders = new BidderService(new BidderDb(prisma), {} as never, usecase);
+    const bidders = new BidderService(new BidderDb(prisma), {} as never, usecase, {} as never);
     const registry = new StripeEventHandlerRegistry();
 
     new SetupIntentSucceededHandler(bidders, registry).onModuleInit();
