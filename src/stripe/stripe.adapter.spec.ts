@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   accountLinksCreate: vi.fn(),
   customersCreate: vi.fn(),
   setupIntentsCreate: vi.fn(),
+  setupIntentsRetrieve: vi.fn(),
   paymentMethodsRetrieve: vi.fn(),
   paymentIntentsCreate: vi.fn(),
   paymentIntentsCancel: vi.fn(),
@@ -35,7 +36,7 @@ vi.mock('stripe', () => ({
     accounts = { create: mocks.accountsCreate, retrieve: mocks.accountsRetrieve };
     accountLinks = { create: mocks.accountLinksCreate };
     customers = { create: mocks.customersCreate };
-    setupIntents = { create: mocks.setupIntentsCreate };
+    setupIntents = { create: mocks.setupIntentsCreate, retrieve: mocks.setupIntentsRetrieve };
     paymentMethods = { retrieve: mocks.paymentMethodsRetrieve };
     paymentIntents = {
       create: mocks.paymentIntentsCreate,
@@ -82,6 +83,18 @@ function capturable(overrides: Record<string, unknown> = {}): Record<string, unk
     id: 'pi_1',
     status: 'requires_capture',
     latest_charge: { payment_method_details: { card: { capture_before: 1_764_000_000 } } },
+    ...overrides,
+  };
+}
+
+function rawSetupIntent(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'seti_123',
+    client_secret: 'seti_123_secret_abc',
+    status: 'succeeded',
+    customer: 'cus_123',
+    payment_method: 'pm_123',
+    payment_method_types: ['card'],
     ...overrides,
   };
 }
@@ -401,6 +414,146 @@ describe('StripeAdapter', () => {
 
       it('maps to stripe_request_rejected', async () => {
         await expect(adapter.retrievePaymentMethod(PAYMENT_METHOD)).rejects.toBeInstanceOf(StripeRejectedError);
+      });
+    });
+  });
+
+  describe('when retrieving a setup intent', () => {
+    const SETUP_INTENT = stripeSetupIntentId('seti_123');
+
+    beforeEach(() => {
+      mocks.setupIntentsRetrieve.mockResolvedValue(rawSetupIntent());
+    });
+
+    it('retrieves by id', async () => {
+      await adapter.retrieveSetupIntent(SETUP_INTENT);
+
+      expect(mocks.setupIntentsRetrieve).toHaveBeenCalledWith('seti_123');
+    });
+
+    it('returns a snapshot with branded ids', async () => {
+      expect(await adapter.retrieveSetupIntent(SETUP_INTENT)).toEqual({
+        id: stripeSetupIntentId('seti_123'),
+        clientSecret: 'seti_123_secret_abc',
+        status: 'succeeded',
+        customerId: stripeCustomerId('cus_123'),
+        paymentMethodId: stripePaymentMethodId('pm_123'),
+        paymentMethodTypes: ['card'],
+      });
+    });
+
+    describe('when customer and payment method come back expanded', () => {
+      beforeEach(() => {
+        mocks.setupIntentsRetrieve.mockResolvedValue(
+          rawSetupIntent({ customer: { id: 'cus_456' }, payment_method: { id: 'pm_456' } }),
+        );
+      });
+
+      it('returns their branded ids', async () => {
+        expect(await adapter.retrieveSetupIntent(SETUP_INTENT)).toMatchObject({
+          customerId: 'cus_456',
+          paymentMethodId: 'pm_456',
+        });
+      });
+    });
+
+    describe('when customer and payment method are null', () => {
+      beforeEach(() => {
+        mocks.setupIntentsRetrieve.mockResolvedValue(rawSetupIntent({ customer: null, payment_method: null }));
+      });
+
+      it('returns null ids', async () => {
+        expect(await adapter.retrieveSetupIntent(SETUP_INTENT)).toMatchObject({
+          customerId: null,
+          paymentMethodId: null,
+        });
+      });
+    });
+
+    describe('when stripe returns no client secret', () => {
+      beforeEach(() => {
+        mocks.setupIntentsRetrieve.mockResolvedValue(rawSetupIntent({ client_secret: null }));
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.retrieveSetupIntent(SETUP_INTENT)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+
+      it('logs the setup intent id', async () => {
+        await adapter.retrieveSetupIntent(SETUP_INTENT).catch(() => undefined);
+
+        expect(logError).toHaveBeenCalledWith(expect.stringContaining('seti_123'));
+      });
+    });
+
+    describe('when stripe returns a malformed setup intent id', () => {
+      beforeEach(() => {
+        mocks.setupIntentsRetrieve.mockResolvedValue(rawSetupIntent({ id: 'xyz_1' }));
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.retrieveSetupIntent(SETUP_INTENT)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+
+      it('never logs the client secret', async () => {
+        await adapter.retrieveSetupIntent(SETUP_INTENT).catch(() => undefined);
+
+        expect(logError).toHaveBeenCalledWith(expect.stringContaining('malformed setup intent id'));
+        expect(JSON.stringify(logError.mock.calls)).not.toContain('secret_abc');
+      });
+    });
+
+    describe('when stripe returns a malformed customer id', () => {
+      beforeEach(() => {
+        mocks.setupIntentsRetrieve.mockResolvedValue(rawSetupIntent({ customer: 'xyz_1' }));
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.retrieveSetupIntent(SETUP_INTENT)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+
+    describe('when stripe returns a malformed payment method id', () => {
+      beforeEach(() => {
+        mocks.setupIntentsRetrieve.mockResolvedValue(rawSetupIntent({ payment_method: 'card_1' }));
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.retrieveSetupIntent(SETUP_INTENT)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+
+      it('never logs the client secret', async () => {
+        await adapter.retrieveSetupIntent(SETUP_INTENT).catch(() => undefined);
+
+        expect(logError).toHaveBeenCalledWith(expect.stringContaining('malformed payment method id'));
+        expect(JSON.stringify(logError.mock.calls)).not.toContain('secret_abc');
+      });
+    });
+
+    describe('when stripe returns an unknown status', () => {
+      beforeEach(() => {
+        mocks.setupIntentsRetrieve.mockResolvedValue(rawSetupIntent({ status: 'requires_capture' }));
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.retrieveSetupIntent(SETUP_INTENT)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+
+      it('logs the setup intent id and status', async () => {
+        await adapter.retrieveSetupIntent(SETUP_INTENT).catch(() => undefined);
+
+        expect(logError).toHaveBeenCalledWith(expect.stringContaining('seti_123'));
+        expect(logError).toHaveBeenCalledWith(expect.stringContaining('requires_capture'));
+      });
+    });
+
+    describe('when the setup intent does not exist', () => {
+      beforeEach(() => {
+        mocks.setupIntentsRetrieve.mockRejectedValue(stripeFailure('StripeInvalidRequestError'));
+      });
+
+      it('maps to stripe_request_rejected', async () => {
+        await expect(adapter.retrieveSetupIntent(SETUP_INTENT)).rejects.toBeInstanceOf(StripeRejectedError);
       });
     });
   });
@@ -818,6 +971,11 @@ describe('StripeAdapter', () => {
       'retrievePaymentMethod',
       mocks.paymentMethodsRetrieve,
       (adapter: StripeAdapter): Promise<unknown> => adapter.retrievePaymentMethod(stripePaymentMethodId('pm_123')),
+    ],
+    [
+      'retrieveSetupIntent',
+      mocks.setupIntentsRetrieve,
+      (adapter: StripeAdapter): Promise<unknown> => adapter.retrieveSetupIntent(stripeSetupIntentId('seti_123')),
     ],
   ])('%s error mapping', (_name, sdkMethod, invoke) => {
     describe.each([['StripeConnectionError'], ['StripeAPIError'], ['StripeRateLimitError']])(
