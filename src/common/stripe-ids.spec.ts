@@ -1,5 +1,6 @@
 import { InvalidValueError } from './domain-error';
 import {
+  setupIntentIdFromClientSecret,
   stripeConnectAccountId,
   stripeCustomerId,
   stripePaymentIntentId,
@@ -83,6 +84,28 @@ describe.each(cases)('$name', ({ build, prefix, code }) => {
       const value = `${prefix}${'a'.repeat(255 - prefix.length)}`;
 
       expect(build(value)).toBe(value);
+    });
+  });
+});
+
+describe('setupIntentIdFromClientSecret', () => {
+  describe('when the secret has the stripe shape', () => {
+    it('returns the setup intent id prefix', () => {
+      expect(setupIntentIdFromClientSecret('seti_1AbC_secret_XyZ')).toBe('seti_1AbC');
+    });
+  });
+
+  describe.each([
+    ['there is no secret marker', 'seti_1AbC'],
+    ['the id part is empty', '_secret_XyZ'],
+    ['the secret part is empty', 'seti_1AbC_secret_'],
+    ['the prefix is not seti_', 'pi_1AbC_secret_XyZ'],
+    ['the id part is only the prefix', 'seti__secret_XyZ'],
+  ])('when %s', (_label, raw) => {
+    it('throws stripe_setup_intent_client_secret_invalid', () => {
+      expect(() => setupIntentIdFromClientSecret(raw)).toThrow(
+        new InvalidValueError('stripe_setup_intent_client_secret_invalid'),
+      );
     });
   });
 });
