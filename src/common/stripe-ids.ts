@@ -8,6 +8,7 @@ export type StripeSetupIntentId = Brand<string, 'StripeSetupIntentId'>;
 export type StripePaymentMethodId = Brand<string, 'StripePaymentMethodId'>;
 
 const STRIPE_ID_MAX_LENGTH = 255;
+const CLIENT_SECRET_MARKER = '_secret_';
 
 function prefixedStripeId<T extends string>(value: string, prefix: string, code: string): T {
   const trimmed = value.trim();
@@ -37,4 +38,18 @@ export function stripeSetupIntentId(value: string): StripeSetupIntentId {
 
 export function stripePaymentMethodId(value: string): StripePaymentMethodId {
   return prefixedStripeId(value, 'pm_', 'stripe_payment_method_id_invalid');
+}
+
+export function setupIntentIdFromClientSecret(clientSecret: string): StripeSetupIntentId {
+  const markerAt = clientSecret.indexOf(CLIENT_SECRET_MARKER);
+
+  if (markerAt <= 0 || markerAt + CLIENT_SECRET_MARKER.length >= clientSecret.length) {
+    throw new InvalidValueError('stripe_setup_intent_client_secret_invalid');
+  }
+
+  try {
+    return stripeSetupIntentId(clientSecret.slice(0, markerAt));
+  } catch {
+    throw new InvalidValueError('stripe_setup_intent_client_secret_invalid');
+  }
 }
