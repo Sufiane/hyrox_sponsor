@@ -8,6 +8,11 @@ import {
   type CreatePaymentSetupResult,
 } from './usecases/create-payment-setup/create-payment-setup.usecase';
 import {
+  ReissueBidderTokenUsecase,
+  type ReissueBidderTokenInput,
+  type ReissueBidderTokenResult,
+} from './usecases/reissue-bidder-token/reissue-bidder-token.usecase';
+import {
   SyncPaymentMethodUsecase,
   type SyncPaymentMethodCommand,
   type SyncPaymentMethodOutcome,
@@ -23,10 +28,15 @@ export class BidderService {
     private readonly db: BidderDb,
     private readonly createPaymentSetupUsecase: CreatePaymentSetupUsecase,
     private readonly syncPaymentMethodUsecase: SyncPaymentMethodUsecase,
+    private readonly reissueBidderTokenUsecase: ReissueBidderTokenUsecase,
   ) {}
 
   createPaymentSetup(input: CreatePaymentSetupInput): Promise<CreatePaymentSetupResult> {
     return this.createPaymentSetupUsecase.execute(input);
+  }
+
+  reissueToken(input: ReissueBidderTokenInput): Promise<ReissueBidderTokenResult> {
+    return this.reissueBidderTokenUsecase.execute(input);
   }
 
   syncPaymentMethod(command: SyncPaymentMethodCommand): Promise<SyncPaymentMethodOutcome> {

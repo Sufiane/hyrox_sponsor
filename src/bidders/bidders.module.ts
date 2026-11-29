@@ -6,11 +6,18 @@ import { BidderDb } from './bidder.db';
 import { BidderService } from './bidder.service';
 import { SetupIntentSucceededHandler } from './setup-intent-succeeded.handler';
 import { CreatePaymentSetupModule } from './usecases/create-payment-setup/create-payment-setup.module';
+import { ReissueBidderTokenModule } from './usecases/reissue-bidder-token/reissue-bidder-token.module';
 import { SyncPaymentMethodModule } from './usecases/sync-payment-method/sync-payment-method.module';
 
 @Module({
   controllers: [BidderController],
-  imports: [BidderTokenModule, StripeModule, CreatePaymentSetupModule, SyncPaymentMethodModule],
+  imports: [
+    BidderTokenModule,
+    StripeModule,
+    CreatePaymentSetupModule,
+    SyncPaymentMethodModule,
+    ReissueBidderTokenModule,
+  ],
   providers: [BidderService, BidderDb, SetupIntentSucceededHandler],
   exports: [BidderService, BidderTokenModule],
 })

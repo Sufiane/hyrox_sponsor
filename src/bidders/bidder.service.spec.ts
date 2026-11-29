@@ -2,12 +2,14 @@ import { ConflictException, Logger, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { vi } from 'vitest';
+import type { BidderToken } from '../common/bidder-token';
 import { InvalidValueError } from '../common/domain-error';
 import type { BidderId } from '../common/ids';
 import type { StripeCustomerId, StripePaymentMethodId, StripeSetupIntentId } from '../common/stripe-ids';
 import { BidderService } from './bidder.service';
 import { BidderDb } from './bidder.db';
 import { CreatePaymentSetupUsecase } from './usecases/create-payment-setup/create-payment-setup.usecase';
+import { ReissueBidderTokenUsecase } from './usecases/reissue-bidder-token/reissue-bidder-token.usecase';
 import { SyncPaymentMethodUsecase } from './usecases/sync-payment-method/sync-payment-method.usecase';
 
 describe('BidderService', () => {
@@ -16,6 +18,7 @@ describe('BidderService', () => {
   let db: DeepMockProxy<BidderDb>;
   let usecase: DeepMockProxy<CreatePaymentSetupUsecase>;
   let syncUsecase: DeepMockProxy<SyncPaymentMethodUsecase>;
+  let reissueUsecase: DeepMockProxy<ReissueBidderTokenUsecase>;
   let service: BidderService;
   let warn: ReturnType<typeof vi.spyOn>;
 
@@ -23,6 +26,7 @@ describe('BidderService', () => {
     db = mockDeep<BidderDb>();
     usecase = mockDeep<CreatePaymentSetupUsecase>();
     syncUsecase = mockDeep<SyncPaymentMethodUsecase>();
+    reissueUsecase = mockDeep<ReissueBidderTokenUsecase>();
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -30,6 +34,7 @@ describe('BidderService', () => {
         { provide: BidderDb, useValue: db },
         { provide: CreatePaymentSetupUsecase, useValue: usecase },
         { provide: SyncPaymentMethodUsecase, useValue: syncUsecase },
+        { provide: ReissueBidderTokenUsecase, useValue: reissueUsecase },
       ],
     }).compile();
     service = moduleRef.get(BidderService);
@@ -37,6 +42,22 @@ describe('BidderService', () => {
 
   afterEach(() => {
     warn.mockRestore();
+  });
+
+  describe('reissueToken', () => {
+    describe('when called', () => {
+      it('delegates to the usecase', async () => {
+        const result = {
+          bidderToken: 'new.signed.token' as BidderToken,
+          bidderTokenExpiresAt: new Date('2026-11-29T00:00:00Z'),
+        };
+        const input = { bidderToken: 'old.signed.token', setupIntentClientSecret: 'seti_1_secret_abc' };
+        reissueUsecase.execute.mockResolvedValue(result);
+
+        expect(await service.reissueToken(input)).toBe(result);
+        expect(reissueUsecase.execute).toHaveBeenCalledWith(input);
+      });
+    });
   });
 
   describe('syncPaymentMethod', () => {
