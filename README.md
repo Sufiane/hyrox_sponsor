@@ -217,7 +217,7 @@ An in-process job (`AuctionSchedulerTask`, every 60 s) drives the auction lifecy
 - Throttle: 10 requests per minute per client IP, in-memory per instance, same caveats as bidding (`TRUST_PROXY_HOPS` must match the topology).
 - Env: `BIDDER_JWT_SECRET` (required, min 32 chars, must differ from `JWT_SECRET` and `STAFF_JWT_SECRET`) and `BIDDER_TOKEN_TTL_SECONDS` (default 86400).
 - Token version: `bidders.token_version` is bumped when a card is saved (HYR-60 writes the card columns and the bump in one UPDATE).
-- Bids require this token (HYR-11); a lost token locks an email that has a card until HYR-62.
+- Bids require this token (HYR-11). The token issued with the setup intent is stale once the card is saved; the client exchanges it for a current one via [Bidder token reissue (HYR-64)](#bidder-token-reissue-hyr-64). A token lost entirely still locks an email that has a card until HYR-62.
 - Known leak: `401 bidder_token_required` reveals that the email has a saved card; the throttle limits probing.
 - Spec: `docs/specs/2026-11-15-hyr-59-bidder-payment-setup-design.md`.
 
@@ -241,6 +241,28 @@ Platform webhook `setup_intent.succeeded` saves the bidder's card. Connect-chann
 
 - Follow-ups: replace card, `payment_method.detached`.
 - Spec: `docs/specs/2026-11-16-hyr-60-setup-intent-succeeded-sync-design.md`.
+
+## Bidder token reissue (HYR-64)
+
+`POST /bidders/tokens` exchanges the bidder token issued by `POST /bidders/setup-intents` for one carrying the bidder's current token version, after the card is saved. Proof of ownership is the setup intent's client secret.
+
+- Header `X-Bidder-Token`: required. The old token: signature, audience, issuer and expiry must verify and `sub` is the bidder. Upgrade-only: a reissued token cannot be exchanged again (version check is the last step, see below).
+- Body: `{ "setupIntentClientSecret": string }`, shape `seti_<id>_secret_<secret>`, max 255 chars. Unknown fields are rejected with `400 validation_failed`.
+- `201` response: `{ bidderToken, bidderTokenExpiresAt }` (ISO), with `Cache-Control: no-store`.
+- Checks, in order: token, secret shape, bidder has a Stripe customer, the intent retrieved from Stripe has that exact client secret (constant-time compare), belongs to that customer, is card-only and `succeeded`, then the saved card equals the intent's payment method, then the presented token's version is strictly lower than the bidder's `token_version` (read after any inline sync, since both are 0 before it). If the `setup_intent.succeeded` webhook has not landed yet, the card is synced inline (same first-card-wins write as HYR-60, so the version bump happens once).
+- Errors, as `{ statusCode, message: <code>, error }`:
+
+| Status | Code |
+|---|---|
+| 400 | `validation_failed` |
+| 401 | `bidder_token_required` (bad/expired/missing token, unknown bidder or no Stripe customer, version not lower than current, unknown or foreign setup intent, secret mismatch, not card-only, different card saved) |
+| 409 | `setup_intent_not_succeeded` (retry later), `card_not_saved` (inline sync could not store the card) |
+| 429 | throttled |
+| 502 | `stripe_unavailable`, `stripe_misconfigured` |
+
+- Throttle: 10 requests per minute per client IP, in-memory per instance, same caveats as setup intents.
+- Replay: not single-use. The same old token and secret can be exchanged again until the old token expires (`BIDDER_TOKEN_TTL_SECONDS`) or the saved card changes, so a client can retry after a lost response.
+- Spec: `docs/specs/2026-11-28-hyr-64-bidder-token-reissue-design.md`.
 
 ## Stripe (HYR-1)
 

@@ -4,7 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { BidderToken } from '../common/bidder-token';
-import { InvalidValueError, UnauthorizedError } from '../common/domain-error';
+import { ConflictError, InvalidValueError, UnauthorizedError } from '../common/domain-error';
 import { DomainErrorFilter } from '../common/domain-error.filter';
 import { applyTrustProxy } from '../common/trust-proxy';
 import { createValidationPipe } from '../common/validation-pipe';
@@ -14,6 +14,7 @@ import { BidderService } from './bidder.service';
 const WINDOW_MS = 60_000;
 const GLOBAL_LIMIT = 60;
 const SETUP_LIMIT = 10;
+const TOKEN_LIMIT = 10;
 
 const setupResult = {
   clientSecret: 'seti_secret',
@@ -21,15 +22,23 @@ const setupResult = {
   bidderTokenExpiresAt: new Date('2026-11-16T12:00:00.000Z'),
 };
 
-async function startApp(
-  createPaymentSetup: ReturnType<typeof vi.fn>,
-): Promise<{ app: NestExpressApplication; baseUrl: string }> {
+const reissueResult = {
+  bidderToken: 'new.signed.token' as BidderToken,
+  bidderTokenExpiresAt: new Date('2026-11-29T12:00:00.000Z'),
+};
+
+type BidderServiceMock = {
+  createPaymentSetup: ReturnType<typeof vi.fn>;
+  reissueToken: ReturnType<typeof vi.fn>;
+};
+
+async function startApp(service: BidderServiceMock): Promise<{ app: NestExpressApplication; baseUrl: string }> {
   const moduleRef = await Test.createTestingModule({
     imports: [ThrottlerModule.forRoot([{ ttl: WINDOW_MS, limit: GLOBAL_LIMIT }])],
     controllers: [BidderController],
     providers: [
       { provide: APP_GUARD, useClass: ThrottlerGuard },
-      { provide: BidderService, useValue: { createPaymentSetup } },
+      { provide: BidderService, useValue: service },
     ],
   }).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
@@ -42,12 +51,20 @@ async function startApp(
   return { app, baseUrl: await app.getUrl() };
 }
 
-function post(baseUrl: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
-  return fetch(`${baseUrl}/bidders/setup-intents`, {
+function postTo(path: string, baseUrl: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.1', ...headers },
     body: JSON.stringify(body),
   });
+}
+
+function post(baseUrl: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
+  return postTo('/bidders/setup-intents', baseUrl, body, headers);
+}
+
+function postToken(baseUrl: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
+  return postTo('/bidders/tokens', baseUrl, body, headers);
 }
 
 async function postMany(baseUrl: string, forwardedFor: string, count: number): Promise<number[]> {
@@ -66,10 +83,12 @@ describe('BidderController', () => {
   let app: NestExpressApplication;
   let baseUrl: string;
   let createPaymentSetup: ReturnType<typeof vi.fn>;
+  let reissueToken: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     createPaymentSetup = vi.fn().mockResolvedValue(setupResult);
-    ({ app, baseUrl } = await startApp(createPaymentSetup));
+    reissueToken = vi.fn().mockResolvedValue(reissueResult);
+    ({ app, baseUrl } = await startApp({ createPaymentSetup, reissueToken }));
   });
 
   afterEach(async () => {
@@ -189,6 +208,130 @@ describe('BidderController', () => {
       const second = await postMany(baseUrl, '203.0.113.2', SETUP_LIMIT);
 
       expect([...first, ...second]).toEqual(Array(SETUP_LIMIT * 2).fill(201));
+    });
+  });
+
+  describe('POST /bidders/tokens', () => {
+    const body = { setupIntentClientSecret: 'seti_1AbC_secret_XyZ' };
+
+    describe('when the request is valid', () => {
+      it('returns 201 with the token and no-store', async () => {
+        const response = await postToken(baseUrl, body, { 'X-Bidder-Token': 'old.token.value' });
+
+        expect(response.status).toBe(201);
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(await response.json()).toEqual({
+          bidderToken: 'new.signed.token',
+          bidderTokenExpiresAt: '2026-11-29T12:00:00.000Z',
+        });
+        expect(reissueToken).toHaveBeenCalledWith({
+          bidderToken: 'old.token.value',
+          setupIntentClientSecret: 'seti_1AbC_secret_XyZ',
+        });
+      });
+    });
+
+    describe('when no token header is sent', () => {
+      it('passes an undefined token to the service', async () => {
+        await postToken(baseUrl, body);
+
+        expect(reissueToken).toHaveBeenCalledWith({
+          bidderToken: undefined,
+          setupIntentClientSecret: 'seti_1AbC_secret_XyZ',
+        });
+      });
+    });
+
+    describe('when the client secret has the wrong shape', () => {
+      it('returns 400 validation_failed without calling the service', async () => {
+        const response = await postToken(baseUrl, { setupIntentClientSecret: 'pi_1_secret_x' });
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ message: 'validation_failed' });
+        expect(reissueToken).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the client secret is too long', () => {
+      it('returns 400 validation_failed', async () => {
+        const response = await postToken(baseUrl, { setupIntentClientSecret: `seti_1_secret_${'x'.repeat(256)}` });
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ message: 'validation_failed' });
+      });
+    });
+
+    describe('when the client secret is missing', () => {
+      it('returns 400 validation_failed', async () => {
+        const response = await postToken(baseUrl, {});
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ message: 'validation_failed' });
+      });
+    });
+
+    describe('when the body has an unknown field', () => {
+      it('returns 400 validation_failed without calling the service', async () => {
+        const response = await postToken(baseUrl, { ...body, bidderId: 'bidder-1' });
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ message: 'validation_failed' });
+        expect(reissueToken).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the service rejects with bidder_token_required', () => {
+      beforeEach(() => {
+        reissueToken.mockRejectedValue(new UnauthorizedError('bidder_token_required'));
+      });
+
+      it('returns 401 with the code', async () => {
+        const response = await postToken(baseUrl, body);
+
+        expect(response.status).toBe(401);
+        expect(await response.json()).toMatchObject({ message: 'bidder_token_required' });
+      });
+    });
+
+    describe('when the service rejects with setup_intent_not_succeeded', () => {
+      beforeEach(() => {
+        reissueToken.mockRejectedValue(new ConflictError('setup_intent_not_succeeded'));
+      });
+
+      it('returns 409 with the code', async () => {
+        const response = await postToken(baseUrl, body);
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ message: 'setup_intent_not_succeeded' });
+      });
+    });
+
+    describe('when the service rejects with card_not_saved', () => {
+      beforeEach(() => {
+        reissueToken.mockRejectedValue(new ConflictError('card_not_saved'));
+      });
+
+      it('returns 409 with the code', async () => {
+        const response = await postToken(baseUrl, body);
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ message: 'card_not_saved' });
+      });
+    });
+
+    describe('when one client sends eleven requests in a minute', () => {
+      it('accepts the first ten and throttles the eleventh', async () => {
+        const statuses: number[] = [];
+
+        for (let i = 0; i < TOKEN_LIMIT + 1; i++) {
+          const response = await postToken(baseUrl, body, { 'X-Forwarded-For': '203.0.113.9' });
+
+          statuses.push(response.status);
+        }
+
+        expect(statuses.slice(0, TOKEN_LIMIT)).toEqual(Array(TOKEN_LIMIT).fill(201));
+        expect(statuses[TOKEN_LIMIT]).toBe(429);
+      });
     });
   });
 });

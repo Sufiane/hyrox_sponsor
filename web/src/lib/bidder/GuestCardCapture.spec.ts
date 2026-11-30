@@ -6,6 +6,11 @@ import type { BidderTokenStore } from './bidder-token-store.ts';
 import GuestCardCapture from './GuestCardCapture.svelte';
 import type { CardElementLike, StripeClient, StripeLoader } from './stripe-loader.ts';
 
+const REISSUED = {
+  bidderToken: 'n.e.w',
+  bidderTokenExpiresAt: '2026-11-29T00:00:00.000Z',
+};
+
 const SETUP = {
   clientSecret: 'seti_secret',
   bidderToken: 'a.b.c',
@@ -14,6 +19,7 @@ const SETUP = {
 
 describe('GuestCardCapture', () => {
   let createSetupIntent: Mock<BidderApi['createSetupIntent']>;
+  let reissueToken: Mock<BidderApi['reissueToken']>;
   let tokenStore: BidderTokenStore;
   let card: CardElementLike;
   let saveCard: Mock<StripeClient['saveCard']>;
@@ -24,13 +30,26 @@ describe('GuestCardCapture', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
   }
 
+  async function saveTheCard(): Promise<void> {
+    await submitEmail();
+    await userEvent.click(await screen.findByRole('button', { name: 'Save card' }));
+  }
+
   function renderComponent(): ReturnType<typeof render> {
-    return render(GuestCardCapture, { api: { createSetupIntent }, stripeLoader, tokenStore });
+    return render(GuestCardCapture, { api: { createSetupIntent, reissueToken }, stripeLoader, tokenStore });
   }
 
   beforeEach(() => {
     createSetupIntent = vi.fn<BidderApi['createSetupIntent']>().mockResolvedValue({ ok: true, value: SETUP });
-    tokenStore = { get: vi.fn(() => null), set: vi.fn(), clear: vi.fn() };
+    reissueToken = vi.fn<BidderApi['reissueToken']>().mockResolvedValue({ ok: true, value: REISSUED });
+    let stored: string | null = null;
+    tokenStore = {
+      get: vi.fn(() => stored),
+      set: vi.fn((token: string) => {
+        stored = token;
+      }),
+      clear: vi.fn(),
+    };
     card = { mount: vi.fn(), destroy: vi.fn() };
     saveCard = vi.fn<StripeClient['saveCard']>().mockResolvedValue({ ok: true, brand: 'visa', last4: '4242' });
     stripeLoader = vi.fn<StripeLoader>().mockResolvedValue({ createCardElement: () => card, saveCard });
@@ -73,6 +92,196 @@ describe('GuestCardCapture', () => {
 
       expect(await screen.findByText('Card saved: visa ending 4242')).toBeInTheDocument();
       expect(saveCard).toHaveBeenCalledWith(card, 'seti_secret');
+    });
+
+    it('exchanges the setup token for a fresh one', async () => {
+      renderComponent();
+      await saveTheCard();
+
+      await waitFor(() => expect(reissueToken).toHaveBeenCalledWith('seti_secret', 'a.b.c'));
+      expect(tokenStore.set).toHaveBeenLastCalledWith('n.e.w', '2026-11-29T00:00:00.000Z');
+    });
+  });
+
+  describe('when the token exchange is pending', () => {
+    beforeEach(() => {
+      reissueToken.mockReturnValue(new Promise(() => undefined));
+    });
+
+    it('shows progress without the saved summary', async () => {
+      renderComponent();
+      await saveTheCard();
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Finishing up…');
+      expect(screen.queryByText(/Card saved/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when the token exchange is rejected', () => {
+    beforeEach(() => {
+      reissueToken.mockResolvedValue({ ok: false, status: 401, code: 'bidder_token_required' });
+    });
+
+    it('shows the terminal message with no retry', async () => {
+      renderComponent();
+      await saveTheCard();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('already has a saved card');
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when the token exchange fails', () => {
+    beforeEach(() => {
+      reissueToken.mockResolvedValueOnce({ ok: false, status: 502, code: 'stripe_unavailable' });
+    });
+
+    it('says the card is saved and offers a retry', async () => {
+      renderComponent();
+      await saveTheCard();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Your card is saved, but we could not finish signing you in.',
+      );
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    });
+
+    it('keeps the setup token', async () => {
+      renderComponent();
+      await saveTheCard();
+      await screen.findByRole('alert');
+
+      expect(tokenStore.set).toHaveBeenCalledTimes(1);
+      expect(tokenStore.get()).toBe('a.b.c');
+    });
+
+    it('retry only repeats the exchange with the setup token', async () => {
+      renderComponent();
+      await saveTheCard();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+      await waitFor(() => expect(reissueToken).toHaveBeenCalledTimes(2));
+      expect(reissueToken).toHaveBeenLastCalledWith('seti_secret', 'a.b.c');
+      expect(createSetupIntent).toHaveBeenCalledTimes(1);
+      expect(saveCard).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText('Card saved: visa ending 4242')).toBeInTheDocument();
+    });
+  });
+
+  describe('when the exchange returns card_not_saved', () => {
+    beforeEach(() => {
+      reissueToken.mockResolvedValueOnce({ ok: false, status: 409, code: 'card_not_saved' });
+    });
+
+    it('shows the decline message and offers a retry', async () => {
+      renderComponent();
+      await saveTheCard();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('We could not save this card. Try a different card.');
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(screen.queryByText(/Card saved/)).not.toBeInTheDocument();
+    });
+
+    it('retry requests a fresh setup intent', async () => {
+      renderComponent();
+      await saveTheCard();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+      await waitFor(() => expect(createSetupIntent).toHaveBeenCalledTimes(2));
+      expect(reissueToken).toHaveBeenCalledTimes(1);
+      expect(card.destroy).toHaveBeenCalled();
+    });
+  });
+
+  describe('when the exchange returns setup_intent_not_succeeded', () => {
+    beforeEach(() => {
+      reissueToken.mockResolvedValueOnce({ ok: false, status: 409, code: 'setup_intent_not_succeeded' });
+    });
+
+    it('shows the confirmation message and offers a retry', async () => {
+      renderComponent();
+      await saveTheCard();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Your card is still being confirmed. Try again in a moment.',
+      );
+      expect(screen.getByRole('alert')).not.toHaveTextContent('Your card is saved');
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    });
+
+    it('retry only repeats the exchange', async () => {
+      renderComponent();
+      await saveTheCard();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+      await waitFor(() => expect(reissueToken).toHaveBeenCalledTimes(2));
+      expect(createSetupIntent).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText('Card saved: visa ending 4242')).toBeInTheDocument();
+    });
+  });
+
+  describe('when the component unmounts while the card is confirming', () => {
+    let resolveSave: (value: Awaited<ReturnType<StripeClient['saveCard']>>) => void;
+
+    beforeEach(() => {
+      resolveSave = (): void => undefined;
+      saveCard.mockReturnValue(
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+      );
+    });
+
+    describe('and the card is saved', () => {
+      it('still exchanges and stores the new token', async () => {
+        const { unmount } = renderComponent();
+        await saveTheCard();
+        await waitFor(() => expect(saveCard).toHaveBeenCalled());
+
+        unmount();
+        resolveSave({ ok: true, brand: 'visa', last4: '4242' });
+
+        await waitFor(() => expect(reissueToken).toHaveBeenCalledWith('seti_secret', 'a.b.c'));
+        await waitFor(() => expect(tokenStore.set).toHaveBeenLastCalledWith('n.e.w', '2026-11-29T00:00:00.000Z'));
+      });
+    });
+
+    describe('and the card is declined', () => {
+      it('skips the exchange', async () => {
+        const { unmount } = renderComponent();
+        await saveTheCard();
+        await waitFor(() => expect(saveCard).toHaveBeenCalled());
+
+        unmount();
+        resolveSave({ ok: false, message: 'Your card was declined.' });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(reissueToken).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('when the component unmounts while the token exchange is pending', () => {
+    it('still stores the new token', async () => {
+      let resolveReissue: (value: Awaited<ReturnType<BidderApi['reissueToken']>>) => void = () => undefined;
+      reissueToken.mockReturnValue(
+        new Promise((resolve) => {
+          resolveReissue = resolve;
+        }),
+      );
+      const { unmount } = renderComponent();
+      await saveTheCard();
+      await waitFor(() => expect(reissueToken).toHaveBeenCalled());
+
+      unmount();
+      resolveReissue({ ok: true, value: REISSUED });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(tokenStore.set).toHaveBeenLastCalledWith('n.e.w', '2026-11-29T00:00:00.000Z');
     });
   });
 
