@@ -158,7 +158,7 @@ abstract captureHold(paymentIntentId: StripePaymentIntentId, amountCents: Cents)
 abstract chargeSavedCard(input: ChargeSavedCardInput): Promise<CardCharge>;
 ```
 
-Adapter `captureHold`: `paymentIntents.capture(pi, { amount_to_capture }, { idempotencyKey: 'close-capture:<pi>' })`. Success with status `succeeded` -> captured. Error code `payment_intent_unexpected_state` or `charge_expired_for_capture` -> retrieve: `succeeded` -> captured; `canceled` or `requires_capture` -> `hold_unavailable` (reason = error code); anything else -> `error` log + `StripeUnavailableError`. Other errors -> existing `toDomainError`.
+Adapter `captureHold`: `paymentIntents.capture(pi, { amount_to_capture }, { idempotencyKey: 'close-capture:<pi>' })`. Success with status `succeeded` -> captured. Error code `payment_intent_unexpected_state` or `charge_expired_for_capture` -> retrieve: `succeeded` -> captured; `canceled` or `requires_capture` -> `hold_unavailable` (reason = error code); anything else -> `error` log + `StripeUnavailableError`. `requires_capture` counts as lapsed only after `charge_expired_for_capture`; after `payment_intent_unexpected_state` it throws `StripeUnavailableError` (retried). A `StripeCardError` on capture -> `hold_unavailable` (reason = decline code), so the usecase releases and charges fresh. Other errors -> existing `toDomainError`.
 
 Adapter `chargeSavedCard`: `paymentIntents.create` as in S2. `succeeded` -> charged. Other status -> best-effort cancel, `declined` with status. `StripeCardError` -> `declined` with `decline_code ?? code` and the PI id from `error.payment_intent.id` (branded, null when absent or malformed). `StripeInvalidRequestError` on `param: payment_method` -> `payment_method_unusable`. Everything else throws through `toDomainError`.
 
@@ -225,6 +225,7 @@ A, B, C merged alone change no runtime behavior. D switches it on. No frontend.
 - Double charge if a fresh-charge response is lost and transient failures persist past Stripe's 24 h idempotency window (S6). HYR-25 alert at 1 h.
 - A `processing` fresh charge is canceled-and-failed; if it later succeeds, money sits on the platform for a `PAYMENT_FAILED` auction until a `payment_intent.succeeded` webhook reconciles it (follow-up). Not observed for cards.
 - Lease shorter than a stuck Stripe call: a second instance may repeat the call; deterministic idempotency keys make the repeat return the same result.
+- Card changed between fresh-charge attempts: `close-charge:<bidId>` reused with a different `payment_method` gets a Stripe idempotency error (`StripeRejectedError`) and defers every tick. Do not put the card id in the key (that drops double-charge protection). PR C logs this case distinctly so the HYR-25 `PAYMENT_PENDING` alert catches it. Pinning the card at the first attempt is a follow-up.
 - `PAYMENT_FAILED` is silent to bidder and athlete until notifications exist.
 - A failed stale-hold release after the auction leaves `PAYMENT_PENDING` is not retried here; Stripe releases it at `capture_before`; global sweep is a follow-up.
 
