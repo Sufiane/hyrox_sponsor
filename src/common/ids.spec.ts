@@ -1,5 +1,5 @@
 import { InvalidValueError } from './domain-error';
-import { athleteId, auctionId, bidderId, raceEntryId, raceId, raceResultId, staffId } from './ids';
+import { athleteId, auctionId, bidderId, bidId, raceEntryId, raceId, raceResultId, staffId } from './ids';
 
 describe('athleteId', () => {
   describe('when the value is a non-blank string', () => {
@@ -118,6 +118,26 @@ describe('bidderId', () => {
   describe('when the value is blank', () => {
     it('throws bidder_id_invalid', () => {
       expect(() => bidderId('')).toThrow(new InvalidValueError('bidder_id_invalid'));
+    });
+  });
+});
+
+describe('bidId', () => {
+  describe('when the value is a non-blank string', () => {
+    it('returns the trimmed value', () => {
+      expect(bidId(' bid_1 ')).toBe('bid_1');
+    });
+  });
+
+  describe('when the value is blank', () => {
+    it('throws bid_id_invalid', () => {
+      expect(() => bidId('')).toThrow(new InvalidValueError('bid_id_invalid'));
+    });
+  });
+
+  describe('when the value is longer than 64 characters', () => {
+    it('throws bid_id_invalid', () => {
+      expect(() => bidId('b'.repeat(65))).toThrow(new InvalidValueError('bid_id_invalid'));
     });
   });
 });

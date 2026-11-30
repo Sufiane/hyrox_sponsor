@@ -237,6 +237,8 @@ enum AuctionOutcome {
   DISPUTED
   FORFEITED_FEE
   NO_SALE
+  PAYMENT_PENDING
+  PAYMENT_FAILED
 
   @@map("auction_outcome")
 }
@@ -254,6 +256,8 @@ model Auction {
   currentLeadingBidId String?        @unique @map("current_leading_bid_id")
   commissionCents     Int?           @map("commission_cents")
   processingFeeCents  Int?           @map("processing_fee_cents")
+  settlementClaimedAt DateTime?      @map("settlement_claimed_at") @db.Timestamptz(3)
+  settlementAttempts  Int            @default(0) @map("settlement_attempts")
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
