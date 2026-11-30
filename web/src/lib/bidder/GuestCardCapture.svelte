@@ -1,18 +1,31 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
-  import type { BidderApi } from './bidder-api.ts';
+  import type { ApiResult } from '../results/api-result.ts';
+  import type { BidderApi, BidderTokenResponse } from './bidder-api.ts';
   import { bidderErrorMessage } from './bidder-errors.ts';
   import type { BidderTokenStore } from './bidder-token-store.ts';
   import type { CardElementLike, CardSaveResult, StripeClient, StripeLoader } from './stripe-loader.ts';
 
   type Phase =
-    'idle' | 'loading' | 'ready' | 'confirming' | 'saved' | 'declined' | 'error' | 'token_required' | 'unconfigured';
+    | 'idle'
+    | 'loading'
+    | 'ready'
+    | 'confirming'
+    | 'finalizing'
+    | 'finalize_failed'
+    | 'saved'
+    | 'declined'
+    | 'error'
+    | 'token_required'
+    | 'unconfigured';
 
   interface Props {
     api: BidderApi;
     stripeLoader: StripeLoader;
     tokenStore: BidderTokenStore;
   }
+
+  const FINALIZE_FAILED_MESSAGE = 'Your card is saved, but we could not finish signing you in.';
 
   let { api, stripeLoader, tokenStore }: Props = $props();
 
@@ -33,7 +46,11 @@
   const cardVisible = $derived(phase === 'ready' || phase === 'confirming');
   const showMessage = $derived(
     message != null &&
-      (phase === 'error' || phase === 'declined' || phase === 'token_required' || phase === 'unconfigured'),
+      (phase === 'error' ||
+        phase === 'declined' ||
+        phase === 'token_required' ||
+        phase === 'unconfigured' ||
+        phase === 'finalize_failed'),
   );
 
   function teardownCard(): void {
@@ -129,17 +146,70 @@
     }
 
     if (destroyed) {
+      if (outcome.ok) {
+        await exchangeToken();
+      }
+
       return;
     }
 
     if (outcome.ok) {
       savedCard = { brand: outcome.brand, last4: outcome.last4 };
-      phase = 'saved';
+      await finalize();
 
       return;
     }
 
     fail('declined', outcome.message);
+  }
+
+  // Runs even after unmount: the setup token can only be upgraded with this clientSecret, which dies with the component.
+  async function exchangeToken(): Promise<ApiResult<BidderTokenResponse>> {
+    const result = await api.reissueToken(clientSecret, tokenStore.get());
+
+    if (result.ok) {
+      tokenStore.set(result.value.bidderToken, result.value.bidderTokenExpiresAt);
+    }
+
+    return result;
+  }
+
+  async function finalize(): Promise<void> {
+    phase = 'finalizing';
+    message = null;
+
+    const result = await exchangeToken();
+
+    if (destroyed) {
+      return;
+    }
+
+    if (result.ok) {
+      phase = 'saved';
+
+      return;
+    }
+
+    if (result.code === 'bidder_token_required') {
+      fail('token_required', bidderErrorMessage(result.code));
+
+      return;
+    }
+
+    if (result.code === 'card_not_saved') {
+      savedCard = null;
+      fail('declined', bidderErrorMessage(result.code));
+
+      return;
+    }
+
+    if (result.code === 'setup_intent_not_succeeded') {
+      fail('finalize_failed', bidderErrorMessage(result.code));
+
+      return;
+    }
+
+    fail('finalize_failed', FINALIZE_FAILED_MESSAGE);
   }
 
   onDestroy((): void => {
@@ -192,6 +262,10 @@
     {/if}
   </div>
 
+  {#if phase === 'finalizing'}
+    <p class="text-sm text-slate-700" role="status">Finishing up…</p>
+  {/if}
+
   {#if phase === 'saved' && savedCard != null}
     <p class="text-sm text-green-900">Card saved: {savedCard.brand} ending {savedCard.last4}</p>
   {/if}
@@ -202,5 +276,9 @@
 
   {#if phase === 'error' || phase === 'declined'}
     <button class="self-start underline" type="button" onclick={(): void => void start()}>Try again</button>
+  {/if}
+
+  {#if phase === 'finalize_failed'}
+    <button class="self-start underline" type="button" onclick={(): void => void finalize()}>Try again</button>
   {/if}
 </section>
