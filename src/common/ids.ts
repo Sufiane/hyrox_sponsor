@@ -50,3 +50,7 @@ export function auctionId(value: string): AuctionId {
 export function bidderId(value: string): BidderId {
   return validatedId(value, 'bidder_id_invalid') as BidderId;
 }
+
+export function bidId(value: string): BidId {
+  return validatedId(value, 'bid_id_invalid') as BidId;
+}
