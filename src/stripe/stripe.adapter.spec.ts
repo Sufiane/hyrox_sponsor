@@ -3,7 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import { type MockInstance } from 'vitest';
 import { normalizeEmail } from '../common/email';
 import { InvalidValueError } from '../common/domain-error';
-import { athleteId, auctionId, bidderId } from '../common/ids';
+import { athleteId, auctionId, bidderId, type BidId } from '../common/ids';
 import { cents } from '../common/money';
 import {
   stripeConnectAccountId,
@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   paymentIntentsCreate: vi.fn(),
   paymentIntentsCancel: vi.fn(),
   paymentIntentsRetrieve: vi.fn(),
+  paymentIntentsCapture: vi.fn(),
   constructEvent: vi.fn(),
 }));
 
@@ -42,6 +43,7 @@ vi.mock('stripe', () => ({
       create: mocks.paymentIntentsCreate,
       cancel: mocks.paymentIntentsCancel,
       retrieve: mocks.paymentIntentsRetrieve,
+      capture: mocks.paymentIntentsCapture,
     };
     webhooks = { constructEvent: mocks.constructEvent };
 
@@ -1027,6 +1029,359 @@ describe('StripeAdapter', () => {
 
       it('maps to stripe_unavailable', async () => {
         await expect(invoke(adapter)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+  });
+
+  describe('when capturing a hold', () => {
+    const paymentIntentId = stripePaymentIntentId('pi_1');
+    const amountCents = cents(5_500);
+
+    describe('when stripe captures it', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCapture.mockResolvedValue({ id: 'pi_1', status: 'succeeded' });
+      });
+
+      it('captures the full amount with a per-intent idempotency key', async () => {
+        await adapter.captureHold(paymentIntentId, amountCents);
+
+        expect(mocks.paymentIntentsCapture).toHaveBeenCalledWith(
+          'pi_1',
+          { amount_to_capture: 5_500 },
+          { idempotencyKey: 'close-capture:pi_1' },
+        );
+      });
+
+      it('reports captured', async () => {
+        await expect(adapter.captureHold(paymentIntentId, amountCents)).resolves.toEqual({ outcome: 'captured' });
+      });
+    });
+
+    describe('when the capture returns a non-succeeded intent', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCapture.mockResolvedValue({ id: 'pi_1', status: 'processing' });
+      });
+
+      it('throws stripe_unavailable', async () => {
+        await expect(adapter.captureHold(paymentIntentId, amountCents)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+
+    describe('when the intent is in an unexpected state', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCapture.mockRejectedValue(
+          stripeFailureWith('StripeInvalidRequestError', { code: 'payment_intent_unexpected_state' }),
+        );
+      });
+
+      describe('when it was already captured', () => {
+        beforeEach(() => {
+          mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded' });
+        });
+
+        it('reports captured', async () => {
+          await expect(adapter.captureHold(paymentIntentId, amountCents)).resolves.toEqual({ outcome: 'captured' });
+        });
+      });
+
+      describe('when it was canceled', () => {
+        beforeEach(() => {
+          mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'canceled' });
+        });
+
+        it('reports the hold unavailable with the stripe code', async () => {
+          await expect(adapter.captureHold(paymentIntentId, amountCents)).resolves.toEqual({
+            outcome: 'hold_unavailable',
+            reason: 'payment_intent_unexpected_state',
+          });
+        });
+      });
+
+      describe('when it still awaits capture', () => {
+        beforeEach(() => {
+          mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'requires_capture' });
+        });
+
+        it('throws stripe_unavailable', async () => {
+          await expect(adapter.captureHold(paymentIntentId, amountCents)).rejects.toBeInstanceOf(
+            StripeUnavailableError,
+          );
+        });
+
+        it('logs the intent and status at error level', async () => {
+          await adapter.captureHold(paymentIntentId, amountCents).catch(() => undefined);
+
+          expect(logError).toHaveBeenCalledWith(expect.stringContaining('pi_1'));
+          expect(logError).toHaveBeenCalledWith(expect.stringContaining('requires_capture'));
+        });
+      });
+
+      describe('when it is in any other status', () => {
+        beforeEach(() => {
+          mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'processing' });
+        });
+
+        it('throws stripe_unavailable', async () => {
+          await expect(adapter.captureHold(paymentIntentId, amountCents)).rejects.toBeInstanceOf(
+            StripeUnavailableError,
+          );
+        });
+
+        it('logs the intent and status at error level', async () => {
+          await adapter.captureHold(paymentIntentId, amountCents).catch(() => undefined);
+
+          expect(logError).toHaveBeenCalledWith(expect.stringContaining('pi_1'));
+          expect(logError).toHaveBeenCalledWith(expect.stringContaining('processing'));
+        });
+      });
+    });
+
+    describe('when the authorization expired', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCapture.mockRejectedValue(
+          stripeFailureWith('StripeInvalidRequestError', { code: 'charge_expired_for_capture' }),
+        );
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'requires_capture' });
+      });
+
+      it('reports the hold unavailable', async () => {
+        await expect(adapter.captureHold(paymentIntentId, amountCents)).resolves.toEqual({
+          outcome: 'hold_unavailable',
+          reason: 'charge_expired_for_capture',
+        });
+      });
+    });
+
+    describe('when stripe refuses the capture with a card error', () => {
+      describe('when it carries a decline code', () => {
+        beforeEach(() => {
+          mocks.paymentIntentsCapture.mockRejectedValue(
+            stripeFailureWith('StripeCardError', { code: 'card_declined', decline_code: 'expired_card' }),
+          );
+        });
+
+        it('reports the hold unavailable with the decline code', async () => {
+          await expect(adapter.captureHold(paymentIntentId, amountCents)).resolves.toEqual({
+            outcome: 'hold_unavailable',
+            reason: 'expired_card',
+          });
+        });
+
+        it('does not retrieve the intent', async () => {
+          await adapter.captureHold(paymentIntentId, amountCents);
+
+          expect(mocks.paymentIntentsRetrieve).not.toHaveBeenCalled();
+        });
+      });
+
+      describe('when it carries only a code', () => {
+        beforeEach(() => {
+          mocks.paymentIntentsCapture.mockRejectedValue(
+            stripeFailureWith('StripeCardError', { code: 'card_declined' }),
+          );
+        });
+
+        it('reports the hold unavailable with the code', async () => {
+          await expect(adapter.captureHold(paymentIntentId, amountCents)).resolves.toEqual({
+            outcome: 'hold_unavailable',
+            reason: 'card_declined',
+          });
+        });
+      });
+    });
+
+    describe('when stripe is unreachable', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCapture.mockRejectedValue(stripeFailure('StripeConnectionError'));
+      });
+
+      it('throws stripe_unavailable', async () => {
+        await expect(adapter.captureHold(paymentIntentId, amountCents)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+
+      it('does not retrieve the intent', async () => {
+        await adapter.captureHold(paymentIntentId, amountCents).catch(() => undefined);
+
+        expect(mocks.paymentIntentsRetrieve).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the api key is rejected', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCapture.mockRejectedValue(stripeFailure('StripeAuthenticationError'));
+      });
+
+      it('throws stripe_misconfigured', async () => {
+        await expect(adapter.captureHold(paymentIntentId, amountCents)).rejects.toBeInstanceOf(
+          StripeMisconfiguredError,
+        );
+      });
+    });
+  });
+
+  describe('when charging a saved card', () => {
+    const input = {
+      customerId: stripeCustomerId('cus_1'),
+      paymentMethodId: stripePaymentMethodId('pm_1'),
+      amountCents: cents(5_500),
+      auctionId: auctionId('auction-1'),
+      bidId: 'bid-1' as BidId,
+      bidderId: BIDDER,
+    };
+
+    describe('when the charge succeeds', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockResolvedValue({ id: 'pi_2', status: 'succeeded' });
+      });
+
+      it('creates a confirmed off-session automatic-capture card intent keyed by bid', async () => {
+        await adapter.chargeSavedCard(input);
+
+        expect(mocks.paymentIntentsCreate).toHaveBeenCalledWith(
+          {
+            amount: 5_500,
+            currency: 'usd',
+            customer: 'cus_1',
+            payment_method: 'pm_1',
+            allowed_payment_method_types: ['card'],
+            confirm: true,
+            off_session: true,
+            metadata: {
+              auctionId: 'auction-1',
+              bidId: 'bid-1',
+              bidderId: 'bidder-1',
+              purpose: 'auction_close_charge',
+            },
+          },
+          { idempotencyKey: 'close-charge:bid-1' },
+        );
+      });
+
+      it('returns the branded intent id', async () => {
+        await expect(adapter.chargeSavedCard(input)).resolves.toEqual({
+          outcome: 'charged',
+          paymentIntentId: stripePaymentIntentId('pi_2'),
+        });
+      });
+    });
+
+    describe('when the intent needs customer action', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockResolvedValue({ id: 'pi_2', status: 'requires_action' });
+        mocks.paymentIntentsCancel.mockResolvedValue({ id: 'pi_2', status: 'canceled' });
+      });
+
+      it('cancels the intent', async () => {
+        await adapter.chargeSavedCard(input);
+
+        expect(mocks.paymentIntentsCancel).toHaveBeenCalledWith('pi_2');
+      });
+
+      it('reports a decline with the status as reason', async () => {
+        await expect(adapter.chargeSavedCard(input)).resolves.toEqual({
+          outcome: 'declined',
+          paymentIntentId: stripePaymentIntentId('pi_2'),
+          reason: 'requires_action',
+        });
+      });
+
+      describe('when the cancel fails', () => {
+        beforeEach(() => {
+          mocks.paymentIntentsCancel.mockRejectedValue(stripeFailure('StripeConnectionError'));
+        });
+
+        it('still reports a decline', async () => {
+          await expect(adapter.chargeSavedCard(input)).resolves.toMatchObject({ outcome: 'declined' });
+        });
+      });
+    });
+
+    describe('when the card is declined with an intent', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockRejectedValue(
+          Object.assign(
+            stripeFailureWith('StripeCardError', { code: 'card_declined', decline_code: 'insufficient_funds' }),
+            { payment_intent: { id: 'pi_3', status: 'requires_payment_method' } },
+          ),
+        );
+      });
+
+      it('reports the decline code and the failed intent', async () => {
+        await expect(adapter.chargeSavedCard(input)).resolves.toEqual({
+          outcome: 'declined',
+          paymentIntentId: stripePaymentIntentId('pi_3'),
+          reason: 'insufficient_funds',
+        });
+      });
+    });
+
+    describe('when authentication is required', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockRejectedValue(
+          stripeFailureWith('StripeCardError', { code: 'authentication_required' }),
+        );
+      });
+
+      it('reports a decline without an intent', async () => {
+        await expect(adapter.chargeSavedCard(input)).resolves.toEqual({
+          outcome: 'declined',
+          paymentIntentId: null,
+          reason: 'authentication_required',
+        });
+      });
+    });
+
+    describe('when the error carries a malformed intent id', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockRejectedValue(
+          Object.assign(stripeFailureWith('StripeCardError', { code: 'card_declined' }), {
+            payment_intent: { id: 'not-an-intent' },
+          }),
+        );
+      });
+
+      it('reports a decline without an intent', async () => {
+        await expect(adapter.chargeSavedCard(input)).resolves.toMatchObject({
+          outcome: 'declined',
+          paymentIntentId: null,
+        });
+      });
+    });
+
+    describe('when the payment method is rejected', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockRejectedValue(
+          stripeFailureWith('StripeInvalidRequestError', { code: 'resource_missing', param: 'payment_method' }),
+        );
+      });
+
+      it('reports the payment method as unusable', async () => {
+        await expect(adapter.chargeSavedCard(input)).resolves.toEqual({
+          outcome: 'payment_method_unusable',
+          reason: 'resource_missing',
+        });
+      });
+    });
+
+    describe('when the customer is missing', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockRejectedValue(
+          stripeFailureWith('StripeInvalidRequestError', { code: 'resource_missing', param: 'customer' }),
+        );
+      });
+
+      it('throws stripe_request_rejected', async () => {
+        await expect(adapter.chargeSavedCard(input)).rejects.toBeInstanceOf(StripeRejectedError);
+      });
+    });
+
+    describe('when stripe is unreachable', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockRejectedValue(stripeFailure('StripeConnectionError'));
+      });
+
+      it('throws stripe_unavailable', async () => {
+        await expect(adapter.chargeSavedCard(input)).rejects.toBeInstanceOf(StripeUnavailableError);
       });
     });
   });

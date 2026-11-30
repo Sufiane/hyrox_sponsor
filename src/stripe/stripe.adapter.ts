@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 import { InvalidValueError, type DomainError } from '../common/domain-error';
+import type { Cents } from '../common/money';
 import {
   stripeConnectAccountId,
   stripeCustomerId,
@@ -20,10 +21,13 @@ import {
   SETUP_INTENT_STATUSES,
   StripeGateway,
   type AuthorizeHoldInput,
+  type CardCharge,
+  type ChargeSavedCardInput,
   type ConnectAccountSnapshot,
   type CreateCustomerInput,
   type CreateExpressAccountInput,
   type HoldAuthorization,
+  type HoldCapture,
   type OnboardingLink,
   type PaymentMethodSnapshot,
   type SetupIntentHandle,
@@ -48,6 +52,9 @@ const REJECTED_ERROR_TYPES: ReadonlySet<string> = new Set([
 ]);
 const HOLD_CURRENCY = 'usd';
 const UNUSABLE_PAYMENT_METHOD_PARAMS: ReadonlySet<string> = new Set(['payment_method']);
+const EXPIRED_CAPTURE_CODE = 'charge_expired_for_capture';
+const UNCAPTURABLE_HOLD_CODES: ReadonlySet<string> = new Set(['payment_intent_unexpected_state', EXPIRED_CAPTURE_CODE]);
+const CLOSE_CHARGE_PURPOSE = 'auction_close_charge';
 
 function isKnownSetupIntentStatus(status: string): status is SetupIntentStatus {
   return KNOWN_SETUP_INTENT_STATUSES.has(status);
@@ -251,6 +258,68 @@ export class StripeAdapter implements StripeGateway {
     }
   }
 
+  async captureHold(paymentIntentId: StripePaymentIntentId, amountCents: Cents): Promise<HoldCapture> {
+    let intent: Stripe.PaymentIntent;
+
+    try {
+      intent = await this.client.paymentIntents.capture(
+        paymentIntentId,
+        { amount_to_capture: amountCents },
+        { idempotencyKey: `close-capture:${paymentIntentId}` },
+      );
+    } catch (error) {
+      return this.captureRefusal(paymentIntentId, error);
+    }
+
+    if (intent.status !== 'succeeded') {
+      this.logger.error(`Stripe capture of ${paymentIntentId} returned status ${intent.status}`);
+
+      throw new StripeUnavailableError();
+    }
+
+    return { outcome: 'captured' };
+  }
+
+  async chargeSavedCard(input: ChargeSavedCardInput): Promise<CardCharge> {
+    let intent: Stripe.PaymentIntent;
+
+    try {
+      intent = await this.client.paymentIntents.create(
+        {
+          amount: input.amountCents,
+          currency: HOLD_CURRENCY,
+          customer: input.customerId,
+          payment_method: input.paymentMethodId,
+          allowed_payment_method_types: ['card'],
+          confirm: true,
+          off_session: true,
+          metadata: {
+            auctionId: input.auctionId,
+            bidId: input.bidId,
+            bidderId: input.bidderId,
+            purpose: CLOSE_CHARGE_PURPOSE,
+          },
+        },
+        { idempotencyKey: `close-charge:${input.bidId}` },
+      );
+    } catch (error) {
+      return this.chargeRefusal(error);
+    }
+
+    const paymentIntentId = this.brandReturnedId('payment intent', intent.id, stripePaymentIntentId);
+
+    if (intent.status === 'succeeded') {
+      return { outcome: 'charged', paymentIntentId };
+    }
+
+    this.logger.warn(`Stripe close charge ${paymentIntentId} ended in status ${intent.status}, canceling it`);
+    await this.cancelHold(paymentIntentId).catch((error: unknown) => {
+      this.logger.error(`Stripe close charge ${paymentIntentId} could not be canceled: ${this.describe(error)}`);
+    });
+
+    return { outcome: 'declined', paymentIntentId, reason: intent.status };
+  }
+
   constructWebhookEvent(rawBody: Buffer, signature: string, channel: WebhookChannel): StripeEvent {
     let event: Stripe.Event;
 
@@ -348,6 +417,89 @@ export class StripeAdapter implements StripeGateway {
     }
 
     throw this.toDomainError('authorizeHold', error);
+  }
+
+  private async captureRefusal(paymentIntentId: StripePaymentIntentId, error: unknown): Promise<HoldCapture> {
+    const code = this.errorField(error, 'code');
+
+    if (this.errorType(error) === 'StripeCardError') {
+      const reason = this.errorField(error, 'decline_code') ?? code ?? 'card_error';
+
+      this.logger.warn(`Stripe refused to capture hold ${paymentIntentId} (${reason}): ${this.describe(error)}`);
+
+      return { outcome: 'hold_unavailable', reason };
+    }
+
+    if (code === null || !UNCAPTURABLE_HOLD_CODES.has(code)) {
+      throw this.toDomainError('captureHold', error);
+    }
+
+    const intent = await this.call('retrievePaymentIntent', () => this.client.paymentIntents.retrieve(paymentIntentId));
+
+    if (intent.status === 'succeeded') {
+      return { outcome: 'captured' };
+    }
+
+    if (this.isLapsedHold(code, intent.status)) {
+      this.logger.warn(`Stripe hold ${paymentIntentId} is no longer capturable (${code}, ${intent.status})`);
+
+      return { outcome: 'hold_unavailable', reason: code };
+    }
+
+    this.logger.error(`Stripe hold ${paymentIntentId} cannot be captured from status ${intent.status} (${code})`);
+
+    throw new StripeUnavailableError();
+  }
+
+  private isLapsedHold(code: string, status: string): boolean {
+    if (status === 'canceled') {
+      return true;
+    }
+
+    return status === 'requires_capture' && code === EXPIRED_CAPTURE_CODE;
+  }
+
+  private chargeRefusal(error: unknown): CardCharge {
+    const type = this.errorType(error);
+    const code = this.errorField(error, 'code');
+
+    if (type === 'StripeCardError') {
+      const reason = this.errorField(error, 'decline_code') ?? code ?? 'card_error';
+
+      this.logger.warn(`Stripe declined a close charge (${reason}): ${this.describe(error)}`);
+
+      return { outcome: 'declined', paymentIntentId: this.failedIntentId(error), reason };
+    }
+
+    const param = this.errorField(error, 'param');
+
+    if (type === 'StripeInvalidRequestError' && param != null && UNUSABLE_PAYMENT_METHOD_PARAMS.has(param)) {
+      this.logger.warn(`Stripe refused the close charge payment method (${code}, ${param}): ${this.describe(error)}`);
+
+      return { outcome: 'payment_method_unusable', reason: code ?? 'invalid_payment_method' };
+    }
+
+    throw this.toDomainError('chargeSavedCard', error);
+  }
+
+  private failedIntentId(error: unknown): StripePaymentIntentId | null {
+    if (!(error instanceof Error) || !('payment_intent' in error)) {
+      return null;
+    }
+
+    const intent: unknown = error.payment_intent;
+
+    if (intent == null || typeof intent !== 'object' || !('id' in intent) || typeof intent.id !== 'string') {
+      return null;
+    }
+
+    try {
+      return stripePaymentIntentId(intent.id);
+    } catch {
+      this.logger.warn(`Stripe close charge error carried a malformed intent id (${intent.id})`);
+
+      return null;
+    }
   }
 
   private async call<T>(operation: string, run: () => Promise<T>): Promise<T> {

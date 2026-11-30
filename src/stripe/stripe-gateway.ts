@@ -1,4 +1,4 @@
-import type { AthleteId, AuctionId, BidderId } from '../common/ids';
+import type { AthleteId, AuctionId, BidderId, BidId } from '../common/ids';
 import type { NormalizedEmail } from '../common/email';
 import type { Cents } from '../common/money';
 import type {
@@ -91,6 +91,22 @@ export type HoldAuthorization =
   | { outcome: 'declined'; reason: string }
   | { outcome: 'payment_method_unusable'; reason: string };
 
+export type HoldCapture = { outcome: 'captured' } | { outcome: 'hold_unavailable'; reason: string };
+
+export type ChargeSavedCardInput = {
+  customerId: StripeCustomerId;
+  paymentMethodId: StripePaymentMethodId;
+  amountCents: Cents;
+  auctionId: AuctionId;
+  bidId: BidId;
+  bidderId: BidderId;
+};
+
+export type CardCharge =
+  | { outcome: 'charged'; paymentIntentId: StripePaymentIntentId }
+  | { outcome: 'declined'; paymentIntentId: StripePaymentIntentId | null; reason: string }
+  | { outcome: 'payment_method_unusable'; reason: string };
+
 export abstract class StripeGateway {
   abstract createExpressAccount(input: CreateExpressAccountInput): Promise<ConnectAccountSnapshot>;
   abstract createOnboardingLink(accountId: StripeConnectAccountId): Promise<OnboardingLink>;
@@ -101,5 +117,7 @@ export abstract class StripeGateway {
   abstract retrievePaymentMethod(paymentMethodId: StripePaymentMethodId): Promise<PaymentMethodSnapshot>;
   abstract authorizeHold(input: AuthorizeHoldInput): Promise<HoldAuthorization>;
   abstract cancelHold(paymentIntentId: StripePaymentIntentId): Promise<void>;
+  abstract captureHold(paymentIntentId: StripePaymentIntentId, amountCents: Cents): Promise<HoldCapture>;
+  abstract chargeSavedCard(input: ChargeSavedCardInput): Promise<CardCharge>;
   abstract constructWebhookEvent(rawBody: Buffer, signature: string, channel: WebhookChannel): StripeEvent;
 }
