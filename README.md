@@ -160,7 +160,11 @@ Env: `RESULT_PROOF_URL_HOSTS` (comma-separated exact hosts allowed in proof link
 
 ## Auction scheduling (HYR-8)
 
-An in-process job (`AuctionSchedulerTask`, every 60 s) drives the auction lifecycle: it creates the nine `SCHEDULED` zone auctions for each `VERIFIED` race entry, opens them at race-local midnight of day -12, and closes them at race-local midnight of day -5. Closing marks the leading bid `WON` (others `LOST`, `outcome AWAITING_PROOF`, `proofDeadlineAt` = race start + 48 h) or sets `outcome NO_SALE` when there is no leading bid. All writes are idempotent compare-and-set, so several instances can tick at once.
+An in-process job (`AuctionSchedulerTask`, every 60 s) drives the auction lifecycle: it creates the nine `SCHEDULED` zone auctions for each `VERIFIED` race entry, opens them at race-local midnight of day -12, and closes them at race-local midnight of day -5. Closing marks the leading bid `WON` (others `LOST`) and sets `outcome PAYMENT_PENDING`, or sets `outcome NO_SALE` when there is no leading bid. In the same tick a settlement step (HYR-12) collects the winning bid: it captures the bid-time hold, or, if the hold is no longer capturable, releases it and charges the saved card off-session. Success writes a `CAPTURED` escrow row and moves the auction to `AWAITING_PROOF` with `proofDeadlineAt` = race start + 48 h. A decline, unusable or missing card moves it to `PAYMENT_FAILED` (terminal; no runner-up). Transient Stripe or database errors leave it `PAYMENT_PENDING` under a 5-minute lease (`settlement_claimed_at`, `settlement_attempts`) and it is retried after the lease lapses. Losing bids whose hold was never released are released at the same time.
+
+All writes are idempotent compare-and-set, so several instances can tick at once.
+
+Monitoring (HYR-25): alert on `PAYMENT_PENDING` auctions closed more than 1 h ago, on `settlement_attempts >= 3`, and on `Auction <id> settlement deferred` error logs. The tick log line includes `paid`, `paymentFailed` and `settlementDeferred`.
 
 - Set `AUCTION_SCHEDULER_ENABLED=false` on replicas or local workspaces that should not tick (default `true`). If it is disabled everywhere, auctions silently stall; each tick that changes something logs its counts.
 - Spec: `docs/specs/2026-10-09-auction-scheduling-design.md`.

@@ -8,12 +8,14 @@ import type { AuctionId } from '../common/ids';
 import { CloseAuctionsUsecase } from './usecases/close-auctions/close-auctions.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
+import { SettleAuctionsUsecase } from './usecases/settle-auctions/settle-auctions.usecase';
 
 describe('AuctionService', () => {
   let db: DeepMockProxy<AuctionDb>;
   let materialize: DeepMockProxy<MaterializeAuctionsUsecase>;
   let open: DeepMockProxy<OpenAuctionsUsecase>;
   let close: DeepMockProxy<CloseAuctionsUsecase>;
+  let settle: DeepMockProxy<SettleAuctionsUsecase>;
   let service: AuctionService;
 
   beforeEach(async () => {
@@ -21,6 +23,7 @@ describe('AuctionService', () => {
     materialize = mockDeep<MaterializeAuctionsUsecase>();
     open = mockDeep<OpenAuctionsUsecase>();
     close = mockDeep<CloseAuctionsUsecase>();
+    settle = mockDeep<SettleAuctionsUsecase>();
     const moduleRef = await Test.createTestingModule({
       providers: [
         AuctionService,
@@ -28,6 +31,7 @@ describe('AuctionService', () => {
         { provide: MaterializeAuctionsUsecase, useValue: materialize },
         { provide: OpenAuctionsUsecase, useValue: open },
         { provide: CloseAuctionsUsecase, useValue: close },
+        { provide: SettleAuctionsUsecase, useValue: settle },
       ],
     }).compile();
     service = moduleRef.get(AuctionService);
@@ -85,6 +89,7 @@ describe('AuctionService', () => {
       materialize.execute.mockResolvedValue(9);
       open.execute.mockResolvedValue(9);
       close.execute.mockResolvedValue({ won: 1, noSale: 2 });
+      settle.execute.mockResolvedValue({ paid: 1, paymentFailed: 1, deferred: 1 });
     });
 
     afterEach(() => {
@@ -95,7 +100,15 @@ describe('AuctionService', () => {
       it('aggregates the counts', async () => {
         const result = await service.runLifecycleTick(now);
 
-        expect(result).toEqual({ materialized: 9, opened: 9, closedWithWinner: 1, closedNoSale: 2 });
+        expect(result).toEqual({
+          materialized: 9,
+          opened: 9,
+          closedWithWinner: 1,
+          closedNoSale: 2,
+          paid: 1,
+          paymentFailed: 1,
+          settlementDeferred: 1,
+        });
       });
 
       it('passes the same now to each phase', async () => {
@@ -104,6 +117,13 @@ describe('AuctionService', () => {
         expect(materialize.execute).toHaveBeenCalledWith(now);
         expect(open.execute).toHaveBeenCalledWith(now);
         expect(close.execute).toHaveBeenCalledWith(now);
+        expect(settle.execute).toHaveBeenCalledWith(now);
+      });
+
+      it('runs settle after close', async () => {
+        await service.runLifecycleTick(now);
+
+        expect(close.execute.mock.invocationCallOrder[0]).toBeLessThan(settle.execute.mock.invocationCallOrder[0]);
       });
 
       it('runs materialize before open', async () => {
@@ -130,7 +150,7 @@ describe('AuctionService', () => {
       it('reports zero materialized and still runs the other phases', async () => {
         const result = await service.runLifecycleTick(now);
 
-        expect(result).toEqual({ materialized: 0, opened: 9, closedWithWinner: 1, closedNoSale: 2 });
+        expect(result).toMatchObject({ materialized: 0, opened: 9, closedWithWinner: 1, closedNoSale: 2 });
       });
 
       it('logs the failure', async () => {
@@ -148,7 +168,7 @@ describe('AuctionService', () => {
       it('reports zero opened and still runs close', async () => {
         const result = await service.runLifecycleTick(now);
 
-        expect(result).toEqual({ materialized: 9, opened: 0, closedWithWinner: 1, closedNoSale: 2 });
+        expect(result).toMatchObject({ materialized: 9, opened: 0, closedWithWinner: 1, closedNoSale: 2 });
       });
     });
 
@@ -160,7 +180,31 @@ describe('AuctionService', () => {
       it('reports zero closed', async () => {
         const result = await service.runLifecycleTick(now);
 
-        expect(result).toEqual({ materialized: 9, opened: 9, closedWithWinner: 0, closedNoSale: 0 });
+        expect(result).toMatchObject({ materialized: 9, opened: 9, closedWithWinner: 0, closedNoSale: 0 });
+      });
+
+      it('still settles', async () => {
+        await service.runLifecycleTick(now);
+
+        expect(settle.execute).toHaveBeenCalledWith(now);
+      });
+    });
+
+    describe('when the settle phase rejects', () => {
+      beforeEach(() => {
+        settle.execute.mockRejectedValue(new Error('boom'));
+      });
+
+      it('reports zero settlements and keeps the close counts', async () => {
+        const result = await service.runLifecycleTick(now);
+
+        expect(result).toMatchObject({ closedWithWinner: 1, paid: 0, paymentFailed: 0, settlementDeferred: 0 });
+      });
+
+      it('logs the failure', async () => {
+        await service.runLifecycleTick(now);
+
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('settle'));
       });
     });
   });

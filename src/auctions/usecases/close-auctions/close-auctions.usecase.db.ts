@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { AuctionId } from '../../../common/ids';
 import { PrismaService } from '../../../prisma/prisma.service';
 
-export type DueToClose = { auctionId: AuctionId; raceDate: Date };
+export type DueToClose = { auctionId: AuctionId };
 
 export type CloseResult = 'already_closed' | 'no_sale' | 'won';
 
@@ -15,20 +15,17 @@ export class CloseAuctionsUsecaseDb {
   async findDue(now: Date, after: AuctionId | null, limit: number): Promise<DueToClose[]> {
     const auctions = await this.prisma.auction.findMany({
       where: { status: { in: [...CLOSABLE_STATUSES] }, closeAt: { lte: now } },
-      select: { id: true, raceEntry: { select: { raceDate: true } } },
+      select: { id: true },
       orderBy: { id: 'asc' },
       take: limit,
       ...(after === null ? {} : { cursor: { id: after }, skip: 1 }),
     });
 
-    return auctions.map((auction) => ({
-      auctionId: auction.id as AuctionId,
-      raceDate: auction.raceEntry.raceDate,
-    }));
+    return auctions.map((auction) => ({ auctionId: auction.id as AuctionId }));
   }
 
   // The status flip takes the auction row lock; the bid read must follow it so a concurrent bid either commits first or is rejected by the bidding OPEN check.
-  closeAuction(auctionId: AuctionId, now: Date, proofDeadlineAt: Date): Promise<CloseResult> {
+  closeAuction(auctionId: AuctionId, now: Date): Promise<CloseResult> {
     return this.prisma.$transaction(async (tx): Promise<CloseResult> => {
       const flipped = await tx.auction.updateMany({
         where: { id: auctionId, status: { in: [...CLOSABLE_STATUSES] }, closeAt: { lte: now } },
@@ -52,10 +49,7 @@ export class CloseAuctionsUsecaseDb {
         where: { auctionId, id: { not: leading.id }, status: 'OUTBID' },
         data: { status: 'LOST' },
       });
-      await tx.auction.update({
-        where: { id: auctionId },
-        data: { outcome: 'AWAITING_PROOF', proofDeadlineAt },
-      });
+      await tx.auction.update({ where: { id: auctionId }, data: { outcome: 'PAYMENT_PENDING' } });
 
       return 'won';
     });

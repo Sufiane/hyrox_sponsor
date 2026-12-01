@@ -6,7 +6,15 @@ import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { AuctionSchedulerTask } from './auction-scheduler.task';
 import { AuctionService, type LifecycleTickResult } from './auction.service';
 
-const emptyResult: LifecycleTickResult = { materialized: 0, opened: 0, closedWithWinner: 0, closedNoSale: 0 };
+const emptyResult: LifecycleTickResult = {
+  materialized: 0,
+  opened: 0,
+  closedWithWinner: 0,
+  closedNoSale: 0,
+  paid: 0,
+  paymentFailed: 0,
+  settlementDeferred: 0,
+};
 
 describe('AuctionSchedulerTask', () => {
   let service: DeepMockProxy<AuctionService>;
@@ -85,6 +93,18 @@ describe('AuctionSchedulerTask', () => {
       await task.tick();
 
       expect(log).toHaveBeenCalledWith(expect.stringContaining('opened=9'));
+    });
+  });
+
+  describe('when only a settlement was deferred', () => {
+    beforeEach(() => {
+      service.runLifecycleTick.mockResolvedValue({ ...emptyResult, settlementDeferred: 1 });
+    });
+
+    it('logs the counters including settlement', async () => {
+      await task.tick();
+
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('settlementDeferred=1'));
     });
   });
 

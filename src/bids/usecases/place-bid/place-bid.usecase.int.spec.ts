@@ -358,7 +358,7 @@ describe.skipIf(!reachable)('PlaceBidUsecase (postgres)', () => {
 
         const [bidResult] = await Promise.allSettled([
           usecase.execute({ auctionId, bidderToken, amountCents: cents(1500) }),
-          closeDb.closeAuction(auctionId, closeAt, new Date(closeAt.getTime() + 86_400_000)),
+          closeDb.closeAuction(auctionId, closeAt),
         ]);
 
         const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
@@ -371,7 +371,7 @@ describe.skipIf(!reachable)('PlaceBidUsecase (postgres)', () => {
         if (bidResult.status === 'fulfilled') {
           expect(bids).toHaveLength(1);
           expect(bids[0].status).toBe('WON');
-          expect(auction.outcome).toBe('AWAITING_PROOF');
+          expect(auction.outcome).toBe('PAYMENT_PENDING');
           expect(rows).toHaveLength(1);
           expect(rows[0]).toMatchObject({ bidId: bids[0].id, type: 'AUTHORIZED' });
           expect(canceled).toHaveLength(0);
