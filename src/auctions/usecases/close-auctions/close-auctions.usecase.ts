@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { AuctionId } from '../../../common/ids';
-import { proofDeadline } from '../../auction-window';
 import { processInBatches } from '../../process-in-batches';
 import { CloseAuctionsUsecaseDb, type DueToClose } from './close-auctions.usecase.db';
 
@@ -30,7 +29,7 @@ export class CloseAuctionsUsecase {
 
   private async close(due: DueToClose, now: Date, totals: CloseTotals): Promise<void> {
     try {
-      const result = await this.db.closeAuction(due.auctionId, now, proofDeadline(due.raceDate));
+      const result = await this.db.closeAuction(due.auctionId, now);
 
       if (result === 'won') {
         totals.won += 1;

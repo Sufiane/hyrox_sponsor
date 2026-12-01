@@ -172,15 +172,18 @@ exists now purely as the FK target other entities need.
   `Race.timezone` into UTC. Stored, not derived at query time, so the HYR-8
   scheduling job can do a simple indexed range scan.
 - `proofDeadlineAt` (`timestamptz`, nullable) — proof-submission deadline, set
-  when the auction closes to race date + 48h. Null until then. No logic in the
-  data-model ticket; the closing job sets it.
+  to race date + 48h when settlement collects the winner's payment (HYR-12).
+  Null until then.
 - `status` (`SCHEDULED/OPEN/CLOSED`) — bidding lifecycle only. Frozen at `CLOSED`
   once the auction window ends; never mutated again afterward, even by disputes.
-- `outcome` (`PENDING/AWAITING_PROOF/COMPLETED/REFUNDED/DISPUTED/FORFEITED_FEE`)
-> `NO_SALE` added in HYR-8 (closed with no bids, or never opened); see `docs/specs/2026-10-09-auction-scheduling-design.md` section 3.8.
+- `outcome` (`PENDING/AWAITING_PROOF/COMPLETED/REFUNDED/DISPUTED/FORFEITED_FEE`,
+  plus `NO_SALE` from HYR-8 and `PAYMENT_PENDING` / `PAYMENT_FAILED` from HYR-12)
   — financial/proof resolution, independent of `status`, and can keep changing
   after `status = CLOSED` (e.g. dispute resolution flips this field, never
-  `status`).
+  `status`). `NO_SALE`: closed with no bids, or never opened (see
+  `docs/specs/2026-10-09-auction-scheduling-design.md` section 3.8).
+  `PAYMENT_PENDING` / `PAYMENT_FAILED`: winner not yet charged / charge failed
+  (see `docs/specs/2026-12-01-hyr-12-auction-close-capture-design.md`).
 - `currentLeadingBidId` FK (nullable) — denormalized for fast reads.
 - `commissionCents` Int (nullable) — actual platform cut taken, populated at
   capture time (15%/$5-min computed then, not recomputed from the bid amount at

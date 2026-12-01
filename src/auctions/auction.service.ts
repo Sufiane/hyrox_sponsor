@@ -1,16 +1,23 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { AuctionId } from '../common/ids';
 import { AuctionDb } from './auction.db';
-import { CloseAuctionsUsecase } from './usecases/close-auctions/close-auctions.usecase';
+import { CloseAuctionsUsecase, type CloseTotals } from './usecases/close-auctions/close-auctions.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
+import { SettleAuctionsUsecase, type SettleTotals } from './usecases/settle-auctions/settle-auctions.usecase';
 
 export type LifecycleTickResult = {
   materialized: number;
   opened: number;
   closedWithWinner: number;
   closedNoSale: number;
+  paid: number;
+  paymentFailed: number;
+  settlementDeferred: number;
 };
+
+const NO_CLOSES: CloseTotals = { won: 0, noSale: 0 };
+const NO_SETTLEMENTS: SettleTotals = { paid: 0, paymentFailed: 0, deferred: 0 };
 
 type AuctionRecord = NonNullable<Awaited<ReturnType<AuctionDb['findById']>>>;
 
@@ -23,6 +30,7 @@ export class AuctionService {
     private readonly materializeAuctions: MaterializeAuctionsUsecase,
     private readonly openAuctions: OpenAuctionsUsecase,
     private readonly closeAuctions: CloseAuctionsUsecase,
+    private readonly settleAuctions: SettleAuctionsUsecase,
   ) {}
 
   async getById(id: AuctionId): Promise<AuctionRecord> {
@@ -38,17 +46,24 @@ export class AuctionService {
   }
 
   async runLifecycleTick(now: Date): Promise<LifecycleTickResult> {
-    const [creation, closed] = await Promise.all([
-      this.materializeThenOpen(now),
-      this.guarded('close', () => this.closeAuctions.execute(now), { won: 0, noSale: 0 }),
-    ]);
+    const [creation, ending] = await Promise.all([this.materializeThenOpen(now), this.closeThenSettle(now)]);
 
     return {
       materialized: creation.materialized,
       opened: creation.opened,
-      closedWithWinner: closed.won,
-      closedNoSale: closed.noSale,
+      closedWithWinner: ending.closed.won,
+      closedNoSale: ending.closed.noSale,
+      paid: ending.settled.paid,
+      paymentFailed: ending.settled.paymentFailed,
+      settlementDeferred: ending.settled.deferred,
     };
+  }
+
+  private async closeThenSettle(now: Date): Promise<{ closed: CloseTotals; settled: SettleTotals }> {
+    const closed = await this.guarded('close', () => this.closeAuctions.execute(now), NO_CLOSES);
+    const settled = await this.guarded('settle', () => this.settleAuctions.execute(now), NO_SETTLEMENTS);
+
+    return { closed, settled };
   }
 
   private async materializeThenOpen(now: Date): Promise<{ materialized: number; opened: number }> {

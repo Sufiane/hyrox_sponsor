@@ -1,6 +1,7 @@
 # HYR-8: Auction Scheduling Job - Design Spec
 
 Status: PROPOSED. Every open decision was resolved by planner judgment (no interactive Q&A was available); each is listed in section 10 for the user to confirm or overturn. Linear HYR-8 has no description; this spec is inferred from the title, the core data model spec (5.4, 5.5), the HYR-6 spec (3.5), the HYR-27 spec, and the repo.
+Note: HYR-12 supersedes the close step in section 3.2: close now sets `PAYMENT_PENDING`, and a settle step sets `AWAITING_PROOF` and `proofDeadlineAt` once payment is collected (see `docs/specs/2026-12-01-hyr-12-auction-close-capture-design.md`).
 Ticket: HYR-8 "Auction scheduling job: auto-open race-12d, auto-close race-5d" (Hyrox Sponsor MVP, M2 Auction Engine). Blocked by HYR-2, HYR-5, HYR-6, HYR-27 (all done). Blocks HYR-9 (bidding), HYR-13 (proof upload), HYR-22 (share).
 Date: 2026-10-09
 

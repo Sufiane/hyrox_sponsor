@@ -8,10 +8,9 @@ import { CloseAuctionsUsecase } from './close-auctions.usecase';
 import { CloseAuctionsUsecaseDb, type DueToClose } from './close-auctions.usecase.db';
 
 const now = new Date('2026-11-09T06:00:00Z');
-const raceDate = new Date('2026-11-14T15:00:00Z');
 
 function due(auctionId: string): DueToClose {
-  return { auctionId: auctionId as AuctionId, raceDate };
+  return { auctionId: auctionId as AuctionId };
 }
 
 describe('CloseAuctionsUsecase', () => {
@@ -44,10 +43,10 @@ describe('CloseAuctionsUsecase', () => {
       expect(totals).toEqual({ won: 1, noSale: 1 });
     });
 
-    it('passes now and the proof deadline 48 hours after the race', async () => {
+    it('passes now', async () => {
       await usecase.execute(now);
 
-      expect(db.closeAuction).toHaveBeenCalledWith('auction-1', now, new Date('2026-11-16T15:00:00Z'));
+      expect(db.closeAuction).toHaveBeenCalledWith('auction-1', now);
     });
   });
 
