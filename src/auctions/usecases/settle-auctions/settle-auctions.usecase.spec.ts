@@ -1,0 +1,612 @@
+import { Logger } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { type MockInstance } from 'vitest';
+import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import { auctionId as toAuctionId, bidderId, bidId as toBidId } from '../../../common/ids';
+import { cents } from '../../../common/money';
+import { StripeRejectedError, StripeUnavailableError } from '../../../common/stripe-errors';
+import { stripeCustomerId, stripePaymentIntentId, stripePaymentMethodId } from '../../../common/stripe-ids';
+import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
+import { StripeGateway } from '../../../stripe/stripe-gateway';
+import { BATCH_SIZE } from '../../process-in-batches';
+import { SettleAuctionsUsecase } from './settle-auctions.usecase';
+import { SettleAuctionsUsecaseDb, type Settlement } from './settle-auctions.usecase.db';
+
+const now = new Date('2026-11-09T06:00:00Z');
+const staleBefore = new Date('2026-11-09T05:55:00Z');
+const raceDate = new Date('2026-11-14T15:00:00Z');
+const proofDeadlineAt = new Date('2026-11-16T15:00:00Z');
+const auctionId = toAuctionId('auction-1');
+const bidId = toBidId('bid-1');
+const holdPi = stripePaymentIntentId('pi_hold');
+const chargePi = stripePaymentIntentId('pi_charge');
+
+function settlement(overrides: Partial<Settlement> = {}): Settlement {
+  return {
+    auctionId,
+    raceDate,
+    attempt: 1,
+    winner: { bidId, bidderId: bidderId('bidder-1'), amountCents: cents(5_000) },
+    card: { customerId: stripeCustomerId('cus_1'), paymentMethodId: stripePaymentMethodId('pm_1') },
+    hold: { paymentIntentId: holdPi, amountCents: cents(5_000), captureBefore: new Date('2026-11-12T00:00:00Z') },
+    staleHolds: [],
+    ...overrides,
+  };
+}
+
+describe('SettleAuctionsUsecase', () => {
+  let db: DeepMockProxy<SettleAuctionsUsecaseDb>;
+  let stripe: DeepMockProxy<StripeGateway>;
+  let escrow: DeepMockProxy<EscrowTransactionService>;
+  let usecase: SettleAuctionsUsecase;
+  let error: MockInstance;
+  let warn: MockInstance;
+
+  beforeEach(async () => {
+    error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    db = mockDeep<SettleAuctionsUsecaseDb>();
+    stripe = mockDeep<StripeGateway>();
+    escrow = mockDeep<EscrowTransactionService>();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        SettleAuctionsUsecase,
+        { provide: SettleAuctionsUsecaseDb, useValue: db },
+        { provide: StripeGateway, useValue: stripe },
+        { provide: EscrowTransactionService, useValue: escrow },
+      ],
+    }).compile();
+    usecase = moduleRef.get(SettleAuctionsUsecase);
+    db.findPending.mockResolvedValueOnce([auctionId]).mockResolvedValue([]);
+    db.claim.mockResolvedValue(true);
+    db.markPaid.mockResolvedValue(true);
+    db.markPaymentFailed.mockResolvedValue(true);
+    escrow.releaseHold.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    error.mockRestore();
+    warn.mockRestore();
+  });
+
+  it('looks for pending auctions whose lease is older than five minutes', async () => {
+    db.loadSettlement.mockResolvedValue(settlement());
+    stripe.captureHold.mockResolvedValue({ outcome: 'captured' });
+
+    await usecase.execute(now);
+
+    expect(db.findPending).toHaveBeenCalledWith(staleBefore, null, BATCH_SIZE);
+    expect(db.claim).toHaveBeenCalledWith(auctionId, now, staleBefore);
+  });
+
+  describe('when another instance holds the lease', () => {
+    beforeEach(() => {
+      db.claim.mockResolvedValue(false);
+    });
+
+    it('touches neither stripe nor the settlement', async () => {
+      const totals = await usecase.execute(now);
+
+      expect(db.loadSettlement).not.toHaveBeenCalled();
+      expect(stripe.captureHold).not.toHaveBeenCalled();
+      expect(totals).toEqual({ paid: 0, paymentFailed: 0, deferred: 0 });
+    });
+  });
+
+  describe('when the winner hold captures', () => {
+    beforeEach(() => {
+      db.loadSettlement.mockResolvedValue(settlement());
+      stripe.captureHold.mockResolvedValue({ outcome: 'captured' });
+    });
+
+    it('captures the winning amount on the hold', async () => {
+      await usecase.execute(now);
+
+      expect(stripe.captureHold).toHaveBeenCalledWith(holdPi, 5_000);
+    });
+
+    it('marks the auction paid with the proof deadline 48 hours after the race', async () => {
+      await usecase.execute(now);
+
+      expect(db.markPaid).toHaveBeenCalledWith({
+        auctionId,
+        bidId,
+        paymentIntentId: holdPi,
+        amountCents: 5_000,
+        proofDeadlineAt,
+      });
+    });
+
+    it('does not charge the card', async () => {
+      await usecase.execute(now);
+
+      expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+    });
+
+    it('counts it paid', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, deferred: 0 });
+    });
+
+    describe('when another writer settled it first', () => {
+      beforeEach(() => {
+        db.markPaid.mockResolvedValue(false);
+      });
+
+      it('counts nothing', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, deferred: 0 });
+      });
+
+      it('logs the already collected money at error level with auction, bid and intent', async () => {
+        await usecase.execute(now);
+
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('auction-1'));
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('bid-1'));
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('pi_hold'));
+      });
+    });
+
+    describe('when marking paid throws', () => {
+      beforeEach(() => {
+        db.markPaid.mockRejectedValue(new Error('db down'));
+      });
+
+      it('counts it deferred, not paid', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, deferred: 1 });
+      });
+
+      it('writes no second terminal state', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaymentFailed).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('when claiming throws', () => {
+    beforeEach(() => {
+      db.claim.mockRejectedValue(new Error('db down'));
+    });
+
+    it('counts it deferred', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, deferred: 1 });
+    });
+
+    it('logs the deferral without an attempt count', async () => {
+      await usecase.execute(now);
+
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('auction-1'));
+      expect(error).not.toHaveBeenCalledWith(expect.stringContaining('attempt'));
+    });
+  });
+
+  describe('when finding pending auctions throws', () => {
+    beforeEach(() => {
+      db.findPending.mockReset();
+      db.findPending.mockRejectedValue(new Error('db down'));
+    });
+
+    it('rejects so the scheduler sees the failure', async () => {
+      await expect(usecase.execute(now)).rejects.toThrow('db down');
+    });
+  });
+
+  describe('when stripe is unavailable', () => {
+    beforeEach(() => {
+      db.loadSettlement.mockResolvedValue(settlement({ attempt: 3 }));
+      stripe.captureHold.mockRejectedValue(new StripeUnavailableError());
+    });
+
+    it('writes no terminal state', async () => {
+      await usecase.execute(now);
+
+      expect(db.markPaid).not.toHaveBeenCalled();
+      expect(db.markPaymentFailed).not.toHaveBeenCalled();
+    });
+
+    it('counts it deferred', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, deferred: 1 });
+    });
+
+    it('logs the auction and the attempt at error level', async () => {
+      await usecase.execute(now);
+
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('auction-1'));
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('attempt 3'));
+    });
+  });
+
+  describe('when loading one auction throws', () => {
+    beforeEach(() => {
+      db.findPending.mockReset();
+      db.findPending.mockResolvedValueOnce([auctionId, toAuctionId('auction-2')]).mockResolvedValue([]);
+      db.loadSettlement
+        .mockRejectedValueOnce(new Error('db down'))
+        .mockResolvedValueOnce(settlement({ auctionId: toAuctionId('auction-2') }));
+      stripe.captureHold.mockResolvedValue({ outcome: 'captured' });
+    });
+
+    it('still settles the next auction', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, deferred: 1 });
+    });
+  });
+
+  describe('when the auction disappeared after the claim', () => {
+    beforeEach(() => {
+      db.loadSettlement.mockResolvedValue(null);
+    });
+
+    it('counts nothing', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, deferred: 0 });
+    });
+  });
+
+  describe('when the first page is full', () => {
+    beforeEach(() => {
+      const fullPage = Array.from({ length: BATCH_SIZE }, (_, index) => toAuctionId(`auction-${index}`));
+      db.findPending.mockReset();
+      db.findPending.mockResolvedValueOnce(fullPage).mockResolvedValue([]);
+      db.claim.mockResolvedValue(false);
+    });
+
+    it('fetches the next page after the last auction id', async () => {
+      await usecase.execute(now);
+
+      expect(db.findPending).toHaveBeenNthCalledWith(2, staleBefore, `auction-${BATCH_SIZE - 1}`, BATCH_SIZE);
+    });
+  });
+
+  describe('when the winner hold is no longer capturable', () => {
+    beforeEach(() => {
+      db.loadSettlement.mockResolvedValue(settlement());
+      stripe.captureHold.mockResolvedValue({ outcome: 'hold_unavailable', reason: 'charge_expired_for_capture' });
+      stripe.chargeSavedCard.mockResolvedValue({ outcome: 'charged', paymentIntentId: chargePi });
+    });
+
+    it('releases the old hold before charging', async () => {
+      await usecase.execute(now);
+
+      expect(escrow.releaseHold).toHaveBeenCalledWith({ bidId, paymentIntentId: holdPi, amountCents: 5_000 });
+      expect(escrow.releaseHold.mock.invocationCallOrder[0]).toBeLessThan(
+        stripe.chargeSavedCard.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('charges the saved card for the winning amount', async () => {
+      await usecase.execute(now);
+
+      expect(stripe.chargeSavedCard).toHaveBeenCalledWith({
+        customerId: 'cus_1',
+        paymentMethodId: 'pm_1',
+        amountCents: 5_000,
+        auctionId,
+        bidId,
+        bidderId: 'bidder-1',
+      });
+    });
+
+    it('marks the auction paid with the new intent', async () => {
+      await usecase.execute(now);
+
+      expect(db.markPaid).toHaveBeenCalledWith(expect.objectContaining({ paymentIntentId: chargePi }));
+    });
+
+    it('logs the unavailable hold as a warning', async () => {
+      await usecase.execute(now);
+
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('charge_expired_for_capture'));
+    });
+
+    describe('when the capture failed with a card error', () => {
+      beforeEach(() => {
+        stripe.captureHold.mockResolvedValue({ outcome: 'hold_unavailable', reason: 'card_declined' });
+      });
+
+      it('releases the hold then charges a fresh intent', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, deferred: 0 });
+
+        expect(escrow.releaseHold).toHaveBeenCalledTimes(1);
+        expect(stripe.chargeSavedCard).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('when the release fails', () => {
+      beforeEach(() => {
+        escrow.releaseHold.mockRejectedValue(new StripeUnavailableError());
+      });
+
+      it('does not charge the card', async () => {
+        await usecase.execute(now);
+
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+      });
+
+      it('writes no terminal state', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaid).not.toHaveBeenCalled();
+        expect(db.markPaymentFailed).not.toHaveBeenCalled();
+      });
+
+      it('counts it deferred', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, deferred: 1 });
+      });
+    });
+
+    describe('when the new charge is declined with an intent', () => {
+      beforeEach(() => {
+        stripe.chargeSavedCard.mockResolvedValue({
+          outcome: 'declined',
+          paymentIntentId: chargePi,
+          reason: 'insufficient_funds',
+        });
+      });
+
+      it('marks payment failed with the new intent', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaymentFailed).toHaveBeenCalledWith({
+          auctionId,
+          failedCharge: { bidId, paymentIntentId: chargePi, amountCents: 5_000 },
+        });
+      });
+    });
+
+    describe('when the bidder has no saved card', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement({ card: null }));
+      });
+
+      it('releases the hold and marks payment failed', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 1, deferred: 0 });
+
+        expect(escrow.releaseHold).toHaveBeenCalledWith({ bidId, paymentIntentId: holdPi, amountCents: 5_000 });
+        expect(db.markPaymentFailed).toHaveBeenCalledWith({ auctionId, failedCharge: null });
+      });
+    });
+
+    describe('when stripe rejects the charge for an idempotency conflict', () => {
+      beforeEach(() => {
+        stripe.chargeSavedCard.mockRejectedValue(new StripeRejectedError());
+      });
+
+      it('writes no terminal state', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaid).not.toHaveBeenCalled();
+        expect(db.markPaymentFailed).not.toHaveBeenCalled();
+      });
+
+      it('counts it deferred', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, deferred: 1 });
+      });
+
+      it('logs the idempotency conflict with the auction and bid at error level', async () => {
+        await usecase.execute(now);
+
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('idempotency conflict'));
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('another rejected request'));
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('auction-1'));
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('bid-1'));
+      });
+    });
+  });
+
+  describe('when the winner has no hold', () => {
+    beforeEach(() => {
+      db.loadSettlement.mockResolvedValue(settlement({ hold: null }));
+    });
+
+    describe('when the charge succeeds', () => {
+      beforeEach(() => {
+        stripe.chargeSavedCard.mockResolvedValue({ outcome: 'charged', paymentIntentId: chargePi });
+      });
+
+      it('skips capture and release', async () => {
+        await usecase.execute(now);
+
+        expect(stripe.captureHold).not.toHaveBeenCalled();
+        expect(escrow.releaseHold).not.toHaveBeenCalled();
+      });
+
+      it('counts it paid', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, deferred: 0 });
+      });
+
+      describe('when marking paid throws', () => {
+        beforeEach(() => {
+          db.markPaid.mockRejectedValue(new Error('db down'));
+        });
+
+        it('counts it deferred, not paid, with no second terminal write', async () => {
+          await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, deferred: 1 });
+
+          expect(db.markPaymentFailed).not.toHaveBeenCalled();
+        });
+      });
+    });
+
+    describe('when the card is declined with an intent', () => {
+      beforeEach(() => {
+        stripe.chargeSavedCard.mockResolvedValue({
+          outcome: 'declined',
+          paymentIntentId: chargePi,
+          reason: 'insufficient_funds',
+        });
+      });
+
+      it('marks payment failed with the declined intent', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaymentFailed).toHaveBeenCalledWith({
+          auctionId,
+          failedCharge: { bidId, paymentIntentId: chargePi, amountCents: 5_000 },
+        });
+      });
+
+      it('logs the decline code as a warning', async () => {
+        await usecase.execute(now);
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('insufficient_funds'));
+      });
+
+      it('counts it failed', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 1, deferred: 0 });
+      });
+
+      describe('when marking payment failed throws', () => {
+        beforeEach(() => {
+          db.markPaymentFailed.mockRejectedValue(new Error('db down'));
+        });
+
+        it('counts it deferred', async () => {
+          await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, deferred: 1 });
+        });
+      });
+
+      describe('when another writer settled it first', () => {
+        beforeEach(() => {
+          db.markPaymentFailed.mockResolvedValue(false);
+        });
+
+        it('counts nothing', async () => {
+          await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, deferred: 0 });
+        });
+
+        it('logs a warning, not an error', async () => {
+          await usecase.execute(now);
+
+          expect(warn).toHaveBeenCalledWith(expect.stringContaining('settled by another writer'));
+          expect(error).not.toHaveBeenCalled();
+        });
+      });
+    });
+
+    describe('when the card is declined without an intent', () => {
+      beforeEach(() => {
+        stripe.chargeSavedCard.mockResolvedValue({
+          outcome: 'declined',
+          paymentIntentId: null,
+          reason: 'authentication_required',
+        });
+      });
+
+      it('marks payment failed without an escrow row', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaymentFailed).toHaveBeenCalledWith({ auctionId, failedCharge: null });
+      });
+    });
+
+    describe('when the payment method is unusable', () => {
+      beforeEach(() => {
+        stripe.chargeSavedCard.mockResolvedValue({ outcome: 'payment_method_unusable', reason: 'resource_missing' });
+      });
+
+      it('marks payment failed without an escrow row', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaymentFailed).toHaveBeenCalledWith({ auctionId, failedCharge: null });
+      });
+    });
+
+    describe('when the bidder has no saved card', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement({ hold: null, card: null }));
+      });
+
+      it('does not call stripe', async () => {
+        await usecase.execute(now);
+
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+      });
+
+      it('marks payment failed', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaymentFailed).toHaveBeenCalledWith({ auctionId, failedCharge: null });
+      });
+    });
+  });
+
+  describe('when a lost bid still holds an authorization', () => {
+    const staleHold = {
+      bidId: toBidId('bid-2'),
+      paymentIntentId: stripePaymentIntentId('pi_lost'),
+      amountCents: cents(4_000),
+    };
+
+    beforeEach(() => {
+      db.loadSettlement.mockResolvedValue(settlement({ staleHolds: [staleHold] }));
+      stripe.captureHold.mockResolvedValue({ outcome: 'captured' });
+    });
+
+    it('releases it', async () => {
+      await usecase.execute(now);
+
+      expect(escrow.releaseHold).toHaveBeenCalledWith(staleHold);
+    });
+
+    it('releases it before capturing the winner', async () => {
+      await usecase.execute(now);
+
+      expect(escrow.releaseHold.mock.invocationCallOrder[0]).toBeLessThan(
+        stripe.captureHold.mock.invocationCallOrder[0],
+      );
+    });
+
+    describe('when the release fails', () => {
+      beforeEach(() => {
+        escrow.releaseHold.mockRejectedValue(new StripeUnavailableError());
+      });
+
+      it('still settles the winner', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, deferred: 0 });
+      });
+
+      it('logs the stale intent at error level', async () => {
+        await usecase.execute(now);
+
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('pi_lost'));
+      });
+    });
+  });
+
+  describe('when no bid won', () => {
+    beforeEach(() => {
+      db.loadSettlement.mockResolvedValue(settlement({ winner: null, card: null, hold: null }));
+    });
+
+    it('marks payment failed without an escrow row', async () => {
+      await usecase.execute(now);
+
+      expect(db.markPaymentFailed).toHaveBeenCalledWith({ auctionId, failedCharge: null });
+    });
+
+    it('logs the anomaly at error level', async () => {
+      await usecase.execute(now);
+
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('no winning bid'));
+    });
+
+    describe('when lost bids still hold authorizations', () => {
+      const staleHold = {
+        bidId: toBidId('bid-2'),
+        paymentIntentId: stripePaymentIntentId('pi_lost'),
+        amountCents: cents(4_000),
+      };
+
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(
+          settlement({ winner: null, card: null, hold: null, staleHolds: [staleHold] }),
+        );
+      });
+
+      it('releases them and marks payment failed', async () => {
+        await usecase.execute(now);
+
+        expect(escrow.releaseHold).toHaveBeenCalledWith(staleHold);
+        expect(db.markPaymentFailed).toHaveBeenCalledWith({ auctionId, failedCharge: null });
+      });
+    });
+  });
+});

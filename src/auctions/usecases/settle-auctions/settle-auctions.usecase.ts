@@ -1,0 +1,238 @@
+import { Injectable, Logger } from '@nestjs/common';
+import type { AuctionId } from '../../../common/ids';
+import { StripeRejectedError } from '../../../common/stripe-errors';
+import type { StripePaymentIntentId } from '../../../common/stripe-ids';
+import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
+import { StripeGateway, type CardCharge } from '../../../stripe/stripe-gateway';
+import { proofDeadline } from '../../auction-window';
+import { processInBatches } from '../../process-in-batches';
+import {
+  SettleAuctionsUsecaseDb,
+  type Settlement,
+  type StaleHold,
+  type WinningBid,
+} from './settle-auctions.usecase.db';
+
+export const SETTLEMENT_LEASE_MILLIS = 300_000;
+
+export type SettleTotals = { paid: number; paymentFailed: number; deferred: number };
+
+type Collection =
+  | { outcome: 'paid'; paymentIntentId: StripePaymentIntentId }
+  | { outcome: 'failed'; failedPaymentIntentId: StripePaymentIntentId | null };
+
+type SettlementResult = 'paid' | 'payment_failed' | 'already_settled';
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function attemptSuffix(attempt: number | null): string {
+  return attempt === null ? '' : ` (attempt ${attempt})`;
+}
+
+@Injectable()
+export class SettleAuctionsUsecase {
+  private readonly logger = new Logger(SettleAuctionsUsecase.name);
+
+  constructor(
+    private readonly db: SettleAuctionsUsecaseDb,
+    private readonly stripe: StripeGateway,
+    private readonly escrow: EscrowTransactionService,
+  ) {}
+
+  async execute(now: Date): Promise<SettleTotals> {
+    const totals: SettleTotals = { paid: 0, paymentFailed: 0, deferred: 0 };
+    const staleBefore = new Date(now.getTime() - SETTLEMENT_LEASE_MILLIS);
+
+    await processInBatches<AuctionId, AuctionId>(
+      (after, limit) => this.db.findPending(staleBefore, after, limit),
+      (auctionId) => auctionId,
+      async (page) => {
+        for (const auctionId of page) {
+          await this.settleOne(auctionId, now, staleBefore, totals);
+        }
+      },
+    );
+
+    return totals;
+  }
+
+  private async settleOne(auctionId: AuctionId, now: Date, staleBefore: Date, totals: SettleTotals): Promise<void> {
+    let attempt: number | null = null;
+
+    try {
+      const claimed = await this.db.claim(auctionId, now, staleBefore);
+
+      if (!claimed) {
+        return;
+      }
+
+      const settlement = await this.db.loadSettlement(auctionId);
+
+      if (settlement === null) {
+        return;
+      }
+
+      attempt = settlement.attempt;
+      const result = await this.settle(settlement);
+
+      if (result === 'paid') {
+        totals.paid += 1;
+      }
+
+      if (result === 'payment_failed') {
+        totals.paymentFailed += 1;
+      }
+    } catch (error) {
+      totals.deferred += 1;
+      this.logger.error(`Auction ${auctionId} settlement deferred${attemptSuffix(attempt)}: ${describeError(error)}`);
+    }
+  }
+
+  private async settle(settlement: Settlement): Promise<SettlementResult> {
+    await this.releaseStaleHolds(settlement);
+
+    const winner = settlement.winner;
+
+    if (winner === null) {
+      this.logger.error(`Auction ${settlement.auctionId} is awaiting payment but has no winning bid`);
+
+      return this.fail(settlement, null);
+    }
+
+    const collection = await this.collect(settlement, winner);
+
+    if (collection.outcome === 'failed') {
+      return this.fail(settlement, collection.failedPaymentIntentId);
+    }
+
+    const moved = await this.db.markPaid({
+      auctionId: settlement.auctionId,
+      bidId: winner.bidId,
+      paymentIntentId: collection.paymentIntentId,
+      amountCents: winner.amountCents,
+      proofDeadlineAt: proofDeadline(settlement.raceDate),
+    });
+
+    if (!moved) {
+      this.logger.error(
+        `Auction ${settlement.auctionId} bid ${winner.bidId} money already collected on ${collection.paymentIntentId} but the auction was settled by another writer`,
+      );
+
+      return 'already_settled';
+    }
+
+    return 'paid';
+  }
+
+  private async collect(settlement: Settlement, winner: WinningBid): Promise<Collection> {
+    const hold = settlement.hold;
+
+    if (hold !== null) {
+      const capture = await this.stripe.captureHold(hold.paymentIntentId, winner.amountCents);
+
+      if (capture.outcome === 'captured') {
+        return { outcome: 'paid', paymentIntentId: hold.paymentIntentId };
+      }
+
+      this.logger.warn(
+        `Auction ${settlement.auctionId} hold ${hold.paymentIntentId} unavailable (${capture.reason}, capture before ${hold.captureBefore?.toISOString() ?? 'unknown'}), charging the saved card`,
+      );
+      await this.escrow.releaseHold({
+        bidId: winner.bidId,
+        paymentIntentId: hold.paymentIntentId,
+        amountCents: hold.amountCents,
+      });
+    }
+
+    return this.chargeSavedCard(settlement, winner);
+  }
+
+  private async chargeSavedCard(settlement: Settlement, winner: WinningBid): Promise<Collection> {
+    if (settlement.card === null) {
+      this.logger.warn(`Auction ${settlement.auctionId} bid ${winner.bidId} has no saved card to charge`);
+
+      return { outcome: 'failed', failedPaymentIntentId: null };
+    }
+
+    const charge = await this.submitCharge(settlement, winner, settlement.card);
+
+    if (charge.outcome === 'charged') {
+      return { outcome: 'paid', paymentIntentId: charge.paymentIntentId };
+    }
+
+    const failedPaymentIntentId = charge.outcome === 'declined' ? charge.paymentIntentId : null;
+
+    this.logger.warn(
+      `Auction ${settlement.auctionId} payment failed for bid ${winner.bidId} (${charge.outcome}: ${charge.reason}, intent ${failedPaymentIntentId ?? 'none'})`,
+    );
+
+    return { outcome: 'failed', failedPaymentIntentId };
+  }
+
+  private async submitCharge(
+    settlement: Settlement,
+    winner: WinningBid,
+    card: NonNullable<Settlement['card']>,
+  ): Promise<CardCharge> {
+    try {
+      return await this.stripe.chargeSavedCard({
+        customerId: card.customerId,
+        paymentMethodId: card.paymentMethodId,
+        amountCents: winner.amountCents,
+        auctionId: settlement.auctionId,
+        bidId: winner.bidId,
+        bidderId: winner.bidderId,
+      });
+    } catch (error) {
+      if (error instanceof StripeRejectedError) {
+        this.logger.error(
+          `Auction ${settlement.auctionId} bid ${winner.bidId} close charge rejected: either an idempotency conflict (card changed since an earlier attempt) or another rejected request`,
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  private async fail(
+    settlement: Settlement,
+    failedPaymentIntentId: StripePaymentIntentId | null,
+  ): Promise<SettlementResult> {
+    const winner = settlement.winner;
+    const moved = await this.db.markPaymentFailed({
+      auctionId: settlement.auctionId,
+      failedCharge:
+        winner === null || failedPaymentIntentId === null
+          ? null
+          : { bidId: winner.bidId, paymentIntentId: failedPaymentIntentId, amountCents: winner.amountCents },
+    });
+
+    return this.reportFailMove(settlement, moved);
+  }
+
+  private reportFailMove(settlement: Settlement, moved: boolean): SettlementResult {
+    if (!moved) {
+      this.logger.warn(`Auction ${settlement.auctionId} was settled by another writer`);
+
+      return 'already_settled';
+    }
+
+    return 'payment_failed';
+  }
+
+  private async releaseStaleHolds(settlement: Settlement): Promise<void> {
+    for (const staleHold of settlement.staleHolds) {
+      await this.escrow.releaseHold(staleHold).catch((error: unknown) => {
+        this.logStaleRelease(settlement.auctionId, staleHold, error);
+      });
+    }
+  }
+
+  private logStaleRelease(auctionId: AuctionId, staleHold: StaleHold, error: unknown): void {
+    this.logger.error(
+      `Auction ${auctionId} lost bid ${staleHold.bidId} hold ${staleHold.paymentIntentId} release failed: ${describeError(error)}`,
+    );
+  }
+}
