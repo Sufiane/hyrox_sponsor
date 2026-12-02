@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
 import { EscrowModule } from '../../../escrow/escrow.module';
+import { NotificationsModule } from '../../../notifications/notifications.module';
 import { StripeModule } from '../../../stripe/stripe.module';
 import { SettleAuctionsUsecase } from './settle-auctions.usecase';
 import { SettleAuctionsUsecaseDb } from './settle-auctions.usecase.db';
+import { SettlementNotifier } from './settlement-notifier';
 
 @Module({
-  imports: [StripeModule, EscrowModule],
-  providers: [SettleAuctionsUsecase, SettleAuctionsUsecaseDb],
+  imports: [StripeModule, EscrowModule, NotificationsModule],
+  providers: [SettleAuctionsUsecase, SettleAuctionsUsecaseDb, SettlementNotifier],
   exports: [SettleAuctionsUsecase],
 })
 export class SettleAuctionsModule {}

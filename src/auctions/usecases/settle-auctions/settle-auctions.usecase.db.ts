@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { normalizeEmail } from '../../../common/email';
 import {
   auctionId as toAuctionId,
   bidderId as toBidderId,
@@ -18,6 +19,7 @@ import {
   type StripePaymentMethodId,
 } from '../../../common/stripe-ids';
 import { PrismaService } from '../../../prisma/prisma.service';
+import type { NotificationContext } from './notification-context';
 
 export type WinningBid = { bidId: BidId; bidderId: BidderId; amountCents: Cents };
 export type SavedCard = { customerId: StripeCustomerId; paymentMethodId: StripePaymentMethodId };
@@ -59,6 +61,23 @@ const settlementSelect = {
         select: { stripePaymentIntentId: true, type: true, amountCents: true, captureBefore: true },
       },
     },
+  },
+} satisfies Prisma.AuctionSelect;
+
+const notificationSelect = {
+  zone: true,
+  proofDeadlineAt: true,
+  raceEntry: {
+    select: {
+      raceDate: true,
+      race: { select: { name: true, timezone: true } },
+      athlete: { select: { name: true, email: true } },
+    },
+  },
+  bids: {
+    where: { status: 'WON' },
+    take: 1,
+    select: { amountCents: true, bidder: { select: { email: true } } },
   },
 } satisfies Prisma.AuctionSelect;
 
@@ -207,5 +226,26 @@ export class SettleAuctionsUsecaseDb {
 
       return moved.count === 1;
     });
+  }
+
+  async loadNotificationContext(auctionId: AuctionId): Promise<NotificationContext | null> {
+    const auction = await this.prisma.auction.findUnique({ where: { id: auctionId }, select: notificationSelect });
+    const won = auction?.bids[0];
+
+    if (!auction || won === undefined) {
+      return null;
+    }
+
+    return {
+      auctionId,
+      zone: auction.zone,
+      raceName: auction.raceEntry.race.name,
+      raceTimezone: auction.raceEntry.race.timezone,
+      raceDate: auction.raceEntry.raceDate,
+      proofDeadlineAt: auction.proofDeadlineAt,
+      amountCents: cents(won.amountCents),
+      athlete: { name: auction.raceEntry.athlete.name, email: normalizeEmail(auction.raceEntry.athlete.email) },
+      bidderEmail: normalizeEmail(won.bidder.email),
+    };
   }
 }

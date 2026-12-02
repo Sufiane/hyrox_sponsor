@@ -323,4 +323,51 @@ describe('SettleAuctionsUsecaseDb', () => {
       });
     });
   });
+
+  describe('loadNotificationContext', () => {
+    const auctionRow = {
+      zone: 'LEFT_PEC',
+      proofDeadlineAt: new Date('2026-11-16T10:00:00Z'),
+      raceEntry: {
+        raceDate: new Date('2026-11-14T10:00:00Z'),
+        race: { name: 'Hyrox London', timezone: 'Europe/London' },
+        athlete: { name: 'Alex Runner', email: 'alex@example.com' },
+      },
+      bids: [{ amountCents: 5_000, bidder: { email: 'sponsor@example.com' } }],
+    };
+
+    describe('when the auction has a winning bid', () => {
+      it('maps recipients, amount and race details', async () => {
+        prisma.auction.findUnique.mockResolvedValue(auctionRow as never);
+
+        await expect(db.loadNotificationContext(auctionId)).resolves.toEqual({
+          auctionId,
+          zone: 'LEFT_PEC',
+          raceName: 'Hyrox London',
+          raceTimezone: 'Europe/London',
+          raceDate: auctionRow.raceEntry.raceDate,
+          proofDeadlineAt: auctionRow.proofDeadlineAt,
+          amountCents: 5_000,
+          athlete: { name: 'Alex Runner', email: 'alex@example.com' },
+          bidderEmail: 'sponsor@example.com',
+        });
+      });
+    });
+
+    describe('when the auction has no winning bid', () => {
+      it('returns null', async () => {
+        prisma.auction.findUnique.mockResolvedValue({ ...auctionRow, bids: [] } as never);
+
+        await expect(db.loadNotificationContext(auctionId)).resolves.toBeNull();
+      });
+    });
+
+    describe('when the auction does not exist', () => {
+      it('returns null', async () => {
+        prisma.auction.findUnique.mockResolvedValue(null);
+
+        await expect(db.loadNotificationContext(auctionId)).resolves.toBeNull();
+      });
+    });
+  });
 });

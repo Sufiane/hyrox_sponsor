@@ -1,4 +1,5 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import { Notifier } from '../../../notifications/notifier';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import { EscrowTransactionDb } from '../../../escrow/escrow-transaction.db';
 import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
@@ -16,6 +17,7 @@ import { CloseAuctionsUsecase } from '../close-auctions/close-auctions.usecase';
 import { CloseAuctionsUsecaseDb } from '../close-auctions/close-auctions.usecase.db';
 import { SettleAuctionsUsecase } from './settle-auctions.usecase';
 import { SettleAuctionsUsecaseDb } from './settle-auctions.usecase.db';
+import { SettlementNotifier } from './settlement-notifier';
 
 const adminUrl = process.env.TEST_ADMIN_DATABASE_URL ?? DEFAULT_ADMIN_DATABASE_URL;
 const reachable = requireReachableInCi(await isPostgresReachable(adminUrl), process.env);
@@ -32,6 +34,7 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
   let database: ThrowawayDatabase;
   let prisma: PrismaService;
   let stripe: DeepMockProxy<StripeGateway>;
+  let notifier: DeepMockProxy<Notifier>;
   let close: CloseAuctionsUsecase;
   let settle: SettleAuctionsUsecase;
   let auctionId: string;
@@ -44,11 +47,14 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
 
   beforeEach(async () => {
     stripe = mockDeep<StripeGateway>();
+    notifier = mockDeep<Notifier>();
+    notifier.send.mockResolvedValue(undefined);
     close = new CloseAuctionsUsecase(new CloseAuctionsUsecaseDb(prisma));
     settle = new SettleAuctionsUsecase(
       new SettleAuctionsUsecaseDb(prisma),
       stripe,
       new EscrowTransactionService(new EscrowTransactionDb(prisma), stripe),
+      new SettlementNotifier(new SettleAuctionsUsecaseDb(prisma), notifier),
     );
     const auction = await createAuction(prisma, { closeAt: new Date(Date.now() - 1_000) });
     const bidder = await createBidder(prisma, {
@@ -89,6 +95,38 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
       expect(auction.proofDeadlineAt).not.toBeNull();
       expect(captured).toHaveLength(1);
     });
+
+    it('sends the paid receipt to the bidder and the start-proof notice to the athlete', async () => {
+      await runTick(close, settle);
+
+      expect(notifier.send.mock.calls.map(([message]) => message.kind).sort()).toEqual([
+        'settlement_paid_athlete',
+        'settlement_paid_bidder',
+      ]);
+    });
+
+    it('sends nothing on a second tick', async () => {
+      await runTick(close, settle);
+      notifier.send.mockClear();
+      await runTick(close, settle);
+
+      expect(notifier.send).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the notifier throws', () => {
+    beforeEach(() => {
+      stripe.captureHold.mockResolvedValue({ outcome: 'captured' });
+      notifier.send.mockRejectedValue(new Error('provider down'));
+    });
+
+    it('still ends awaiting proof', async () => {
+      await runTick(close, settle);
+
+      const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+      expect(auction.outcome).toBe('AWAITING_PROOF');
+    });
   });
 
   describe('when the hold expired and the fresh charge is declined', () => {
@@ -110,6 +148,15 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
 
       expect(auction.outcome).toBe('PAYMENT_FAILED');
       expect(rows.map((row) => row.type).sort()).toEqual(['AUTHORIZED', 'FAILED', 'VOIDED']);
+    });
+
+    it('sends the failed notices to the bidder and the athlete', async () => {
+      await runTick(close, settle);
+
+      expect(notifier.send.mock.calls.map(([message]) => message.kind).sort()).toEqual([
+        'settlement_failed_athlete',
+        'settlement_failed_bidder',
+      ]);
     });
   });
 
