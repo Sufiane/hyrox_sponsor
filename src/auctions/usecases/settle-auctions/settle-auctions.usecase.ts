@@ -12,6 +12,7 @@ import {
   type StaleHold,
   type WinningBid,
 } from './settle-auctions.usecase.db';
+import { SettlementNotifier } from './settlement-notifier';
 
 export const SETTLEMENT_LEASE_MILLIS = 300_000;
 
@@ -39,6 +40,7 @@ export class SettleAuctionsUsecase {
     private readonly db: SettleAuctionsUsecaseDb,
     private readonly stripe: StripeGateway,
     private readonly escrow: EscrowTransactionService,
+    private readonly notifier: SettlementNotifier,
   ) {}
 
   async execute(now: Date): Promise<SettleTotals> {
@@ -122,6 +124,8 @@ export class SettleAuctionsUsecase {
 
       return 'already_settled';
     }
+
+    await this.notifier.notify(settlement.auctionId, 'paid');
 
     return 'paid';
   }
@@ -209,7 +213,13 @@ export class SettleAuctionsUsecase {
           : { bidId: winner.bidId, paymentIntentId: failedPaymentIntentId, amountCents: winner.amountCents },
     });
 
-    return this.reportFailMove(settlement, moved);
+    const result = this.reportFailMove(settlement, moved);
+
+    if (moved) {
+      await this.notifier.notify(settlement.auctionId, 'payment_failed');
+    }
+
+    return result;
   }
 
   private reportFailMove(settlement: Settlement, moved: boolean): SettlementResult {

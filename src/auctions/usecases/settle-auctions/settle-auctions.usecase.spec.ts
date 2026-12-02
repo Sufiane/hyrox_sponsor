@@ -11,6 +11,7 @@ import { StripeGateway } from '../../../stripe/stripe-gateway';
 import { BATCH_SIZE } from '../../process-in-batches';
 import { SettleAuctionsUsecase } from './settle-auctions.usecase';
 import { SettleAuctionsUsecaseDb, type Settlement } from './settle-auctions.usecase.db';
+import { SettlementNotifier } from './settlement-notifier';
 
 const now = new Date('2026-11-09T06:00:00Z');
 const staleBefore = new Date('2026-11-09T05:55:00Z');
@@ -38,6 +39,7 @@ describe('SettleAuctionsUsecase', () => {
   let db: DeepMockProxy<SettleAuctionsUsecaseDb>;
   let stripe: DeepMockProxy<StripeGateway>;
   let escrow: DeepMockProxy<EscrowTransactionService>;
+  let notifier: DeepMockProxy<SettlementNotifier>;
   let usecase: SettleAuctionsUsecase;
   let error: MockInstance;
   let warn: MockInstance;
@@ -48,12 +50,15 @@ describe('SettleAuctionsUsecase', () => {
     db = mockDeep<SettleAuctionsUsecaseDb>();
     stripe = mockDeep<StripeGateway>();
     escrow = mockDeep<EscrowTransactionService>();
+    notifier = mockDeep<SettlementNotifier>();
+    notifier.notify.mockResolvedValue(undefined);
     const moduleRef = await Test.createTestingModule({
       providers: [
         SettleAuctionsUsecase,
         { provide: SettleAuctionsUsecaseDb, useValue: db },
         { provide: StripeGateway, useValue: stripe },
         { provide: EscrowTransactionService, useValue: escrow },
+        { provide: SettlementNotifier, useValue: notifier },
       ],
     }).compile();
     usecase = moduleRef.get(SettleAuctionsUsecase);
@@ -606,6 +611,81 @@ describe('SettleAuctionsUsecase', () => {
 
         expect(escrow.releaseHold).toHaveBeenCalledWith(staleHold);
         expect(db.markPaymentFailed).toHaveBeenCalledWith({ auctionId, failedCharge: null });
+      });
+    });
+  });
+
+  describe('notifications', () => {
+    describe('when the payment is captured and the outcome commits', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement());
+        stripe.captureHold.mockResolvedValue({ outcome: 'captured' });
+      });
+
+      it('notifies paid once', async () => {
+        await usecase.execute(now);
+
+        expect(notifier.notify).toHaveBeenCalledTimes(1);
+        expect(notifier.notify).toHaveBeenCalledWith(auctionId, 'paid');
+      });
+
+      it('notifies after the outcome is committed', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaid.mock.invocationCallOrder[0]).toBeLessThan(notifier.notify.mock.invocationCallOrder[0]);
+      });
+    });
+
+    describe('when the payment is captured but another writer already settled', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement());
+        stripe.captureHold.mockResolvedValue({ outcome: 'captured' });
+        db.markPaid.mockResolvedValue(false);
+      });
+
+      it('does not notify', async () => {
+        await usecase.execute(now);
+
+        expect(notifier.notify).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the payment fails and the outcome commits', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement({ hold: null, card: null }));
+      });
+
+      it('notifies payment failed once', async () => {
+        await usecase.execute(now);
+
+        expect(notifier.notify).toHaveBeenCalledTimes(1);
+        expect(notifier.notify).toHaveBeenCalledWith(auctionId, 'payment_failed');
+      });
+    });
+
+    describe('when the payment fails but another writer already settled', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement({ hold: null, card: null }));
+        db.markPaymentFailed.mockResolvedValue(false);
+      });
+
+      it('does not notify', async () => {
+        await usecase.execute(now);
+
+        expect(notifier.notify).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when settlement defers on a transient error', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement());
+        stripe.captureHold.mockRejectedValue(new StripeUnavailableError());
+      });
+
+      it('does not notify', async () => {
+        await usecase.execute(now);
+
+        expect(notifier.notify).not.toHaveBeenCalled();
       });
     });
   });

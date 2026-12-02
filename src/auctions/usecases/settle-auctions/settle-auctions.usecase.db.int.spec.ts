@@ -184,4 +184,33 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
       await expect(db.findPending(staleBefore, first, 100)).resolves.toEqual([second, third]);
     });
   });
+
+  describe('loadNotificationContext', () => {
+    describe('when the auction has a winning bid', () => {
+      it('returns recipients, amount and race details', async () => {
+        const context = await db.loadNotificationContext(auctionId);
+        const entry = await prisma.auction.findUniqueOrThrow({
+          where: { id: auctionId },
+          include: { raceEntry: { include: { race: true, athlete: true } } },
+        });
+        const winner = await prisma.bid.findUniqueOrThrow({ where: { id: wonBidId }, include: { bidder: true } });
+
+        expect(context).toMatchObject({
+          auctionId,
+          amountCents: 5_000,
+          raceName: entry.raceEntry.race.name,
+          athlete: { name: entry.raceEntry.athlete.name, email: entry.raceEntry.athlete.email.toLowerCase() },
+          bidderEmail: winner.bidder.email.toLowerCase(),
+        });
+      });
+    });
+
+    describe('when the auction has only a lost bid', () => {
+      it('returns null', async () => {
+        await prisma.bid.update({ where: { id: wonBidId }, data: { status: 'LOST' } });
+
+        await expect(db.loadNotificationContext(auctionId)).resolves.toBeNull();
+      });
+    });
+  });
 });
