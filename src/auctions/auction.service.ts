@@ -13,11 +13,12 @@ export type LifecycleTickResult = {
   closedNoSale: number;
   paid: number;
   paymentFailed: number;
+  handedOver: number;
   settlementDeferred: number;
 };
 
 const NO_CLOSES: CloseTotals = { won: 0, noSale: 0 };
-const NO_SETTLEMENTS: SettleTotals = { paid: 0, paymentFailed: 0, deferred: 0 };
+const NO_SETTLEMENTS: SettleTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0 };
 
 type AuctionRecord = NonNullable<Awaited<ReturnType<AuctionDb['findById']>>>;
 
@@ -55,6 +56,7 @@ export class AuctionService {
       closedNoSale: ending.closed.noSale,
       paid: ending.settled.paid,
       paymentFailed: ending.settled.paymentFailed,
+      handedOver: ending.settled.handedOver,
       settlementDeferred: ending.settled.deferred,
     };
   }

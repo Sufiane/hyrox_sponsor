@@ -3,7 +3,7 @@ import type { Cents } from '../../../common/money';
 import type { NotificationKind, OutboundMessage } from '../../../notifications/notifier';
 import type { NotificationContext } from './notification-context';
 
-export type SettlementOutcome = 'paid' | 'payment_failed';
+export type SettlementOutcome = 'paid' | 'payment_failed' | 'handed_over';
 
 const ZONE_LABELS: Record<string, string> = {
   LEFT_PEC: 'left pec',
@@ -55,7 +55,7 @@ function build(
     to,
     subject,
     text: [...paragraphs, `Reference: ${context.auctionId}`].join('\n\n'),
-    idempotencyKey: `${context.auctionId}:${kind}`,
+    idempotencyKey: `${context.auctionId}:${context.bidId}:${kind}`,
   };
 }
 
@@ -89,32 +89,43 @@ function paidMessages(context: NotificationContext): OutboundMessage[] {
   ];
 }
 
-function failedMessages(context: NotificationContext): OutboundMessage[] {
+function failedBidderMessage(context: NotificationContext): OutboundMessage {
   const zone = zoneLabel(context.zone);
 
-  return [
-    build(
-      context,
-      'settlement_failed_bidder',
-      context.bidderEmail,
-      `Payment failed: ${zone} sponsorship at ${context.raceName}`,
-      [
-        `You won the ${zone} sponsorship spot with ${context.athlete.name} at ${context.raceName}, but we could not collect the payment of ${formatAmount(context.amountCents)}. No payment was taken, and the spot has not been awarded to you.`,
-        'No action is needed.',
-      ],
-    ),
-    build(
-      context,
-      'settlement_failed_athlete',
-      context.athlete.email,
-      `Sponsorship spot not sold: ${zone} at ${context.raceName}`,
-      [
-        `The winning bid for your ${zone} spot at ${context.raceName} could not be paid, so this spot is not sponsored for this race. You do not need to do anything.`,
-      ],
-    ),
-  ];
+  return build(
+    context,
+    'settlement_failed_bidder',
+    context.bidderEmail,
+    `Payment failed: ${zone} sponsorship at ${context.raceName}`,
+    [
+      `You won the ${zone} sponsorship spot with ${context.athlete.name} at ${context.raceName}, but we could not collect the payment of ${formatAmount(context.amountCents)}. No payment was taken, and the spot has not been awarded to you.`,
+      'No action is needed.',
+    ],
+  );
+}
+
+function athleteMessage(context: NotificationContext): OutboundMessage {
+  const zone = zoneLabel(context.zone);
+
+  return build(
+    context,
+    'settlement_failed_athlete',
+    context.athlete.email,
+    `Sponsorship spot not sold: ${zone} at ${context.raceName}`,
+    [
+      `The winning bid for your ${zone} spot at ${context.raceName} could not be paid, so this spot is not sponsored for this race. You do not need to do anything.`,
+    ],
+  );
 }
 
 export function settlementMessages(outcome: SettlementOutcome, context: NotificationContext): OutboundMessage[] {
-  return outcome === 'paid' ? paidMessages(context) : failedMessages(context);
+  if (outcome === 'paid') {
+    return paidMessages(context);
+  }
+
+  if (outcome === 'handed_over') {
+    return [failedBidderMessage(context)];
+  }
+
+  return [failedBidderMessage(context), athleteMessage(context)];
 }

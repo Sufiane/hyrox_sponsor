@@ -89,7 +89,7 @@ describe('AuctionService', () => {
       materialize.execute.mockResolvedValue(9);
       open.execute.mockResolvedValue(9);
       close.execute.mockResolvedValue({ won: 1, noSale: 2 });
-      settle.execute.mockResolvedValue({ paid: 1, paymentFailed: 1, deferred: 1 });
+      settle.execute.mockResolvedValue({ paid: 1, paymentFailed: 1, handedOver: 2, deferred: 1 });
     });
 
     afterEach(() => {
@@ -107,6 +107,7 @@ describe('AuctionService', () => {
           closedNoSale: 2,
           paid: 1,
           paymentFailed: 1,
+          handedOver: 2,
           settlementDeferred: 1,
         });
       });
@@ -198,7 +199,13 @@ describe('AuctionService', () => {
       it('reports zero settlements and keeps the close counts', async () => {
         const result = await service.runLifecycleTick(now);
 
-        expect(result).toMatchObject({ closedWithWinner: 1, paid: 0, paymentFailed: 0, settlementDeferred: 0 });
+        expect(result).toMatchObject({
+          closedWithWinner: 1,
+          paid: 0,
+          paymentFailed: 0,
+          handedOver: 0,
+          settlementDeferred: 0,
+        });
       });
 
       it('logs the failure', async () => {

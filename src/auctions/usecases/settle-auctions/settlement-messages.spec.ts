@@ -1,11 +1,12 @@
 import { normalizeEmail } from '../../../common/email';
-import { auctionId } from '../../../common/ids';
+import { auctionId, bidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
 import { settlementMessages } from './settlement-messages';
 import type { NotificationContext } from './notification-context';
 
 const context: NotificationContext = {
   auctionId: auctionId('auction-1'),
+  bidId: bidId('bid-1'),
   zone: 'LEFT_PEC',
   raceName: 'Hyrox London',
   raceTimezone: 'Europe/London',
@@ -44,9 +45,9 @@ describe('settlementMessages', () => {
       expect(athlete.text).not.toContain('sponsor@example.com');
     });
 
-    it('keys each message by auction and kind', () => {
-      expect(bidder.idempotencyKey).toBe('auction-1:settlement_paid_bidder');
-      expect(athlete.idempotencyKey).toBe('auction-1:settlement_paid_athlete');
+    it('keys each message by auction, bid and kind', () => {
+      expect(bidder.idempotencyKey).toBe('auction-1:bid-1:settlement_paid_bidder');
+      expect(athlete.idempotencyKey).toBe('auction-1:bid-1:settlement_paid_athlete');
     });
   });
 
@@ -75,6 +76,15 @@ describe('settlementMessages', () => {
       expect(athlete.text).toContain('not sponsored');
       expect(athlete.text).not.toContain('$');
       expect(athlete.text).not.toContain('sponsor@example.com');
+    });
+  });
+
+  describe('when the outcome is handed over', () => {
+    const messages = settlementMessages('handed_over', context);
+
+    it('messages only the failed bidder', () => {
+      expect(messages.map((message) => message.kind)).toEqual(['settlement_failed_bidder']);
+      expect(messages[0].to).toBe('sponsor@example.com');
     });
   });
 

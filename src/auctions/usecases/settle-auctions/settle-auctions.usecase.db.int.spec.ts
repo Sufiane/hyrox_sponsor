@@ -1,4 +1,4 @@
-import type { AuctionId, BidId } from '../../../common/ids';
+import type { AuctionId, BidderId, BidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import type { PrismaService } from '../../../prisma/prisma.service';
@@ -137,6 +137,7 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
     it('records FAILED and the outcome', async () => {
       await db.markPaymentFailed({
         auctionId,
+        failedBidId: wonBidId,
         failedCharge: {
           bidId: wonBidId,
           paymentIntentId: stripePaymentIntentId(`pi_new_${auctionId}`),
@@ -185,10 +186,326 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
     });
   });
 
+  describe('fallback', () => {
+    type BidSeed = {
+      amount: number;
+      status?: 'WON' | 'LOST' | 'PAYMENT_FAILED';
+      consent?: string | null;
+      card?: boolean;
+      bidder?: string;
+      placedAt?: Date;
+    };
+
+    let fallbackAuctionId: AuctionId;
+    const bidders = new Map<string, string>();
+
+    async function bidderFor(name: string, card: boolean): Promise<string> {
+      const known = bidders.get(name);
+
+      if (known !== undefined) {
+        return known;
+      }
+
+      const bidder = await createBidder(
+        prisma,
+        card
+          ? {
+              stripeCustomerId: `cus_${name}_${fallbackAuctionId}`,
+              defaultPaymentMethodId: 'pm_1',
+              cardBrand: 'visa',
+              cardLast4: '4242',
+            }
+          : {},
+      );
+      bidders.set(name, bidder.id);
+
+      return bidder.id;
+    }
+
+    async function seed(name: string, bid: BidSeed): Promise<BidId> {
+      const created = await prisma.bid.create({
+        data: {
+          auctionId: fallbackAuctionId,
+          bidderId: await bidderFor(bid.bidder ?? name, bid.card ?? true),
+          amountCents: bid.amount,
+          status: bid.status ?? 'LOST',
+          fallbackConsentVersion: bid.consent === undefined ? '2026-12-03' : bid.consent,
+          ...(bid.placedAt === undefined ? {} : { placedAt: bid.placedAt }),
+        },
+      });
+
+      return created.id as BidId;
+    }
+
+    let failingBidderId: BidderId;
+
+    beforeEach(async () => {
+      failingBidderId = 'no-such-bidder' as BidderId;
+      bidders.clear();
+      const auction = await createAuction(prisma, { status: 'CLOSED', outcome: 'PAYMENT_PENDING' });
+      fallbackAuctionId = auction.id as AuctionId;
+    });
+
+    describe('when picking a candidate', () => {
+      describe('when several consented bids were lost', () => {
+        it('picks the highest', async () => {
+          await seed('low', { amount: 3_000 });
+          const high = await seed('high', { amount: 4_000 });
+          await seed('winner', { amount: 5_000, status: 'WON' });
+
+          const lookup = await db.findFallbackCandidate(fallbackAuctionId, failingBidderId);
+
+          expect(lookup.candidate).toMatchObject({ bidId: high, amountCents: 4_000 });
+          expect(lookup.failedAttempts).toBe(0);
+        });
+      });
+
+      describe('when the highest lost bid has no consent', () => {
+        it('skips it', async () => {
+          await seed('unconsented', { amount: 4_000, consent: null });
+          const consented = await seed('consented', { amount: 3_000 });
+
+          const lookup = await db.findFallbackCandidate(fallbackAuctionId, failingBidderId);
+
+          expect(lookup.candidate?.bidId).toBe(consented);
+        });
+      });
+
+      describe('when the highest lost bidder has no saved card', () => {
+        it('skips it', async () => {
+          await seed('nocard', { amount: 4_000, card: false });
+          const carded = await seed('carded', { amount: 3_000 });
+
+          const lookup = await db.findFallbackCandidate(fallbackAuctionId, failingBidderId);
+
+          expect(lookup.candidate?.bidId).toBe(carded);
+        });
+      });
+
+      describe('when the failed bidder also holds another lost bid', () => {
+        it('skips that bid', async () => {
+          await seed('first', { amount: 6_000, status: 'PAYMENT_FAILED' });
+          await seed('winner', { amount: 5_000, status: 'WON', bidder: 'first' });
+          await seed('first-earlier', { amount: 4_500, bidder: 'first' });
+          const other = await seed('other', { amount: 4_000 });
+
+          const lookup = await db.findFallbackCandidate(fallbackAuctionId, failingBidderId);
+
+          expect(lookup.candidate?.bidId).toBe(other);
+          expect(lookup.failedAttempts).toBe(1);
+        });
+      });
+
+      describe('when the failing bid is still WON and its bidder holds a consented lost bid', () => {
+        it('finds no candidate', async () => {
+          await seed('winner', { amount: 5_000, status: 'WON' });
+          await seed('winner-earlier', { amount: 4_500, bidder: 'winner' });
+          await seed('ineligible', { amount: 4_000, consent: null });
+          failingBidderId = (
+            await prisma.bid.findFirstOrThrow({ where: { auctionId: fallbackAuctionId, status: 'WON' } })
+          ).bidderId as BidderId;
+
+          const lookup = await db.findFallbackCandidate(fallbackAuctionId, failingBidderId);
+
+          expect(lookup.candidate).toBeNull();
+        });
+      });
+
+      describe('when the bidder latest bid carries no consent', () => {
+        it('is not eligible even with an earlier consented bid', async () => {
+          await seed('winner', { amount: 5_000, status: 'WON' });
+          await seed('earlier', { amount: 10_000, bidder: 'raiser', placedAt: new Date('2026-11-01T09:00:00Z') });
+          await seed('later', {
+            amount: 15_000,
+            bidder: 'raiser',
+            consent: null,
+            placedAt: new Date('2026-11-01T10:00:00Z'),
+          });
+
+          const lookup = await db.findFallbackCandidate(fallbackAuctionId, failingBidderId);
+
+          expect(lookup.candidate).toBeNull();
+        });
+      });
+
+      describe('when two eligible bids have equal amounts', () => {
+        it('picks the earlier placed one', async () => {
+          await seed('late', { amount: 4_000, placedAt: new Date('2026-11-01T10:00:00Z') });
+          const early = await seed('early', { amount: 4_000, placedAt: new Date('2026-11-01T09:00:00Z') });
+
+          const lookup = await db.findFallbackCandidate(fallbackAuctionId, failingBidderId);
+
+          expect(lookup.candidate?.bidId).toBe(early);
+        });
+      });
+
+      describe('when nobody is eligible', () => {
+        it('returns no candidate and counts failed attempts', async () => {
+          await seed('unconsented', { amount: 4_000, consent: null });
+          await seed('failed-one', { amount: 5_000, status: 'PAYMENT_FAILED' });
+          await seed('failed-two', { amount: 6_000, status: 'PAYMENT_FAILED' });
+
+          await expect(db.findFallbackCandidate(fallbackAuctionId, failingBidderId)).resolves.toEqual({
+            candidate: null,
+            failedAttempts: 2,
+          });
+        });
+      });
+
+      describe('when a candidate exists', () => {
+        it('brands its ids and amount', async () => {
+          const bidId = await seed('runner-up', { amount: 4_000 });
+          const found = await db.findFallbackCandidate(fallbackAuctionId, failingBidderId);
+          const bid = await prisma.bid.findUniqueOrThrow({ where: { id: bidId } });
+
+          expect(found.candidate).toEqual({
+            bidId,
+            bidderId: bid.bidderId as BidderId,
+            amountCents: 4_000,
+          });
+        });
+      });
+    });
+
+    describe('when handing over', () => {
+      let failedBidId: BidId;
+      let nextBidId: BidId;
+
+      beforeEach(async () => {
+        failedBidId = await seed('winner', { amount: 5_000, status: 'WON' });
+        nextBidId = await seed('runner-up', { amount: 4_000 });
+        await prisma.auction.update({
+          where: { id: fallbackAuctionId },
+          data: { settlementClaimedAt: new Date(), settlementAttempts: 2 },
+        });
+      });
+
+      describe('when both bids and the auction are in the expected state', () => {
+        it('swaps the statuses and keeps the auction pending without a lease', async () => {
+          await expect(
+            db.handOver({ auctionId: fallbackAuctionId, failedBidId, failedCharge: null, nextBidId }),
+          ).resolves.toBe('handed_over');
+
+          const failed = await prisma.bid.findUniqueOrThrow({ where: { id: failedBidId } });
+          const next = await prisma.bid.findUniqueOrThrow({ where: { id: nextBidId } });
+          const auction = await prisma.auction.findUniqueOrThrow({ where: { id: fallbackAuctionId } });
+
+          expect(failed.status).toBe('PAYMENT_FAILED');
+          expect(next.status).toBe('WON');
+          expect(auction).toMatchObject({
+            outcome: 'PAYMENT_PENDING',
+            settlementAttempts: 0,
+            settlementClaimedAt: null,
+          });
+        });
+
+        it('writes the FAILED escrow row once', async () => {
+          const failedCharge = {
+            bidId: failedBidId,
+            paymentIntentId: stripePaymentIntentId(`pi_failed_${fallbackAuctionId}`),
+            amountCents: cents(5_000),
+          };
+
+          await db.handOver({ auctionId: fallbackAuctionId, failedBidId, failedCharge, nextBidId });
+
+          const failed = await prisma.escrowTransaction.count({ where: { bidId: failedBidId, type: 'FAILED' } });
+
+          expect(failed).toBe(1);
+        });
+      });
+
+      describe('when the auction is no longer PAYMENT_PENDING', () => {
+        beforeEach(async () => {
+          await prisma.auction.update({ where: { id: fallbackAuctionId }, data: { outcome: 'AWAITING_PROOF' } });
+        });
+
+        it('returns conflict and changes nothing', async () => {
+          const failedCharge = {
+            bidId: failedBidId,
+            paymentIntentId: stripePaymentIntentId(`pi_failed_${fallbackAuctionId}`),
+            amountCents: cents(5_000),
+          };
+
+          await expect(
+            db.handOver({ auctionId: fallbackAuctionId, failedBidId, failedCharge, nextBidId }),
+          ).resolves.toBe('conflict');
+
+          const failed = await prisma.bid.findUniqueOrThrow({ where: { id: failedBidId } });
+          const next = await prisma.bid.findUniqueOrThrow({ where: { id: nextBidId } });
+          const escrowRows = await prisma.escrowTransaction.count({ where: { bidId: failedBidId, type: 'FAILED' } });
+
+          expect([failed.status, next.status, escrowRows]).toEqual(['WON', 'LOST', 0]);
+        });
+      });
+
+      describe('when the failed bid is not WON', () => {
+        beforeEach(async () => {
+          await prisma.bid.update({ where: { id: failedBidId }, data: { status: 'PAYMENT_FAILED' } });
+        });
+
+        it('returns conflict and leaves the candidate LOST', async () => {
+          await expect(
+            db.handOver({ auctionId: fallbackAuctionId, failedBidId, failedCharge: null, nextBidId }),
+          ).resolves.toBe('conflict');
+
+          const next = await prisma.bid.findUniqueOrThrow({ where: { id: nextBidId } });
+
+          expect(next.status).toBe('LOST');
+        });
+      });
+
+      describe('when the candidate is not LOST', () => {
+        beforeEach(async () => {
+          await prisma.bid.update({ where: { id: nextBidId }, data: { status: 'WITHDRAWN' } });
+        });
+
+        it('returns candidate_unavailable and leaves the failed bid WON', async () => {
+          await expect(
+            db.handOver({ auctionId: fallbackAuctionId, failedBidId, failedCharge: null, nextBidId }),
+          ).resolves.toBe('candidate_unavailable');
+
+          const failed = await prisma.bid.findUniqueOrThrow({ where: { id: failedBidId } });
+
+          expect(failed.status).toBe('WON');
+        });
+      });
+    });
+
+    describe('when failing terminally', () => {
+      it('flips the failed bid and the auction to PAYMENT_FAILED', async () => {
+        const failedBidId = await seed('winner', { amount: 5_000, status: 'WON' });
+
+        await expect(
+          db.markPaymentFailed({ auctionId: fallbackAuctionId, failedBidId, failedCharge: null }),
+        ).resolves.toBe(true);
+
+        const failed = await prisma.bid.findUniqueOrThrow({ where: { id: failedBidId } });
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: fallbackAuctionId } });
+
+        expect(failed.status).toBe('PAYMENT_FAILED');
+        expect(auction.outcome).toBe('PAYMENT_FAILED');
+      });
+
+      describe('when the failed bid is no longer WON', () => {
+        it('returns false and leaves the auction pending', async () => {
+          const failedBidId = await seed('winner', { amount: 5_000, status: 'LOST' });
+
+          await expect(
+            db.markPaymentFailed({ auctionId: fallbackAuctionId, failedBidId, failedCharge: null }),
+          ).resolves.toBe(false);
+
+          const auction = await prisma.auction.findUniqueOrThrow({ where: { id: fallbackAuctionId } });
+
+          expect(auction.outcome).toBe('PAYMENT_PENDING');
+        });
+      });
+    });
+  });
+
   describe('loadNotificationContext', () => {
-    describe('when the auction has a winning bid', () => {
+    describe('when the bid belongs to the auction', () => {
       it('returns recipients, amount and race details', async () => {
-        const context = await db.loadNotificationContext(auctionId);
+        const context = await db.loadNotificationContext(auctionId, wonBidId);
         const entry = await prisma.auction.findUniqueOrThrow({
           where: { id: auctionId },
           include: { raceEntry: { include: { race: true, athlete: true } } },
@@ -197,6 +514,7 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
 
         expect(context).toMatchObject({
           auctionId,
+          bidId: wonBidId,
           amountCents: 5_000,
           raceName: entry.raceEntry.race.name,
           athlete: { name: entry.raceEntry.athlete.name, email: entry.raceEntry.athlete.email.toLowerCase() },
@@ -205,11 +523,22 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
       });
     });
 
-    describe('when the auction has only a lost bid', () => {
-      it('returns null', async () => {
-        await prisma.bid.update({ where: { id: wonBidId }, data: { status: 'LOST' } });
+    describe('when the bid is no longer WON', () => {
+      it('still returns its context', async () => {
+        await prisma.bid.update({ where: { id: wonBidId }, data: { status: 'PAYMENT_FAILED' } });
 
-        await expect(db.loadNotificationContext(auctionId)).resolves.toBeNull();
+        await expect(db.loadNotificationContext(auctionId, wonBidId)).resolves.toMatchObject({
+          bidId: wonBidId,
+          amountCents: 5_000,
+        });
+      });
+    });
+
+    describe('when the bid belongs to another auction', () => {
+      it('returns null', async () => {
+        const other = await createAuction(prisma, { status: 'CLOSED', outcome: 'PAYMENT_PENDING' });
+
+        await expect(db.loadNotificationContext(other.id as AuctionId, wonBidId)).resolves.toBeNull();
       });
     });
   });

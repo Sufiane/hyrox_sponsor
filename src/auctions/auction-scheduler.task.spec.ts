@@ -13,6 +13,7 @@ const emptyResult: LifecycleTickResult = {
   closedNoSale: 0,
   paid: 0,
   paymentFailed: 0,
+  handedOver: 0,
   settlementDeferred: 0,
 };
 
@@ -105,6 +106,18 @@ describe('AuctionSchedulerTask', () => {
       await task.tick();
 
       expect(log).toHaveBeenCalledWith(expect.stringContaining('settlementDeferred=1'));
+    });
+  });
+
+  describe('when only an auction was handed over', () => {
+    beforeEach(() => {
+      service.runLifecycleTick.mockResolvedValue({ ...emptyResult, handedOver: 1 });
+    });
+
+    it('logs the handed over count', async () => {
+      await task.tick();
+
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('handedOver=1'));
     });
   });
 

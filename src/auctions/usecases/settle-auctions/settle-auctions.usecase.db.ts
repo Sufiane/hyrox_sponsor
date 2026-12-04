@@ -41,7 +41,33 @@ export type PaidSettlement = {
   amountCents: Cents;
   proofDeadlineAt: Date;
 };
-export type FailedSettlement = { auctionId: AuctionId; failedCharge: StaleHold | null };
+export type FailedSettlement = { auctionId: AuctionId; failedBidId: BidId | null; failedCharge: StaleHold | null };
+export type FallbackCandidate = { bidId: BidId; bidderId: BidderId; amountCents: Cents };
+export type FallbackLookup = { candidate: FallbackCandidate | null; failedAttempts: number };
+export type HandOver = {
+  auctionId: AuctionId;
+  failedBidId: BidId;
+  failedCharge: StaleHold | null;
+  nextBidId: BidId;
+};
+
+export type HandOverResult = 'handed_over' | 'conflict' | 'candidate_unavailable';
+
+class Rollback extends Error {
+  constructor(readonly counts: HandOverCounts | null = null) {
+    super('rollback');
+  }
+}
+
+type HandOverCounts = { failed: number; promoted: number; auction: number };
+
+function handOverResult(counts: HandOverCounts): HandOverResult {
+  if (counts.failed !== 1 || counts.auction !== 1) {
+    return 'conflict';
+  }
+
+  return counts.promoted === 1 ? 'handed_over' : 'candidate_unavailable';
+}
 
 const settlementSelect = {
   id: true,
@@ -74,12 +100,12 @@ const notificationSelect = {
       athlete: { select: { name: true, email: true } },
     },
   },
-  bids: {
-    where: { status: 'WON' },
-    take: 1,
-    select: { amountCents: true, bidder: { select: { email: true } } },
-  },
 } satisfies Prisma.AuctionSelect;
+
+const notificationBidSelect = {
+  amountCents: true,
+  bidder: { select: { email: true } },
+} satisfies Prisma.BidSelect;
 
 type SettlementBid = Prisma.AuctionGetPayload<{ select: typeof settlementSelect }>['bids'][number];
 type LatestEscrow = SettlementBid['escrowTransactions'][number];
@@ -203,49 +229,159 @@ export class SettleAuctionsUsecaseDb {
     });
   }
 
-  markPaymentFailed(failed: FailedSettlement): Promise<boolean> {
-    return this.prisma.$transaction(async (tx): Promise<boolean> => {
-      if (failed.failedCharge !== null) {
-        await tx.escrowTransaction.createMany({
-          data: [
-            {
-              bidId: failed.failedCharge.bidId,
-              stripePaymentIntentId: failed.failedCharge.paymentIntentId,
-              type: 'FAILED',
-              amountCents: failed.failedCharge.amountCents,
-            },
-          ],
-          skipDuplicates: true,
-        });
-      }
+  async findFallbackCandidate(auctionId: AuctionId, failingBidderId: BidderId): Promise<FallbackLookup> {
+    const failedBids = await this.prisma.bid.findMany({
+      where: { auctionId, status: 'PAYMENT_FAILED' },
+      select: { bidderId: true },
+    });
+    const latestBids = await this.prisma.bid.findMany({
+      where: { auctionId },
+      distinct: ['bidderId'],
+      orderBy: [{ bidderId: 'asc' }, { placedAt: 'desc' }, { id: 'desc' }],
+      select: { bidderId: true, fallbackConsentVersion: true },
+    });
+    const consentingBidderIds = latestBids
+      .filter((bid) => bid.fallbackConsentVersion !== null)
+      .map((bid) => bid.bidderId);
+    const candidate = await this.prisma.bid.findFirst({
+      where: {
+        auctionId,
+        status: 'LOST',
+        fallbackConsentVersion: { not: null },
+        bidderId: {
+          in: consentingBidderIds,
+          notIn: [...failedBids.map((bid) => bid.bidderId), failingBidderId],
+        },
+        bidder: { stripeCustomerId: { not: null }, defaultPaymentMethodId: { not: null } },
+      },
+      orderBy: [{ amountCents: 'desc' }, { placedAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, bidderId: true, amountCents: true },
+    });
 
-      const moved = await tx.auction.updateMany({
-        where: { id: failed.auctionId, outcome: 'PAYMENT_PENDING' },
-        data: { outcome: 'PAYMENT_FAILED', settlementClaimedAt: null },
+    return {
+      candidate:
+        candidate === null
+          ? null
+          : {
+              bidId: toBidId(candidate.id),
+              bidderId: toBidderId(candidate.bidderId),
+              amountCents: cents(candidate.amountCents),
+            },
+      failedAttempts: failedBids.length,
+    };
+  }
+
+  async handOver(handOver: HandOver): Promise<HandOverResult> {
+    try {
+      await this.prisma.$transaction(async (tx): Promise<void> => {
+        await this.insertFailedEscrow(tx, handOver.failedCharge);
+        const failed = await tx.bid.updateMany({
+          where: { id: handOver.failedBidId, auctionId: handOver.auctionId, status: 'WON' },
+          data: { status: 'PAYMENT_FAILED' },
+        });
+        const promoted = await tx.bid.updateMany({
+          where: { id: handOver.nextBidId, auctionId: handOver.auctionId, status: 'LOST' },
+          data: { status: 'WON' },
+        });
+        const auction = await tx.auction.updateMany({
+          where: { id: handOver.auctionId, outcome: 'PAYMENT_PENDING' },
+          data: { settlementClaimedAt: null, settlementAttempts: 0 },
+        });
+        const counts = { failed: failed.count, promoted: promoted.count, auction: auction.count };
+
+        if (handOverResult(counts) !== 'handed_over') {
+          throw new Rollback(counts);
+        }
       });
 
-      return moved.count === 1;
+      return 'handed_over';
+    } catch (error) {
+      if (error instanceof Rollback && error.counts !== null) {
+        return handOverResult(error.counts);
+      }
+
+      throw error;
+    }
+  }
+
+  async markPaymentFailed(failed: FailedSettlement): Promise<boolean> {
+    try {
+      await this.prisma.$transaction(async (tx): Promise<void> => {
+        await this.insertFailedEscrow(tx, failed.failedCharge);
+
+        const moved = await tx.auction.updateMany({
+          where: { id: failed.auctionId, outcome: 'PAYMENT_PENDING' },
+          data: { outcome: 'PAYMENT_FAILED', settlementClaimedAt: null },
+        });
+
+        if (moved.count !== 1) {
+          throw new Rollback();
+        }
+
+        if (failed.failedBidId === null) {
+          return;
+        }
+
+        const flipped = await tx.bid.updateMany({
+          where: { id: failed.failedBidId, auctionId: failed.auctionId, status: 'WON' },
+          data: { status: 'PAYMENT_FAILED' },
+        });
+
+        if (flipped.count !== 1) {
+          throw new Rollback();
+        }
+      });
+
+      return true;
+    } catch (error) {
+      if (error instanceof Rollback) {
+        return false;
+      }
+
+      throw error;
+    }
+  }
+
+  private async insertFailedEscrow(tx: Prisma.TransactionClient, failedCharge: StaleHold | null): Promise<void> {
+    if (failedCharge === null) {
+      return;
+    }
+
+    await tx.escrowTransaction.createMany({
+      data: [
+        {
+          bidId: failedCharge.bidId,
+          stripePaymentIntentId: failedCharge.paymentIntentId,
+          type: 'FAILED',
+          amountCents: failedCharge.amountCents,
+        },
+      ],
+      skipDuplicates: true,
     });
   }
 
-  async loadNotificationContext(auctionId: AuctionId): Promise<NotificationContext | null> {
-    const auction = await this.prisma.auction.findUnique({ where: { id: auctionId }, select: notificationSelect });
-    const won = auction?.bids[0];
+  async loadNotificationContext(auctionId: AuctionId, bidId: BidId): Promise<NotificationContext | null> {
+    const auction = await this.prisma.auction.findUnique({
+      where: { id: auctionId },
+      select: { ...notificationSelect, bids: { where: { id: bidId }, take: 1, select: notificationBidSelect } },
+    });
+    const bid = auction?.bids[0];
 
-    if (!auction || won === undefined) {
+    if (!auction || bid === undefined) {
       return null;
     }
 
     return {
       auctionId,
+      bidId,
       zone: auction.zone,
       raceName: auction.raceEntry.race.name,
       raceTimezone: auction.raceEntry.race.timezone,
       raceDate: auction.raceEntry.raceDate,
       proofDeadlineAt: auction.proofDeadlineAt,
-      amountCents: cents(won.amountCents),
+      amountCents: cents(bid.amountCents),
       athlete: { name: auction.raceEntry.athlete.name, email: normalizeEmail(auction.raceEntry.athlete.email) },
-      bidderEmail: normalizeEmail(won.bidder.email),
+      bidderEmail: normalizeEmail(bid.bidder.email),
     };
   }
 }
