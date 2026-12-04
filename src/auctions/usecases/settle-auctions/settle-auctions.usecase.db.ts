@@ -363,7 +363,11 @@ export class SettleAuctionsUsecaseDb {
   async loadNotificationContext(auctionId: AuctionId, bidId: BidId): Promise<NotificationContext | null> {
     const auction = await this.prisma.auction.findUnique({
       where: { id: auctionId },
-      select: { ...notificationSelect, bids: { where: { id: bidId }, take: 1, select: notificationBidSelect } },
+      select: {
+        ...notificationSelect,
+        bids: { where: { id: bidId }, take: 1, select: notificationBidSelect },
+        _count: { select: { bids: { where: { status: 'PAYMENT_FAILED', id: { not: bidId } } } } },
+      },
     });
     const bid = auction?.bids[0];
 
@@ -382,6 +386,7 @@ export class SettleAuctionsUsecaseDb {
       amountCents: cents(bid.amountCents),
       athlete: { name: auction.raceEntry.athlete.name, email: normalizeEmail(auction.raceEntry.athlete.email) },
       bidderEmail: normalizeEmail(bid.bidder.email),
+      isFallback: auction._count.bids > 0,
     };
   }
 }

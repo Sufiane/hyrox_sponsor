@@ -22,6 +22,7 @@ const context: NotificationContext = {
   amountCents: cents(5_000),
   athlete: { name: 'Alex Runner', email: normalizeEmail('alex@example.com') },
   bidderEmail: normalizeEmail('sponsor@example.com'),
+  isFallback: false,
 };
 
 describe('SettlementNotifier', () => {
