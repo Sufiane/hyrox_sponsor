@@ -279,17 +279,19 @@ enum BidStatus {
   WITHDRAWN
   WON
   LOST
+  PAYMENT_FAILED
 
   @@map("bid_status")
 }
 
 model Bid {
-  id          String    @id @default(cuid())
-  auctionId   String    @map("auction_id")
-  bidderId    String    @map("bidder_id")
-  amountCents Int       @map("amount_cents")
-  placedAt    DateTime  @default(now()) @map("placed_at") @db.Timestamptz(3)
-  status      BidStatus @default(LEADING)
+  id                     String    @id @default(cuid())
+  auctionId              String    @map("auction_id")
+  bidderId               String    @map("bidder_id")
+  amountCents            Int       @map("amount_cents")
+  placedAt               DateTime  @default(now()) @map("placed_at") @db.Timestamptz(3)
+  status                 BidStatus @default(LEADING)
+  fallbackConsentVersion String?   @map("fallback_consent_version")
 
   auction            Auction             @relation("AuctionBids", fields: [auctionId], references: [id])
   bidder             Bidder              @relation(fields: [bidderId], references: [id])
