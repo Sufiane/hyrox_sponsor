@@ -95,7 +95,29 @@ describe('BidController', () => {
       await postBid({ amountCents: 5_500 });
 
       expect(placeBid).toHaveBeenCalledTimes(1);
-      expect(placeBid).toHaveBeenCalledWith({ auctionId: 'auc-1', bidderToken: 'token-1', amountCents: 5_500 });
+      expect(placeBid).toHaveBeenCalledWith({
+        auctionId: 'auc-1',
+        bidderToken: 'token-1',
+        amountCents: 5_500,
+        fallbackTosVersion: null,
+      });
+    });
+
+    describe('when the body carries a fallback tos version', () => {
+      it('forwards it', async () => {
+        await postBid({ amountCents: 5_500, fallbackTosVersion: 'v1' });
+
+        expect(placeBid).toHaveBeenCalledWith(expect.objectContaining({ fallbackTosVersion: 'v1' }));
+      });
+    });
+
+    describe('when the fallback tos version is too long', () => {
+      it('rejects with validation_failed', async () => {
+        const reply = await postBid({ amountCents: 5_500, fallbackTosVersion: 'v'.repeat(65) });
+
+        expect(reply.status).toBe(400);
+        expect(placeBid).not.toHaveBeenCalled();
+      });
     });
 
     it('exposes no bidder identity', async () => {

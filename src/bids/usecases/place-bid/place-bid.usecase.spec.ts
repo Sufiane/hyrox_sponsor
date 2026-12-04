@@ -13,6 +13,7 @@ import {
 import type { NormalizedEmail } from '../../../common/email';
 import type { AuctionId, BidderId, BidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
+import { CURRENT_TOS_VERSION } from '../../../common/tos-version';
 import { StripeUnavailableError } from '../../../common/stripe-errors';
 import { stripeCustomerId, stripePaymentIntentId, stripePaymentMethodId } from '../../../common/stripe-ids';
 import type { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
@@ -41,7 +42,7 @@ describe('PlaceBidUsecase', () => {
   let logInfo: MockInstance;
 
   function input(overrides: Partial<PlaceBidInput> = {}): PlaceBidInput {
-    return { auctionId, bidderToken: 'token-1', amountCents: cents(1000), ...overrides };
+    return { auctionId, bidderToken: 'token-1', amountCents: cents(1000), fallbackTosVersion: null, ...overrides };
   }
 
   function leader(bidderId: string, amount: number): void {
@@ -185,6 +186,18 @@ describe('PlaceBidUsecase', () => {
     });
   });
 
+  describe('when the tos version is stale and the bidder token is rejected', () => {
+    beforeEach(() => {
+      tokens.verify.mockRejectedValue(new UnauthorizedError('bidder_token_required'));
+    });
+
+    it('reports the token error first', async () => {
+      await expect(usecase.execute(input({ fallbackTosVersion: 'old-version' }))).rejects.toThrow(
+        new UnauthorizedError('bidder_token_required'),
+      );
+    });
+  });
+
   describe('when the bidder has no saved card', () => {
     beforeEach(() => {
       db.findBidder.mockResolvedValue({
@@ -218,6 +231,32 @@ describe('PlaceBidUsecase', () => {
       await expect(usecase.execute(input())).rejects.toThrow(new ForbiddenError('card_required'));
       expect(stripe.authorizeHold).not.toHaveBeenCalled();
       expect(db.withLockedAuction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when a fallback tos version is given', () => {
+    describe('and it is the current version', () => {
+      it('records it on the inserted bid', async () => {
+        await usecase.execute(input({ fallbackTosVersion: CURRENT_TOS_VERSION }));
+
+        expect(session.insertLeading).toHaveBeenCalledWith('bidder-2', 1000, CURRENT_TOS_VERSION);
+      });
+    });
+
+    describe('and it is stale', () => {
+      it('rejects before any stripe call', async () => {
+        await expect(usecase.execute(input({ fallbackTosVersion: 'old-version' }))).rejects.toThrow(
+          new InvalidValueError('tos_version_mismatch'),
+        );
+        expect(stripe.authorizeHold).not.toHaveBeenCalled();
+        expect(db.withLockedAuction).not.toHaveBeenCalled();
+      });
+
+      it('logs a warning', async () => {
+        await usecase.execute(input({ fallbackTosVersion: 'old-version' })).catch(() => undefined);
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('old-version'));
+      });
     });
   });
 
@@ -374,7 +413,7 @@ describe('PlaceBidUsecase', () => {
 
       expect(tokens.verify).toHaveBeenCalledWith('token-1');
       expect(db.findBidder).toHaveBeenCalledWith('bidder-2');
-      expect(session.insertLeading).toHaveBeenCalledWith('bidder-2', 1000);
+      expect(session.insertLeading).toHaveBeenCalledWith('bidder-2', 1000, null);
     });
 
     it('records the hold on the new bid after inserting it', async () => {

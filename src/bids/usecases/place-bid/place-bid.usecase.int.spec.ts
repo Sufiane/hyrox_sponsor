@@ -5,6 +5,7 @@ import { BidderTokenService } from '../../../bidders/bidder-token.service';
 import { ConflictError, UnauthorizedError } from '../../../common/domain-error';
 import { bidderId, type AuctionId } from '../../../common/ids';
 import { cents } from '../../../common/money';
+import { CURRENT_TOS_VERSION } from '../../../common/tos-version';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import { EscrowTransactionDb } from '../../../escrow/escrow-transaction.db';
 import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
@@ -113,7 +114,12 @@ describe.skipIf(!reachable)('PlaceBidUsecase (postgres)', () => {
   }
 
   async function bidAs(auctionId: AuctionId, localPart: string, amount: number): Promise<PlaceBidInput> {
-    return { auctionId, bidderToken: await cardedBidderToken(localPart), amountCents: cents(amount) };
+    return {
+      auctionId,
+      bidderToken: await cardedBidderToken(localPart),
+      amountCents: cents(amount),
+      fallbackTosVersion: null,
+    };
   }
 
   async function holdLock(auctionId: AuctionId, closeBeforeRelease: boolean): Promise<() => Promise<void>> {
@@ -272,6 +278,33 @@ describe.skipIf(!reachable)('PlaceBidUsecase (postgres)', () => {
     });
   });
 
+  describe('when a fallback tos version is given', () => {
+    describe('and it is the current version', () => {
+      it('persists it on the bid', async () => {
+        const { auctionId } = await seedAuction();
+        const bidInput = await bidAs(auctionId, 'consent-yes', 1500);
+
+        await usecase.execute({ ...bidInput, fallbackTosVersion: CURRENT_TOS_VERSION });
+
+        const bids = await prisma.bid.findMany({ where: { auctionId } });
+
+        expect(bids.map((bid) => bid.fallbackConsentVersion)).toEqual([CURRENT_TOS_VERSION]);
+      });
+    });
+
+    describe('and it is absent', () => {
+      it('stores null', async () => {
+        const { auctionId } = await seedAuction();
+
+        await usecase.execute(await bidAs(auctionId, 'consent-no', 1500));
+
+        const bids = await prisma.bid.findMany({ where: { auctionId } });
+
+        expect(bids.map((bid) => bid.fallbackConsentVersion)).toEqual([null]);
+      });
+    });
+  });
+
   describe('when the bidder email is the athlete email', () => {
     it('rejects the self-bid', async () => {
       const { auctionId, athleteEmail } = await seedAuction();
@@ -286,7 +319,7 @@ describe.skipIf(!reachable)('PlaceBidUsecase (postgres)', () => {
       const issued = await tokens.issue(bidderId(bidder.id), bidder.tokenVersion);
 
       await expect(
-        usecase.execute({ auctionId, bidderToken: issued.token, amountCents: cents(1500) }),
+        usecase.execute({ auctionId, bidderToken: issued.token, amountCents: cents(1500), fallbackTosVersion: null }),
       ).rejects.toMatchObject({ code: 'self_bid_not_allowed' });
     });
   });
@@ -298,7 +331,7 @@ describe.skipIf(!reachable)('PlaceBidUsecase (postgres)', () => {
       const issued = await tokens.issue(bidderId(bidder.id), bidder.tokenVersion);
 
       await expect(
-        usecase.execute({ auctionId, bidderToken: issued.token, amountCents: cents(1500) }),
+        usecase.execute({ auctionId, bidderToken: issued.token, amountCents: cents(1500), fallbackTosVersion: null }),
       ).rejects.toMatchObject({ code: 'card_required' });
       expect(await bidsOf(auctionId)).toHaveLength(0);
     });
@@ -314,9 +347,9 @@ describe.skipIf(!reachable)('PlaceBidUsecase (postgres)', () => {
         UPDATE "bidders" SET "default_payment_method_id" = 'pm_late', "card_brand" = 'visa', "card_last4" = '4242'
         WHERE "id" = ${bidder.id}`;
 
-      await expect(usecase.execute({ auctionId, bidderToken: issued.token, amountCents: cents(1500) })).rejects.toThrow(
-        new UnauthorizedError('bidder_token_required'),
-      );
+      await expect(
+        usecase.execute({ auctionId, bidderToken: issued.token, amountCents: cents(1500), fallbackTosVersion: null }),
+      ).rejects.toThrow(new UnauthorizedError('bidder_token_required'));
       expect(await bidsOf(auctionId)).toHaveLength(0);
     });
   });
@@ -357,7 +390,7 @@ describe.skipIf(!reachable)('PlaceBidUsecase (postgres)', () => {
         const { auctionId } = await seedAuction({ closeAt });
 
         const [bidResult] = await Promise.allSettled([
-          usecase.execute({ auctionId, bidderToken, amountCents: cents(1500) }),
+          usecase.execute({ auctionId, bidderToken, amountCents: cents(1500), fallbackTosVersion: null }),
           closeDb.closeAuction(auctionId, closeAt),
         ]);
 

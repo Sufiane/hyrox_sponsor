@@ -23,6 +23,7 @@ export class BidController {
       auctionId: params.auctionId,
       bidderToken,
       amountCents: cents(body.amountCents),
+      fallbackTosVersion: body.fallbackTosVersion ?? null,
     });
 
     return toPlaceBidResponse(result);

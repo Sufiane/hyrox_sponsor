@@ -53,6 +53,7 @@ describe('BidService', () => {
       auctionId: 'auction-1' as AuctionId,
       bidderToken: 'token-1',
       amountCents: cents(5500),
+      fallbackTosVersion: null,
     };
 
     it('delegates to the usecase and returns its result', async () => {

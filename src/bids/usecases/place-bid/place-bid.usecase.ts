@@ -11,6 +11,7 @@ import {
 import type { NormalizedEmail } from '../../../common/email';
 import type { AuctionId, BidderId, BidId } from '../../../common/ids';
 import type { Cents } from '../../../common/money';
+import { CURRENT_TOS_VERSION, type TosVersion } from '../../../common/tos-version';
 import type { StripeCustomerId, StripePaymentIntentId, StripePaymentMethodId } from '../../../common/stripe-ids';
 import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
 import { StripeGateway, type HoldAuthorization } from '../../../stripe/stripe-gateway';
@@ -25,7 +26,12 @@ import {
   type PlacedBid,
 } from './place-bid.usecase.db';
 
-export type PlaceBidInput = { auctionId: AuctionId; bidderToken: string | undefined; amountCents: Cents };
+export type PlaceBidInput = {
+  auctionId: AuctionId;
+  bidderToken: string | undefined;
+  amountCents: Cents;
+  fallbackTosVersion: string | null;
+};
 
 export type CardedBidder = {
   id: BidderId;
@@ -69,12 +75,13 @@ export class PlaceBidUsecase {
     }
 
     const bidder = await this.cardedBidder(input.bidderToken);
+    const fallbackConsentVersion = this.consentVersion(input);
 
     await this.preflight(input, bidder);
 
     const attemptId = randomUUID();
     const hold = await this.authorize(input, bidder, attemptId);
-    const result = await this.placeHeld(input, bidder, hold);
+    const result = await this.placeHeld(input, bidder, hold, fallbackConsentVersion);
 
     this.logger.log(
       `Bid ${result.bid.id} on auction ${input.auctionId} holds ${hold.paymentIntentId} (attempt ${attemptId})`,
@@ -83,6 +90,22 @@ export class PlaceBidUsecase {
     await this.releasePrevious(result.previousLeader);
 
     return result;
+  }
+
+  private consentVersion(input: PlaceBidInput): TosVersion | null {
+    if (input.fallbackTosVersion === null) {
+      return null;
+    }
+
+    if (input.fallbackTosVersion !== CURRENT_TOS_VERSION) {
+      this.logger.warn(
+        `Bid on auction ${input.auctionId} refused: stale fallback tos version ${input.fallbackTosVersion}, current is ${CURRENT_TOS_VERSION}`,
+      );
+
+      throw new InvalidValueError('tos_version_mismatch');
+    }
+
+    return CURRENT_TOS_VERSION;
   }
 
   private async cardedBidder(rawToken: string | undefined): Promise<CardedBidder> {
@@ -171,12 +194,17 @@ export class PlaceBidUsecase {
     }
   }
 
-  private async placeHeld(input: PlaceBidInput, bidder: CardedBidder, hold: AuthorizedHold): Promise<PlaceBidResult> {
+  private async placeHeld(
+    input: PlaceBidInput,
+    bidder: CardedBidder,
+    hold: AuthorizedHold,
+    fallbackConsentVersion: TosVersion | null,
+  ): Promise<PlaceBidResult> {
     const attempt: { placed: PlaceBidResult | null } = { placed: null };
 
     try {
       const result = await this.db.withLockedAuction(input.auctionId, async (auction, session) => {
-        attempt.placed = await this.place(input, bidder, hold, auction, session);
+        attempt.placed = await this.place(input, bidder, hold, fallbackConsentVersion, auction, session);
 
         return attempt.placed;
       });
@@ -268,6 +296,7 @@ export class PlaceBidUsecase {
     input: PlaceBidInput,
     bidder: CardedBidder,
     hold: AuthorizedHold,
+    fallbackConsentVersion: TosVersion | null,
     auction: LockedAuction,
     session: PlaceBidSession,
   ): Promise<PlaceBidResult> {
@@ -280,7 +309,7 @@ export class PlaceBidUsecase {
       await session.markOutbid(leading.id);
     }
 
-    const bid = await session.insertLeading(bidder.id, input.amountCents);
+    const bid = await session.insertLeading(bidder.id, input.amountCents, fallbackConsentVersion);
 
     await session.recordAuthorized(bid.id, hold);
 
