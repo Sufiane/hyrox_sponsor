@@ -12,17 +12,25 @@ import {
   type StaleHold,
   type WinningBid,
 } from './settle-auctions.usecase.db';
+import { RunnerUpFallback, type FallbackResult } from './runner-up-fallback';
 import { SettlementNotifier } from './settlement-notifier';
 
 export const SETTLEMENT_LEASE_MILLIS = 300_000;
 
-export type SettleTotals = { paid: number; paymentFailed: number; deferred: number };
+export type SettleTotals = { paid: number; paymentFailed: number; handedOver: number; deferred: number };
 
 type Collection =
   | { outcome: 'paid'; paymentIntentId: StripePaymentIntentId }
   | { outcome: 'failed'; failedPaymentIntentId: StripePaymentIntentId | null };
 
-type SettlementResult = 'paid' | 'payment_failed' | 'already_settled';
+type SettlementResult = 'paid' | 'payment_failed' | 'handed_over' | 'already_settled' | 'deferred';
+
+const FALLBACK_RESULTS: Record<FallbackResult, SettlementResult> = {
+  handed_over: 'handed_over',
+  exhausted: 'payment_failed',
+  lost_race: 'already_settled',
+  deferred: 'deferred',
+};
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -41,10 +49,11 @@ export class SettleAuctionsUsecase {
     private readonly stripe: StripeGateway,
     private readonly escrow: EscrowTransactionService,
     private readonly notifier: SettlementNotifier,
+    private readonly fallback: RunnerUpFallback,
   ) {}
 
   async execute(now: Date): Promise<SettleTotals> {
-    const totals: SettleTotals = { paid: 0, paymentFailed: 0, deferred: 0 };
+    const totals: SettleTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0 };
     const staleBefore = new Date(now.getTime() - SETTLEMENT_LEASE_MILLIS);
 
     await processInBatches<AuctionId, AuctionId>(
@@ -86,6 +95,14 @@ export class SettleAuctionsUsecase {
       if (result === 'payment_failed') {
         totals.paymentFailed += 1;
       }
+
+      if (result === 'handed_over') {
+        totals.handedOver += 1;
+      }
+
+      if (result === 'deferred') {
+        totals.deferred += 1;
+      }
     } catch (error) {
       totals.deferred += 1;
       this.logger.error(`Auction ${auctionId} settlement deferred${attemptSuffix(attempt)}: ${describeError(error)}`);
@@ -100,13 +117,13 @@ export class SettleAuctionsUsecase {
     if (winner === null) {
       this.logger.error(`Auction ${settlement.auctionId} is awaiting payment but has no winning bid`);
 
-      return this.fail(settlement, null);
+      return this.failWithoutWinner(settlement);
     }
 
     const collection = await this.collect(settlement, winner);
 
     if (collection.outcome === 'failed') {
-      return this.fail(settlement, collection.failedPaymentIntentId);
+      return this.fail(settlement, winner, collection.failedPaymentIntentId);
     }
 
     const moved = await this.db.markPaid({
@@ -125,7 +142,7 @@ export class SettleAuctionsUsecase {
       return 'already_settled';
     }
 
-    await this.notifier.notify(settlement.auctionId, 'paid');
+    await this.notifier.notify(settlement.auctionId, winner.bidId, 'paid');
 
     return 'paid';
   }
@@ -202,27 +219,25 @@ export class SettleAuctionsUsecase {
 
   private async fail(
     settlement: Settlement,
+    failedBid: WinningBid,
     failedPaymentIntentId: StripePaymentIntentId | null,
   ): Promise<SettlementResult> {
-    const winner = settlement.winner;
-    const moved = await this.db.markPaymentFailed({
-      auctionId: settlement.auctionId,
-      failedCharge:
-        winner === null || failedPaymentIntentId === null
-          ? null
-          : { bidId: winner.bidId, paymentIntentId: failedPaymentIntentId, amountCents: winner.amountCents },
-    });
+    const failedCharge =
+      failedPaymentIntentId === null
+        ? null
+        : { bidId: failedBid.bidId, paymentIntentId: failedPaymentIntentId, amountCents: failedBid.amountCents };
+    const result = await this.fallback.fallBackFrom({ settlement, failedBid, failedCharge });
 
-    const result = this.reportFailMove(settlement, moved);
-
-    if (moved) {
-      await this.notifier.notify(settlement.auctionId, 'payment_failed');
-    }
-
-    return result;
+    return FALLBACK_RESULTS[result];
   }
 
-  private reportFailMove(settlement: Settlement, moved: boolean): SettlementResult {
+  private async failWithoutWinner(settlement: Settlement): Promise<SettlementResult> {
+    const moved = await this.db.markPaymentFailed({
+      auctionId: settlement.auctionId,
+      failedBidId: null,
+      failedCharge: null,
+    });
+
     if (!moved) {
       this.logger.warn(`Auction ${settlement.auctionId} was settled by another writer`);
 

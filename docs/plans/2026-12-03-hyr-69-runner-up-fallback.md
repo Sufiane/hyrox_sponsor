@@ -150,7 +150,7 @@ markPaymentFailed(failed: FailedSettlement): Promise<boolean>; // FailedSettleme
 - `markPaymentFailed` additionally flips `failedBidId` `WON -> PAYMENT_FAILED` (CAS count not asserted separately; only the auction CAS decides `moved`).
 
 - [ ] **Step 1: Failing tests (integration against Postgres, the real behaviour):**
-  - `describe('when picking a candidate')`: highest consented `LOST` bid wins; unconsented bid skipped; bidder without card skipped; the failed bidder's other `LOST` bid skipped (A, B, A shape); equal amounts break by earlier `placedAt`; none eligible -> `candidate: null`; `failedAttempts` counts `PAYMENT_FAILED` bids.
+  - `describe('when picking a candidate')`: highest consented `LOST` bid wins; unconsented bid skipped; bidder whose latest bid is unconsented skipped (consent follows the latest bid); bidder without card skipped; the failed bidder's other `LOST` bid skipped (A, B, A shape); equal amounts break by earlier `placedAt`; none eligible -> `candidate: null`; `failedAttempts` counts `PAYMENT_FAILED` bids.
   - `describe('when handing over')`: statuses end `PAYMENT_FAILED` / `WON`, auction still `PAYMENT_PENDING` with attempts 0 and no lease; FAILED escrow row written once; returns `false` and changes nothing when the auction is no longer `PAYMENT_PENDING`; returns `false` when the failed bid is not `WON`.
   - `describe('when failing terminally')`: failed bid becomes `PAYMENT_FAILED`, auction `PAYMENT_FAILED`.
   - Unit spec (mocked Prisma): query shape for the candidate (`where`, `orderBy`) and the CAS arguments.

@@ -1,5 +1,5 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
-import type { AuctionId, BidId } from '../../../common/ids';
+import type { AuctionId, BidderId, BidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import type { PrismaService } from '../../../prisma/prisma.service';
@@ -9,6 +9,7 @@ const now = new Date('2026-11-09T06:00:00Z');
 const staleBefore = new Date('2026-11-09T05:55:00Z');
 const raceDate = new Date('2026-11-14T15:00:00Z');
 const auctionId = 'auction-1' as AuctionId;
+const bidId = 'bid-1' as BidId;
 
 function escrowRow(type: string, paymentIntentId: string, captureBefore: Date | null = null): object {
   return { stripePaymentIntentId: paymentIntentId, type, amountCents: 5_000, captureBefore };
@@ -283,43 +284,203 @@ describe('SettleAuctionsUsecaseDb', () => {
   describe('markPaymentFailed', () => {
     beforeEach(() => {
       tx.auction.updateMany.mockResolvedValue({ count: 1 });
+      tx.bid.updateMany.mockResolvedValue({ count: 1 });
     });
 
-    describe('when a failed charge is known', () => {
-      const failedCharge = {
-        bidId: 'bid-1' as BidId,
-        paymentIntentId: stripePaymentIntentId('pi_9'),
-        amountCents: cents(5_000),
-      };
-
-      it('records FAILED and skips duplicates', async () => {
-        await db.markPaymentFailed({ auctionId, failedCharge });
-
-        expect(tx.escrowTransaction.createMany).toHaveBeenCalledWith({
-          data: [{ bidId: 'bid-1', stripePaymentIntentId: 'pi_9', type: 'FAILED', amountCents: 5_000 }],
-          skipDuplicates: true,
-        });
+    describe('when the failed bid was not WON', () => {
+      beforeEach(() => {
+        tx.bid.updateMany.mockResolvedValue({ count: 0 });
       });
 
-      it('moves the pending auction to PAYMENT_FAILED and frees the lease', async () => {
-        await db.markPaymentFailed({ auctionId, failedCharge });
+      it('rolls the transaction back and returns false', async () => {
+        await expect(db.markPaymentFailed({ auctionId, failedBidId: bidId, failedCharge: null })).resolves.toBe(false);
+      });
+    });
 
-        expect(tx.auction.updateMany).toHaveBeenCalledWith({
-          where: { id: auctionId, outcome: 'PAYMENT_PENDING' },
-          data: { outcome: 'PAYMENT_FAILED', settlementClaimedAt: null },
+    describe('when the failed bid is known', () => {
+      it('flips it from WON to PAYMENT_FAILED', async () => {
+        await db.markPaymentFailed({ auctionId, failedBidId: bidId, failedCharge: null });
+
+        expect(tx.bid.updateMany).toHaveBeenCalledWith({
+          where: { id: bidId, auctionId, status: 'WON' },
+          data: { status: 'PAYMENT_FAILED' },
         });
+      });
+    });
+
+    describe('when the auction already left PAYMENT_PENDING', () => {
+      beforeEach(() => {
+        tx.auction.updateMany.mockResolvedValue({ count: 0 });
+      });
+
+      it('returns false and leaves the bid alone', async () => {
+        await expect(db.markPaymentFailed({ auctionId, failedBidId: bidId, failedCharge: null })).resolves.toBe(false);
+
+        expect(tx.bid.updateMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when there is no failed bid', () => {
+      it('flips no bid', async () => {
+        await db.markPaymentFailed({ auctionId, failedBidId: null, failedCharge: null });
+
+        expect(tx.bid.updateMany).not.toHaveBeenCalled();
       });
     });
 
     describe('when there is no failed charge', () => {
       it('writes no escrow row', async () => {
-        await db.markPaymentFailed({ auctionId, failedCharge: null });
+        await db.markPaymentFailed({ auctionId, failedBidId: null, failedCharge: null });
 
         expect(tx.escrowTransaction.createMany).not.toHaveBeenCalled();
       });
 
       it('returns true', async () => {
-        await expect(db.markPaymentFailed({ auctionId, failedCharge: null })).resolves.toBe(true);
+        await expect(db.markPaymentFailed({ auctionId, failedBidId: null, failedCharge: null })).resolves.toBe(true);
+      });
+    });
+  });
+
+  describe('findFallbackCandidate', () => {
+    describe('when a bidder already has a failed bid', () => {
+      beforeEach(() => {
+        prisma.bid.findMany
+          .mockResolvedValueOnce([{ bidderId: 'bidder-a' }, { bidderId: 'bidder-b' }] as never)
+          .mockResolvedValueOnce([
+            { bidderId: 'bidder-c', fallbackConsentVersion: '2026-12-03' },
+            { bidderId: 'bidder-d', fallbackConsentVersion: null },
+          ] as never);
+        prisma.bid.findFirst.mockResolvedValue({ id: 'bid-9', bidderId: 'bidder-c', amountCents: 4_000 } as never);
+      });
+
+      it('looks at each bidder latest bid for consent', async () => {
+        await db.findFallbackCandidate(auctionId, 'bidder-w' as BidderId);
+
+        expect(prisma.bid.findMany).toHaveBeenNthCalledWith(2, {
+          where: { auctionId },
+          distinct: ['bidderId'],
+          orderBy: [{ bidderId: 'asc' }, { placedAt: 'desc' }, { id: 'desc' }],
+          select: { bidderId: true, fallbackConsentVersion: true },
+        });
+      });
+
+      it('queries consented lost bids of untried bidders, excluding the failing bidder, with a saved card, best first', async () => {
+        await db.findFallbackCandidate(auctionId, 'bidder-w' as BidderId);
+
+        expect(prisma.bid.findFirst).toHaveBeenCalledWith({
+          where: {
+            auctionId,
+            status: 'LOST',
+            fallbackConsentVersion: { not: null },
+            bidderId: { in: ['bidder-c'], notIn: ['bidder-a', 'bidder-b', 'bidder-w'] },
+            bidder: { stripeCustomerId: { not: null }, defaultPaymentMethodId: { not: null } },
+          },
+          orderBy: [{ amountCents: 'desc' }, { placedAt: 'asc' }, { id: 'asc' }],
+          select: { id: true, bidderId: true, amountCents: true },
+        });
+      });
+
+      it('returns the candidate and the failed attempt count', async () => {
+        await expect(db.findFallbackCandidate(auctionId, 'bidder-w' as BidderId)).resolves.toEqual({
+          candidate: { bidId: 'bid-9', bidderId: 'bidder-c' as BidderId, amountCents: 4_000 },
+          failedAttempts: 2,
+        });
+      });
+    });
+
+    describe('when nobody is eligible', () => {
+      it('returns no candidate', async () => {
+        prisma.bid.findMany.mockResolvedValue([]);
+        prisma.bid.findFirst.mockResolvedValue(null);
+
+        await expect(db.findFallbackCandidate(auctionId, 'bidder-w' as BidderId)).resolves.toEqual({
+          candidate: null,
+          failedAttempts: 0,
+        });
+      });
+    });
+  });
+
+  describe('handOver', () => {
+    const nextBidId = 'bid-2' as BidId;
+
+    beforeEach(() => {
+      tx.bid.updateMany.mockResolvedValue({ count: 1 });
+      tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    describe('when every compare-and-set matches', () => {
+      it('guards each row by its expected status', async () => {
+        await expect(db.handOver({ auctionId, failedBidId: bidId, failedCharge: null, nextBidId })).resolves.toBe(
+          'handed_over',
+        );
+
+        expect(tx.bid.updateMany).toHaveBeenNthCalledWith(1, {
+          where: { id: bidId, auctionId, status: 'WON' },
+          data: { status: 'PAYMENT_FAILED' },
+        });
+        expect(tx.bid.updateMany).toHaveBeenNthCalledWith(2, {
+          where: { id: nextBidId, auctionId, status: 'LOST' },
+          data: { status: 'WON' },
+        });
+        expect(tx.auction.updateMany).toHaveBeenCalledWith({
+          where: { id: auctionId, outcome: 'PAYMENT_PENDING' },
+          data: { settlementClaimedAt: null, settlementAttempts: 0 },
+        });
+      });
+
+      it('writes no escrow row without a failed charge', async () => {
+        await db.handOver({ auctionId, failedBidId: bidId, failedCharge: null, nextBidId });
+
+        expect(tx.escrowTransaction.createMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the auction compare-and-set misses', () => {
+      beforeEach(() => {
+        tx.auction.updateMany.mockResolvedValue({ count: 0 });
+      });
+
+      it('returns conflict', async () => {
+        await expect(db.handOver({ auctionId, failedBidId: bidId, failedCharge: null, nextBidId })).resolves.toBe(
+          'conflict',
+        );
+      });
+    });
+
+    describe('when only the candidate compare-and-set misses', () => {
+      beforeEach(() => {
+        tx.bid.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+      });
+
+      it('returns candidate_unavailable', async () => {
+        await expect(db.handOver({ auctionId, failedBidId: bidId, failedCharge: null, nextBidId })).resolves.toBe(
+          'candidate_unavailable',
+        );
+      });
+    });
+
+    describe('when the failed bid compare-and-set misses', () => {
+      beforeEach(() => {
+        tx.bid.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 0 });
+      });
+
+      it('returns conflict', async () => {
+        await expect(db.handOver({ auctionId, failedBidId: bidId, failedCharge: null, nextBidId })).resolves.toBe(
+          'conflict',
+        );
+      });
+    });
+
+    describe('when the transaction fails for another reason', () => {
+      beforeEach(() => {
+        tx.bid.updateMany.mockRejectedValue(new Error('db down'));
+      });
+
+      it('rethrows', async () => {
+        await expect(db.handOver({ auctionId, failedBidId: bidId, failedCharge: null, nextBidId })).rejects.toThrow(
+          'db down',
+        );
       });
     });
   });
@@ -336,12 +497,26 @@ describe('SettleAuctionsUsecaseDb', () => {
       bids: [{ amountCents: 5_000, bidder: { email: 'sponsor@example.com' } }],
     };
 
-    describe('when the auction has a winning bid', () => {
+    describe('when the bid belongs to the auction', () => {
+      it('selects the bid by id regardless of status', async () => {
+        prisma.auction.findUnique.mockResolvedValue(auctionRow as never);
+
+        await db.loadNotificationContext(auctionId, bidId);
+
+        expect(prisma.auction.findUnique).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: auctionId },
+            select: expect.objectContaining({ bids: expect.objectContaining({ where: { id: bidId }, take: 1 }) }),
+          }),
+        );
+      });
+
       it('maps recipients, amount and race details', async () => {
         prisma.auction.findUnique.mockResolvedValue(auctionRow as never);
 
-        await expect(db.loadNotificationContext(auctionId)).resolves.toEqual({
+        await expect(db.loadNotificationContext(auctionId, bidId)).resolves.toEqual({
           auctionId,
+          bidId,
           zone: 'LEFT_PEC',
           raceName: 'Hyrox London',
           raceTimezone: 'Europe/London',
@@ -354,11 +529,11 @@ describe('SettleAuctionsUsecaseDb', () => {
       });
     });
 
-    describe('when the auction has no winning bid', () => {
+    describe('when the bid is not on the auction', () => {
       it('returns null', async () => {
         prisma.auction.findUnique.mockResolvedValue({ ...auctionRow, bids: [] } as never);
 
-        await expect(db.loadNotificationContext(auctionId)).resolves.toBeNull();
+        await expect(db.loadNotificationContext(auctionId, bidId)).resolves.toBeNull();
       });
     });
 
@@ -366,7 +541,7 @@ describe('SettleAuctionsUsecaseDb', () => {
       it('returns null', async () => {
         prisma.auction.findUnique.mockResolvedValue(null);
 
-        await expect(db.loadNotificationContext(auctionId)).resolves.toBeNull();
+        await expect(db.loadNotificationContext(auctionId, bidId)).resolves.toBeNull();
       });
     });
   });

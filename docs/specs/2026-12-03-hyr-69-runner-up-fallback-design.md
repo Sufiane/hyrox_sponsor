@@ -68,6 +68,7 @@ The runner-up is told after the charge (receipt that explains it is a fallback a
 Next candidate = the `LOST` bid with the highest `amountCents` such that:
 
 - `fallbackConsentVersion` is not null.
+- Its bidder's most recent bid on this auction also carries `fallbackConsentVersion` (consent follows the latest bid, so a later unconsented raise withdraws it).
 - Its bidder has a saved card (customer id and default payment method).
 - Its bidder has no bid on this auction already in `PAYMENT_FAILED` (one bidder is tried once, so an A, B, A auction never re-charges A).
 

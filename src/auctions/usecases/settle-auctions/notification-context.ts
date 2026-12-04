@@ -1,9 +1,10 @@
 import type { NormalizedEmail } from '../../../common/email';
-import type { AuctionId } from '../../../common/ids';
+import type { AuctionId, BidId } from '../../../common/ids';
 import type { Cents } from '../../../common/money';
 
 export type NotificationContext = {
   auctionId: AuctionId;
+  bidId: BidId;
   zone: string;
   raceName: string;
   raceTimezone: string;

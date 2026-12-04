@@ -31,7 +31,7 @@ export class AuctionSchedulerTask {
 
       if (changed) {
         this.logger.log(
-          `Auction tick: materialized=${result.materialized} opened=${result.opened} closedWithWinner=${result.closedWithWinner} closedNoSale=${result.closedNoSale} paid=${result.paid} paymentFailed=${result.paymentFailed} settlementDeferred=${result.settlementDeferred}`,
+          `Auction tick: materialized=${result.materialized} opened=${result.opened} closedWithWinner=${result.closedWithWinner} closedNoSale=${result.closedNoSale} paid=${result.paid} paymentFailed=${result.paymentFailed} handedOver=${result.handedOver} settlementDeferred=${result.settlementDeferred}`,
         );
       }
     } catch (error) {

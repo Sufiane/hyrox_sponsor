@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { AuctionId } from '../../../common/ids';
+import type { AuctionId, BidId } from '../../../common/ids';
 import { Notifier, type OutboundMessage } from '../../../notifications/notifier';
 import { SettleAuctionsUsecaseDb } from './settle-auctions.usecase.db';
 import { settlementMessages, type SettlementOutcome } from './settlement-messages';
@@ -17,12 +17,12 @@ export class SettlementNotifier {
     private readonly notifier: Notifier,
   ) {}
 
-  async notify(auctionId: AuctionId, outcome: SettlementOutcome): Promise<void> {
+  async notify(auctionId: AuctionId, bidId: BidId, outcome: SettlementOutcome): Promise<void> {
     try {
-      const context = await this.db.loadNotificationContext(auctionId);
+      const context = await this.db.loadNotificationContext(auctionId, bidId);
 
       if (context === null) {
-        this.logger.warn(`Auction ${auctionId} has no winning bid to notify about`);
+        this.logger.warn(`Auction ${auctionId} has no bid ${bidId} to notify about`);
 
         return;
       }

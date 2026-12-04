@@ -15,6 +15,7 @@ import {
 } from '../../../testing/throwaway-database';
 import { CloseAuctionsUsecase } from '../close-auctions/close-auctions.usecase';
 import { CloseAuctionsUsecaseDb } from '../close-auctions/close-auctions.usecase.db';
+import { RunnerUpFallback } from './runner-up-fallback';
 import { SettleAuctionsUsecase } from './settle-auctions.usecase';
 import { SettleAuctionsUsecaseDb } from './settle-auctions.usecase.db';
 import { SettlementNotifier } from './settlement-notifier';
@@ -46,15 +47,19 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
   });
 
   beforeEach(async () => {
+    await prisma.auction.updateMany({ where: { outcome: 'PAYMENT_PENDING' }, data: { outcome: 'AWAITING_PROOF' } });
     stripe = mockDeep<StripeGateway>();
     notifier = mockDeep<Notifier>();
     notifier.send.mockResolvedValue(undefined);
     close = new CloseAuctionsUsecase(new CloseAuctionsUsecaseDb(prisma));
+    const settleDb = new SettleAuctionsUsecaseDb(prisma);
+    const settlementNotifier = new SettlementNotifier(settleDb, notifier);
     settle = new SettleAuctionsUsecase(
-      new SettleAuctionsUsecaseDb(prisma),
+      settleDb,
       stripe,
       new EscrowTransactionService(new EscrowTransactionDb(prisma), stripe),
-      new SettlementNotifier(new SettleAuctionsUsecaseDb(prisma), notifier),
+      settlementNotifier,
+      new RunnerUpFallback(settleDb, settlementNotifier),
     );
     const auction = await createAuction(prisma, { closeAt: new Date(Date.now() - 1_000) });
     const bidder = await createBidder(prisma, {
@@ -73,6 +78,32 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
     });
     auctionId = auction.id;
   });
+
+  async function addRunnerUp(amountCents: number, consent: string | null): Promise<string> {
+    const bidder = await createBidder(prisma, {
+      stripeCustomerId: `cus_${amountCents}_${auctionId}`,
+      defaultPaymentMethodId: 'pm_1',
+      cardBrand: 'visa',
+      cardLast4: '4242',
+    });
+    const bid = await prisma.bid.create({
+      data: {
+        auctionId,
+        bidderId: bidder.id,
+        amountCents,
+        status: 'OUTBID',
+        fallbackConsentVersion: consent,
+      },
+    });
+
+    return bid.id;
+  }
+
+  async function bidStatuses(): Promise<Record<string, string>> {
+    const bids = await prisma.bid.findMany({ where: { auctionId } });
+
+    return Object.fromEntries(bids.map((bid) => [bid.amountCents, bid.status]));
+  }
 
   afterAll(async () => {
     await database?.drop();
@@ -157,6 +188,128 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
         'settlement_failed_athlete',
         'settlement_failed_bidder',
       ]);
+    });
+  });
+
+  describe('when the winner declines', () => {
+    beforeEach(() => {
+      stripe.captureHold.mockResolvedValue({ outcome: 'hold_unavailable', reason: 'charge_expired_for_capture' });
+      stripe.cancelHold.mockResolvedValue(undefined);
+    });
+
+    describe('when the runner-up consented and pays', () => {
+      let runnerUpBidId: string;
+
+      beforeEach(async () => {
+        runnerUpBidId = await addRunnerUp(4_000, '2026-12-03');
+        stripe.chargeSavedCard.mockImplementation(async (charge) =>
+          charge.amountCents === 5_000
+            ? { outcome: 'declined', paymentIntentId: stripePaymentIntentId(`pi_declined_${auctionId}`), reason: 'x' }
+            : { outcome: 'charged', paymentIntentId: stripePaymentIntentId(`pi_runner_${charge.bidId}`) },
+        );
+      });
+
+      it('hands over on the first tick and keeps the auction pending', async () => {
+        await runTick(close, settle);
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(auction.outcome).toBe('PAYMENT_PENDING');
+        expect(await bidStatuses()).toEqual({ 5_000: 'PAYMENT_FAILED', 4_000: 'WON' });
+      });
+
+      it('charges the runner-up their own bid on the second tick', async () => {
+        await runTick(close, settle);
+        await runTick(close, settle);
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+        const captured = await prisma.escrowTransaction.findMany({ where: { bidId: runnerUpBidId, type: 'CAPTURED' } });
+
+        expect(stripe.chargeSavedCard).toHaveBeenLastCalledWith(
+          expect.objectContaining({ bidId: runnerUpBidId, amountCents: 4_000 }),
+        );
+        expect(auction.outcome).toBe('AWAITING_PROOF');
+        expect(captured).toHaveLength(1);
+      });
+
+      it('tells only the failed bidder about the handover', async () => {
+        await runTick(close, settle);
+
+        expect(notifier.send.mock.calls.map(([message]) => message.kind)).toEqual(['settlement_failed_bidder']);
+      });
+    });
+
+    describe('when the runner-up declines too', () => {
+      beforeEach(async () => {
+        await addRunnerUp(4_000, '2026-12-03');
+        stripe.chargeSavedCard.mockImplementation(async (charge) => ({
+          outcome: 'declined',
+          paymentIntentId: stripePaymentIntentId(`pi_declined_${charge.bidId}`),
+          reason: 'x',
+        }));
+      });
+
+      it('ends PAYMENT_FAILED with no WON bid', async () => {
+        await runTick(close, settle);
+        await runTick(close, settle);
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(auction.outcome).toBe('PAYMENT_FAILED');
+        expect(await bidStatuses()).toEqual({ 5_000: 'PAYMENT_FAILED', 4_000: 'PAYMENT_FAILED' });
+      });
+    });
+
+    describe('when the runner-up did not consent', () => {
+      beforeEach(async () => {
+        await addRunnerUp(4_000, null);
+        stripe.chargeSavedCard.mockResolvedValue({
+          outcome: 'declined',
+          paymentIntentId: stripePaymentIntentId(`pi_declined_${auctionId}`),
+          reason: 'x',
+        });
+      });
+
+      it('ends PAYMENT_FAILED and charges only the winner', async () => {
+        await runTick(close, settle);
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(auction.outcome).toBe('PAYMENT_FAILED');
+        expect(await bidStatuses()).toEqual({ 5_000: 'PAYMENT_FAILED', 4_000: 'LOST' });
+        expect(stripe.chargeSavedCard).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('when every bidder in a long chain declines', () => {
+      beforeEach(async () => {
+        await addRunnerUp(4_000, '2026-12-03');
+        await addRunnerUp(3_000, '2026-12-03');
+        await addRunnerUp(2_000, '2026-12-03');
+        stripe.chargeSavedCard.mockImplementation(async (charge) => ({
+          outcome: 'declined',
+          paymentIntentId: stripePaymentIntentId(`pi_declined_${charge.bidId}`),
+          reason: 'x',
+        }));
+      });
+
+      it('stops after three payer attempts', async () => {
+        await runTick(close, settle);
+        await runTick(close, settle);
+        await runTick(close, settle);
+        await runTick(close, settle);
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(auction.outcome).toBe('PAYMENT_FAILED');
+        expect(await bidStatuses()).toEqual({
+          5_000: 'PAYMENT_FAILED',
+          4_000: 'PAYMENT_FAILED',
+          3_000: 'PAYMENT_FAILED',
+          2_000: 'LOST',
+        });
+        expect(stripe.chargeSavedCard).toHaveBeenCalledTimes(3);
+      });
     });
   });
 
