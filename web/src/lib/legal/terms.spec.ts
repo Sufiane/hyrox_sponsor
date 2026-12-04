@@ -43,6 +43,17 @@ describe('TOS_SECTIONS', () => {
   });
 });
 
+describe('bids section', () => {
+  it('states that the next highest bidder may be charged if the winner fails', () => {
+    const bids = TOS_SECTIONS.find((section) => section.id === 'bids');
+    const text = bids?.paragraphs.join(' ') ?? '';
+
+    expect(text).toContain('next highest');
+    expect(text).toContain('own bid');
+    expect(text).toContain('saved card');
+  });
+});
+
 describe('TOS_DRAFT_NOTICE', () => {
   describe('when set', () => {
     it('flags the copy as a draft and not legal advice', () => {
