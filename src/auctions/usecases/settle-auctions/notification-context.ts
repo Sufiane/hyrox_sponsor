@@ -13,4 +13,5 @@ export type NotificationContext = {
   amountCents: Cents;
   athlete: { name: string; email: NormalizedEmail };
   bidderEmail: NormalizedEmail;
+  isFallback: boolean;
 };

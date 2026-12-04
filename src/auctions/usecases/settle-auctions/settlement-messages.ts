@@ -59,37 +59,81 @@ function build(
   };
 }
 
-function paidMessages(context: NotificationContext): OutboundMessage[] {
+function athletePaidMessage(context: NotificationContext): OutboundMessage {
   const zone = zoneLabel(context.zone);
   const raceDay = formatDay(context.raceDate, context.raceTimezone);
-  const deadline = formatDeadline(context);
-  const { name } = context.athlete;
 
-  return [
-    build(
-      context,
-      'settlement_paid_bidder',
-      context.bidderEmail,
-      `Payment received: ${zone} sponsorship at ${context.raceName}`,
-      [
-        `We received your payment of ${formatAmount(context.amountCents)} for the ${zone} sponsorship spot with ${name} at ${context.raceName} on ${raceDay}.`,
-        `${name} will carry your logo at the race and must submit proof by ${deadline}.`,
-      ],
-    ),
-    build(
-      context,
-      'settlement_paid_athlete',
-      context.athlete.email,
-      `You have a sponsor: ${zone} at ${context.raceName}`,
-      [
-        `A sponsor has paid for your ${zone} spot at ${context.raceName} on ${raceDay}.`,
-        `Next step: carry the sponsor's logo in the race and submit your proof by ${deadline}.`,
-      ],
-    ),
-  ];
+  return build(
+    context,
+    'settlement_paid_athlete',
+    context.athlete.email,
+    `You have a sponsor: ${zone} at ${context.raceName}`,
+    [
+      `A sponsor has paid for your ${zone} spot at ${context.raceName} on ${raceDay}.`,
+      `Next step: carry the sponsor's logo in the race and submit your proof by ${formatDeadline(context)}.`,
+    ],
+  );
 }
 
-function failedBidderMessage(context: NotificationContext): OutboundMessage {
+function fallbackPaidBidderMessage(context: NotificationContext): OutboundMessage {
+  const zone = zoneLabel(context.zone);
+  const raceDay = formatDay(context.raceDate, context.raceTimezone);
+  const { name } = context.athlete;
+
+  return build(
+    context,
+    'settlement_fallback_paid_bidder',
+    context.bidderEmail,
+    `Sponsorship awarded: ${zone} at ${context.raceName}`,
+    [
+      `The ${zone} sponsorship spot with ${name} at ${context.raceName} on ${raceDay} has been awarded to you because the original winning payment failed.`,
+      `Your bid of ${formatAmount(context.amountCents)} was charged to your saved card, per the Terms you agreed to when bidding.`,
+      `${name} will carry your logo at the race and must submit proof by ${formatDeadline(context)}.`,
+    ],
+  );
+}
+
+function fallbackFailedBidderMessage(context: NotificationContext, closingLine: string): OutboundMessage {
+  const zone = zoneLabel(context.zone);
+
+  return build(
+    context,
+    'settlement_fallback_failed_bidder',
+    context.bidderEmail,
+    `Payment not collected: ${zone} sponsorship at ${context.raceName}`,
+    [
+      `We tried to charge your bid of ${formatAmount(context.amountCents)} for the ${zone} sponsorship spot with ${context.athlete.name} at ${context.raceName} after the original winner's payment failed. Nothing was taken, and the spot has not been awarded to you.`,
+      closingLine,
+    ],
+  );
+}
+
+function paidBidderMessage(context: NotificationContext): OutboundMessage {
+  if (context.isFallback) {
+    return fallbackPaidBidderMessage(context);
+  }
+
+  const zone = zoneLabel(context.zone);
+  const raceDay = formatDay(context.raceDate, context.raceTimezone);
+  const { name } = context.athlete;
+
+  return build(
+    context,
+    'settlement_paid_bidder',
+    context.bidderEmail,
+    `Payment received: ${zone} sponsorship at ${context.raceName}`,
+    [
+      `We received your payment of ${formatAmount(context.amountCents)} for the ${zone} sponsorship spot with ${name} at ${context.raceName} on ${raceDay}.`,
+      `${name} will carry your logo at the race and must submit proof by ${formatDeadline(context)}.`,
+    ],
+  );
+}
+
+function paidMessages(context: NotificationContext): OutboundMessage[] {
+  return [paidBidderMessage(context), athletePaidMessage(context)];
+}
+
+function failedBidderMessage(context: NotificationContext, closingLine: string): OutboundMessage {
   const zone = zoneLabel(context.zone);
 
   return build(
@@ -99,7 +143,7 @@ function failedBidderMessage(context: NotificationContext): OutboundMessage {
     `Payment failed: ${zone} sponsorship at ${context.raceName}`,
     [
       `You won the ${zone} sponsorship spot with ${context.athlete.name} at ${context.raceName}, but we could not collect the payment of ${formatAmount(context.amountCents)}. No payment was taken, and the spot has not been awarded to you.`,
-      'No action is needed.',
+      closingLine,
     ],
   );
 }
@@ -118,14 +162,20 @@ function athleteMessage(context: NotificationContext): OutboundMessage {
   );
 }
 
+function failedPayerMessage(context: NotificationContext, closingLine: string): OutboundMessage {
+  return context.isFallback
+    ? fallbackFailedBidderMessage(context, closingLine)
+    : failedBidderMessage(context, closingLine);
+}
+
 export function settlementMessages(outcome: SettlementOutcome, context: NotificationContext): OutboundMessage[] {
   if (outcome === 'paid') {
     return paidMessages(context);
   }
 
   if (outcome === 'handed_over') {
-    return [failedBidderMessage(context)];
+    return [failedPayerMessage(context, 'The spot may be offered to another bidder.')];
   }
 
-  return [failedBidderMessage(context), athleteMessage(context)];
+  return [failedPayerMessage(context, 'No action is needed.'), athleteMessage(context)];
 }

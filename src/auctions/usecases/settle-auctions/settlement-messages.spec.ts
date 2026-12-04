@@ -15,7 +15,10 @@ const context: NotificationContext = {
   amountCents: cents(5_000),
   athlete: { name: 'Alex Runner', email: normalizeEmail('alex@example.com') },
   bidderEmail: normalizeEmail('sponsor@example.com'),
+  isFallback: false,
 };
+
+const fallbackContext: NotificationContext = { ...context, isFallback: true };
 
 describe('settlementMessages', () => {
   describe('when the outcome is paid', () => {
@@ -85,6 +88,83 @@ describe('settlementMessages', () => {
     it('messages only the failed bidder', () => {
       expect(messages.map((message) => message.kind)).toEqual(['settlement_failed_bidder']);
       expect(messages[0].to).toBe('sponsor@example.com');
+    });
+
+    it('says the spot may be offered to another bidder without calling it dead', () => {
+      expect(messages[0].text).toContain('The spot may be offered to another bidder.');
+      expect(messages[0].text).not.toContain('No action is needed');
+      expect(messages[0].text).not.toContain('not sponsored');
+    });
+
+    it('keys the message by auction, bid and kind', () => {
+      expect(messages[0].idempotencyKey).toBe('auction-1:bid-1:settlement_failed_bidder');
+    });
+
+    it('leaks no other bidder identity or decline code', () => {
+      expect(messages[0].text).not.toContain('alex@example.com');
+      expect(messages[0].text).not.toMatch(/decline/i);
+    });
+  });
+
+  describe('when the outcome is handed over after a fallback', () => {
+    const messages = settlementMessages('handed_over', fallbackContext);
+
+    it('messages only the failed runner-up', () => {
+      expect(messages).toHaveLength(1);
+      expect(messages[0].to).toBe('sponsor@example.com');
+    });
+
+    it('uses runner-up wording and says the spot may be offered to another bidder', () => {
+      expect(messages[0].text).not.toContain('You won');
+      expect(messages[0].text).toContain('The spot may be offered to another bidder.');
+    });
+  });
+
+  describe('when the outcome is paid after a fallback', () => {
+    const [bidder, athlete] = settlementMessages('paid', fallbackContext);
+
+    it('uses the fallback receipt kind for the bidder and the paid kind for the athlete', () => {
+      expect(bidder.kind).toBe('settlement_fallback_paid_bidder');
+      expect(athlete.kind).toBe('settlement_paid_athlete');
+      expect(bidder.to).toBe('sponsor@example.com');
+      expect(athlete.to).toBe('alex@example.com');
+    });
+
+    it('explains the award, the charge to the saved card, the amount and the reference', () => {
+      expect(bidder.text).toContain('original winning payment failed');
+      expect(bidder.text).toContain('$50.00');
+      expect(bidder.text).toContain('saved card');
+      expect(bidder.text).toContain('Terms');
+      expect(bidder.text).toContain('Reference: auction-1');
+    });
+
+    it('keeps the athlete message unchanged', () => {
+      expect(athlete).toEqual(settlementMessages('paid', context)[1]);
+    });
+
+    it('keys the receipt by auction, bid and kind', () => {
+      expect(bidder.idempotencyKey).toBe('auction-1:bid-1:settlement_fallback_paid_bidder');
+    });
+  });
+
+  describe('when the outcome is payment failed after a fallback', () => {
+    const [bidder, athlete] = settlementMessages('payment_failed', fallbackContext);
+
+    it('uses the fallback failed kind for the bidder and the failed kind for the athlete', () => {
+      expect(bidder.kind).toBe('settlement_fallback_failed_bidder');
+      expect(athlete.kind).toBe('settlement_failed_athlete');
+    });
+
+    it('tells the bidder nothing was taken and no action is needed', () => {
+      expect(bidder.text).toContain('$50.00');
+      expect(bidder.text).toContain('original winner');
+      expect(bidder.text).toContain('Nothing was taken');
+      expect(bidder.text).toContain('No action is needed');
+      expect(bidder.text).not.toMatch(/decline/i);
+    });
+
+    it('keeps the athlete message unchanged', () => {
+      expect(athlete).toEqual(settlementMessages('payment_failed', context)[1]);
     });
   });
 

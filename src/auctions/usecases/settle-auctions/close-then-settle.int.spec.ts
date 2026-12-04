@@ -237,6 +237,18 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
 
         expect(notifier.send.mock.calls.map(([message]) => message.kind)).toEqual(['settlement_failed_bidder']);
       });
+
+      it('sends the fallback receipt and the athlete paid notice on the second tick', async () => {
+        await runTick(close, settle);
+        notifier.send.mockClear();
+
+        await runTick(close, settle);
+
+        expect(notifier.send.mock.calls.map(([message]) => message.kind).sort()).toEqual([
+          'settlement_fallback_paid_bidder',
+          'settlement_paid_athlete',
+        ]);
+      });
     });
 
     describe('when the runner-up declines too', () => {
@@ -257,6 +269,18 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
 
         expect(auction.outcome).toBe('PAYMENT_FAILED');
         expect(await bidStatuses()).toEqual({ 5_000: 'PAYMENT_FAILED', 4_000: 'PAYMENT_FAILED' });
+      });
+
+      it('sends the fallback failed notice and the athlete failed notice on the final tick', async () => {
+        await runTick(close, settle);
+        notifier.send.mockClear();
+
+        await runTick(close, settle);
+
+        expect(notifier.send.mock.calls.map(([message]) => message.kind).sort()).toEqual([
+          'settlement_failed_athlete',
+          'settlement_fallback_failed_bidder',
+        ]);
       });
     });
 

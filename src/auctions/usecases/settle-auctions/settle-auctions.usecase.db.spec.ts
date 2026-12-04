@@ -495,6 +495,7 @@ describe('SettleAuctionsUsecaseDb', () => {
         athlete: { name: 'Alex Runner', email: 'alex@example.com' },
       },
       bids: [{ amountCents: 5_000, bidder: { email: 'sponsor@example.com' } }],
+      _count: { bids: 0 },
     };
 
     describe('when the bid belongs to the auction', () => {
@@ -525,7 +526,32 @@ describe('SettleAuctionsUsecaseDb', () => {
           amountCents: 5_000,
           athlete: { name: 'Alex Runner', email: 'alex@example.com' },
           bidderEmail: 'sponsor@example.com',
+          isFallback: false,
         });
+      });
+    });
+
+    describe('when another bid on the auction already failed payment', () => {
+      it('flags the context as a fallback', async () => {
+        prisma.auction.findUnique.mockResolvedValue({ ...auctionRow, _count: { bids: 1 } } as never);
+
+        await expect(db.loadNotificationContext(auctionId, bidId)).resolves.toEqual(
+          expect.objectContaining({ isFallback: true }),
+        );
+      });
+
+      it('counts only other PAYMENT_FAILED bids', async () => {
+        prisma.auction.findUnique.mockResolvedValue(auctionRow as never);
+
+        await db.loadNotificationContext(auctionId, bidId);
+
+        expect(prisma.auction.findUnique).toHaveBeenCalledWith(
+          expect.objectContaining({
+            select: expect.objectContaining({
+              _count: { select: { bids: { where: { status: 'PAYMENT_FAILED', id: { not: bidId } } } } },
+            }),
+          }),
+        );
       });
     });
 
