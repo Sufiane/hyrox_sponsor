@@ -55,6 +55,7 @@ export const TOS_SECTIONS: TosSection[] = [
     paragraphs: [
       'A bid is a binding offer. It cannot be withdrawn once placed, except as the platform allows.',
       'The winning bidder must pay.',
+      'A bid stays binding until the auction is settled. If the winning bid cannot be paid, the spot may be awarded to the next highest bidder who agreed to this clause at bidding time, and that bidder is charged the amount of their own bid on their saved card.',
     ],
   },
   {
