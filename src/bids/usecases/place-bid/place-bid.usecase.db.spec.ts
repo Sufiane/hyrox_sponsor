@@ -1,6 +1,7 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import type { AuctionId, BidderId, BidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
+import { CURRENT_TOS_VERSION } from '../../../common/tos-version';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { PlaceBidUsecaseDb, type PlaceBidSession } from './place-bid.usecase.db';
@@ -382,6 +383,18 @@ describe('PlaceBidUsecaseDb', () => {
     });
 
     describe('insertLeading', () => {
+      describe('when a consent version is given', () => {
+        it('persists it on the bid', async () => {
+          tx.bid.create.mockResolvedValue({ id: 'bid-2', placedAt: new Date() } as never);
+
+          await session.insertLeading('bidder-2' as BidderId, cents(5500), CURRENT_TOS_VERSION);
+
+          expect(tx.bid.create).toHaveBeenCalledWith({
+            data: expect.objectContaining({ fallbackConsentVersion: CURRENT_TOS_VERSION }),
+          });
+        });
+      });
+
       const placedAt = new Date('2026-11-08T10:00:00Z');
 
       beforeEach(() => {
@@ -395,10 +408,16 @@ describe('PlaceBidUsecaseDb', () => {
       });
 
       it('creates a LEADING bid and points the auction at it', async () => {
-        const result = await session.insertLeading('bidder-2' as BidderId, cents(5500));
+        const result = await session.insertLeading('bidder-2' as BidderId, cents(5500), null);
 
         expect(tx.bid.create).toHaveBeenCalledWith({
-          data: { auctionId, bidderId: 'bidder-2', amountCents: 5500, status: 'LEADING' },
+          data: {
+            auctionId,
+            bidderId: 'bidder-2',
+            amountCents: 5500,
+            status: 'LEADING',
+            fallbackConsentVersion: null,
+          },
         });
         expect(tx.auction.update).toHaveBeenCalledWith({
           where: { id: auctionId },

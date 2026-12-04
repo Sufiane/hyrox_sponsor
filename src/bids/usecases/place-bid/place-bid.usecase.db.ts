@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { normalizeEmail, type NormalizedEmail } from '../../../common/email';
 import type { AuctionId, BidderId, BidId } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
+import type { TosVersion } from '../../../common/tos-version';
 import {
   stripeCustomerId,
   stripePaymentIntentId,
@@ -62,7 +63,7 @@ export type PlacedBid = {
 export interface PlaceBidSession {
   findLeading(): Promise<LeadingBid | null>;
   markOutbid(bidId: BidId): Promise<void>;
-  insertLeading(bidderId: BidderId, amountCents: Cents): Promise<PlacedBid>;
+  insertLeading(bidderId: BidderId, amountCents: Cents, fallbackConsentVersion: TosVersion | null): Promise<PlacedBid>;
   recordAuthorized(bidId: BidId, hold: AuthorizedHold): Promise<void>;
 }
 
@@ -194,8 +195,10 @@ export class PlaceBidUsecaseDb {
       markOutbid: async (bidId): Promise<void> => {
         await tx.bid.update({ where: { id: bidId }, data: { status: 'OUTBID' } });
       },
-      insertLeading: async (bidderId, amountCents): Promise<PlacedBid> => {
-        const bid = await tx.bid.create({ data: { auctionId, bidderId, amountCents, status: 'LEADING' } });
+      insertLeading: async (bidderId, amountCents, fallbackConsentVersion): Promise<PlacedBid> => {
+        const bid = await tx.bid.create({
+          data: { auctionId, bidderId, amountCents, status: 'LEADING', fallbackConsentVersion },
+        });
 
         await tx.auction.update({ where: { id: auctionId }, data: { currentLeadingBidId: bid.id } });
 
