@@ -6,8 +6,9 @@ import { ConflictError, ForbiddenError, InvalidValueError, NotFoundError } from 
 import type { AthleteId, AuctionId, SponsorshipProofId } from '../../../common/ids';
 import {
   PROOF_PHOTO_MAX_BYTES,
-  PROOF_UPLOAD_URL_TTL_SECONDS,
+  PROOF_PHOTO_UPLOAD_URL_TTL_SECONDS,
   PROOF_VIDEO_MAX_BYTES,
+  PROOF_VIDEO_UPLOAD_URL_TTL_SECONDS,
 } from '../../../common/proof-media-limits';
 import type { SponsorshipProofKey } from '../../../common/sponsorship-proof-key';
 import { DocumentStorage } from '../../../storage/document-storage';
@@ -174,12 +175,12 @@ describe('SubmitProofUsecase', () => {
 
         expect(result.key).toMatch(/^sponsorship-proofs\/auction1\/[0-9a-f-]{36}\.jpg$/);
         expect(result).toMatchObject({ url: 'http://upload', fields: { a: 'b' } });
-        expect(result.expiresAt).toEqual(new Date(now.getTime() + PROOF_UPLOAD_URL_TTL_SECONDS * 1000));
+        expect(result.expiresAt).toEqual(new Date(now.getTime() + PROOF_PHOTO_UPLOAD_URL_TTL_SECONDS * 1000));
         expect(storage.createUploadPost).toHaveBeenCalledWith(
           result.key,
           'image/jpeg',
           PROOF_PHOTO_MAX_BYTES,
-          PROOF_UPLOAD_URL_TTL_SECONDS,
+          PROOF_PHOTO_UPLOAD_URL_TTL_SECONDS,
         );
       });
     });
@@ -193,8 +194,9 @@ describe('SubmitProofUsecase', () => {
           result.key,
           'video/quicktime',
           PROOF_VIDEO_MAX_BYTES,
-          PROOF_UPLOAD_URL_TTL_SECONDS,
+          PROOF_VIDEO_UPLOAD_URL_TTL_SECONDS,
         );
+        expect(result.expiresAt).toEqual(new Date(now.getTime() + PROOF_VIDEO_UPLOAD_URL_TTL_SECONDS * 1000));
       });
     });
 
@@ -318,6 +320,49 @@ describe('SubmitProofUsecase', () => {
       });
     });
 
+    describe('when the key is the live stored key of the existing proof', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue({
+          ...withExisting('PENDING'),
+          existing: { ...withExisting('PENDING').existing!, mediaKey: uploadKey as SponsorshipProofKey },
+        });
+      });
+
+      it('rejects with proof_key_invalid and touches nothing', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow(new InvalidValueError('proof_key_invalid'));
+        expect(storage.delete).not.toHaveBeenCalled();
+        expect(storage.copy).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the copy fails', () => {
+      beforeEach(() => {
+        storage.copy.mockRejectedValue(new Error('copy_failed'));
+      });
+
+      it('deletes a possibly created copy but keeps the upload key', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow('copy_failed');
+        expect(storage.delete).toHaveBeenCalledTimes(1);
+        expect(storage.delete).not.toHaveBeenCalledWith(uploadKey);
+      });
+    });
+
+    describe('when storage operations take time', () => {
+      beforeEach(() => {
+        storage.copy.mockImplementation(async () => {
+          vi.setSystemTime(new Date(now.getTime() + 5_000));
+        });
+      });
+
+      it('stamps submittedAt at write time', async () => {
+        const result = await usecase.execute(confirmInput);
+        const writtenAt = new Date(now.getTime() + 5_000);
+
+        expect(db.createProof).toHaveBeenCalledWith(expect.objectContaining({ at: writtenAt }));
+        expect(result.submittedAt).toEqual(writtenAt);
+      });
+    });
+
     describe('when there is no existing proof', () => {
       it('stores a verified copy under a fresh key and drops the upload key', async () => {
         const result = await usecase.execute(confirmInput);
@@ -349,6 +394,7 @@ describe('SubmitProofUsecase', () => {
       it('deletes the copy and rejects with proof_state_changed', async () => {
         await expect(usecase.execute(confirmInput)).rejects.toThrow(new ConflictError('proof_state_changed'));
         expect(storage.delete).toHaveBeenCalledWith(storage.copy.mock.calls[0][1]);
+        expect(storage.delete).not.toHaveBeenCalledWith(uploadKey);
       });
     });
 
@@ -377,6 +423,7 @@ describe('SubmitProofUsecase', () => {
       it('deletes the copy, keeps the old key and rejects with proof_state_changed', async () => {
         await expect(usecase.execute(confirmInput)).rejects.toThrow(new ConflictError('proof_state_changed'));
         expect(storage.delete).not.toHaveBeenCalledWith(oldKey);
+        expect(storage.delete).not.toHaveBeenCalledWith(uploadKey);
         expect(storage.delete).toHaveBeenCalledWith(storage.copy.mock.calls[0][1]);
       });
     });
