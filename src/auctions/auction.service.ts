@@ -4,6 +4,10 @@ import { AuctionDb } from './auction.db';
 import { CloseAuctionsUsecase, type CloseTotals } from './usecases/close-auctions/close-auctions.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
+import {
+  ResolvePaymentActionsUsecase,
+  type ResolveTotals,
+} from './usecases/resolve-payment-actions/resolve-payment-actions.usecase';
 import { SettleAuctionsUsecase, type SettleTotals } from './usecases/settle-auctions/settle-auctions.usecase';
 
 export type LifecycleTickResult = {
@@ -15,10 +19,14 @@ export type LifecycleTickResult = {
   paymentFailed: number;
   handedOver: number;
   settlementDeferred: number;
+  recovered: number;
+  actionExpired: number;
+  recoveryDeferred: number;
 };
 
 const NO_CLOSES: CloseTotals = { won: 0, noSale: 0 };
 const NO_SETTLEMENTS: SettleTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0 };
+const NO_RESOLUTIONS: ResolveTotals = { recovered: 0, expired: 0, handedOver: 0, deferred: 0 };
 
 type AuctionRecord = NonNullable<Awaited<ReturnType<AuctionDb['findById']>>>;
 
@@ -32,6 +40,7 @@ export class AuctionService {
     private readonly openAuctions: OpenAuctionsUsecase,
     private readonly closeAuctions: CloseAuctionsUsecase,
     private readonly settleAuctions: SettleAuctionsUsecase,
+    private readonly resolvePaymentActions: ResolvePaymentActionsUsecase,
   ) {}
 
   async getById(id: AuctionId): Promise<AuctionRecord> {
@@ -47,7 +56,11 @@ export class AuctionService {
   }
 
   async runLifecycleTick(now: Date): Promise<LifecycleTickResult> {
-    const [creation, ending] = await Promise.all([this.materializeThenOpen(now), this.closeThenSettle(now)]);
+    const [creation, ending, resolution] = await Promise.all([
+      this.materializeThenOpen(now),
+      this.closeThenSettle(now),
+      this.guarded('resolve', () => this.resolvePaymentActions.execute(now), NO_RESOLUTIONS),
+    ]);
 
     return {
       materialized: creation.materialized,
@@ -56,8 +69,11 @@ export class AuctionService {
       closedNoSale: ending.closed.noSale,
       paid: ending.settled.paid,
       paymentFailed: ending.settled.paymentFailed,
-      handedOver: ending.settled.handedOver,
+      handedOver: ending.settled.handedOver + resolution.handedOver,
       settlementDeferred: ending.settled.deferred,
+      recovered: resolution.recovered,
+      actionExpired: resolution.expired,
+      recoveryDeferred: resolution.deferred,
     };
   }
 
