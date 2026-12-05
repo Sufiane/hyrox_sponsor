@@ -2,7 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConflictError, ForbiddenError, InvalidValueError, NotFoundError } from '../../../common/domain-error';
 import {
   PROOF_PHOTO_MAX_BYTES,
-  PROOF_UPLOAD_URL_TTL_SECONDS,
+  PROOF_PHOTO_UPLOAD_URL_TTL_SECONDS,
+  PROOF_VIDEO_UPLOAD_URL_TTL_SECONDS,
   PROOF_VIDEO_MAX_BYTES,
 } from '../../../common/proof-media-limits';
 import { detectProofMedia, type DetectedProofMedia } from '../../../common/proof-media-sniffer';
@@ -43,6 +44,10 @@ function capFor(kind: ProofMediaKindCode): number {
   return kind === 'VIDEO' ? PROOF_VIDEO_MAX_BYTES : PROOF_PHOTO_MAX_BYTES;
 }
 
+function ttlFor(kind: ProofMediaKindCode): number {
+  return kind === 'VIDEO' ? PROOF_VIDEO_UPLOAD_URL_TTL_SECONDS : PROOF_PHOTO_UPLOAD_URL_TTL_SECONDS;
+}
+
 function kindOfExtension(extension: ProofMediaExtension): ProofMediaKindCode {
   return VIDEO_EXTENSIONS.includes(extension) ? 'VIDEO' : 'PHOTO';
 }
@@ -81,18 +86,14 @@ export class SubmitProofUsecase {
     }
 
     const key = buildSponsorshipProofKey(input.auctionId, declared.extension);
-    const post = await this.storage.createUploadPost(
-      key,
-      input.contentType,
-      capFor(declared.kind),
-      PROOF_UPLOAD_URL_TTL_SECONDS,
-    );
+    const ttlSeconds = ttlFor(declared.kind);
+    const post = await this.storage.createUploadPost(key, input.contentType, capFor(declared.kind), ttlSeconds);
 
     return {
       key,
       url: post.url,
       fields: post.fields,
-      expiresAt: new Date(now.getTime() + PROOF_UPLOAD_URL_TTL_SECONDS * MILLIS_PER_SECOND),
+      expiresAt: new Date(now.getTime() + ttlSeconds * MILLIS_PER_SECOND),
     };
   }
 
@@ -102,22 +103,23 @@ export class SubmitProofUsecase {
 
     this.assertEligible(input, record, now);
 
-    const uploadKey = this.parseKey(input);
+    const uploadKey = this.parseKey(input, record);
     const uploaded = await this.inspectOrDelete(uploadKey, input);
     const storedKey = buildSponsorshipProofKey(input.auctionId, uploaded.media.extension);
 
-    await this.storage.copy(uploadKey, storedKey);
+    await this.copyOrCleanup(uploadKey, storedKey);
+
+    const stored = await this.inspectCopy(storedKey, uploadKey, input);
+    const submittedAt = new Date();
+
+    await this.writeRow(input, record, storedKey, stored, submittedAt);
     await this.deleteQuietly(uploadKey);
-
-    const stored = await this.inspectOrDelete(storedKey, input);
-
-    await this.writeRow(input, record, storedKey, stored, now);
 
     if (record.existing != null) {
       await this.deleteQuietly(record.existing.mediaKey);
     }
 
-    return { status: 'PENDING', submittedAt: now };
+    return { status: 'PENDING', submittedAt };
   }
 
   private assertEligible(
@@ -166,10 +168,10 @@ export class SubmitProofUsecase {
     }
   }
 
-  private parseKey(input: ConfirmProofInput): SponsorshipProofKey {
+  private parseKey(input: ConfirmProofInput, record: ProofSubmissionRecord): SponsorshipProofKey {
     const key = sponsorshipProofKey(input.key);
 
-    if (auctionIdOfProofKey(key) !== input.auctionId) {
+    if (auctionIdOfProofKey(key) !== input.auctionId || key === record.existing?.mediaKey) {
       this.logger.warn(`Proof key ${input.key} does not belong to auction ${input.auctionId}`);
 
       throw new InvalidValueError('proof_key_invalid');
@@ -204,6 +206,30 @@ export class SubmitProofUsecase {
     }
 
     return { sizeBytes: head.sizeBytes, media };
+  }
+
+  private async inspectCopy(
+    storedKey: SponsorshipProofKey,
+    uploadKey: SponsorshipProofKey,
+    input: ConfirmProofInput,
+  ): Promise<InspectedObject> {
+    try {
+      return await this.inspectOrDelete(storedKey, input);
+    } catch (error) {
+      await this.deleteQuietly(uploadKey);
+
+      throw error;
+    }
+  }
+
+  private async copyOrCleanup(from: SponsorshipProofKey, to: SponsorshipProofKey): Promise<void> {
+    try {
+      await this.storage.copy(from, to);
+    } catch (error) {
+      await this.deleteQuietly(to);
+
+      throw error;
+    }
   }
 
   private async inspectOrDelete(key: SponsorshipProofKey, input: ConfirmProofInput): Promise<InspectedObject> {

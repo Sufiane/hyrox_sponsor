@@ -1,4 +1,5 @@
-import { IsInt, IsString, Length, Min } from 'class-validator';
+import { IsInt, IsString, Length, Max, Min } from 'class-validator';
+import { PROOF_VIDEO_MAX_BYTES } from '../../common/proof-media-limits';
 
 export class RequestProofUploadDto {
   @IsString()
@@ -7,5 +8,6 @@ export class RequestProofUploadDto {
 
   @IsInt()
   @Min(1)
+  @Max(PROOF_VIDEO_MAX_BYTES)
   sizeBytes!: number;
 }
