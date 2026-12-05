@@ -9,6 +9,8 @@ vi.mock('@aws-sdk/s3-presigned-post', () => ({ createPresignedPost: vi.fn() }));
 
 const KEY = 'sponsorship-proofs/auction1/00000000-0000-0000-0000-000000000000.jpg' as SponsorshipProofKey;
 
+const TARGET_KEY = 'sponsorship-proofs/auction1/11111111-1111-1111-1111-111111111111.jpg' as SponsorshipProofKey;
+
 const settings: Record<string, string | undefined> = {
   STORAGE_ENDPOINT: 'http://localhost:9005',
   STORAGE_BUCKET: 'test-bucket',
@@ -132,6 +134,28 @@ describe('S3DocumentStorage', () => {
       it('throws', async () => {
         await expect(storage.readRange(KEY, 0)).rejects.toThrow('storage_invalid_range_length');
         expect(send).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('copy', () => {
+    it('copies server side within the bucket', async () => {
+      send.mockResolvedValue({});
+
+      await storage.copy(KEY, TARGET_KEY);
+
+      expect(send.mock.calls[0][0].input).toEqual({
+        Bucket: 'test-bucket',
+        Key: TARGET_KEY,
+        CopySource: `test-bucket/${KEY}`,
+      });
+    });
+
+    describe('when the sdk fails', () => {
+      it('rethrows the error', async () => {
+        send.mockRejectedValue(new Error('copy_failed'));
+
+        await expect(storage.copy(KEY, TARGET_KEY)).rejects.toThrow('copy_failed');
       });
     });
   });
