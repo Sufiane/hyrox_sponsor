@@ -5,6 +5,8 @@ import { PROOF_SIGNED_URL_TTL_SECONDS } from '../common/proof-media-limits';
 import { sponsorshipProofKey, type SponsorshipProofKey } from '../common/sponsorship-proof-key';
 import { DocumentStorage } from '../storage/document-storage';
 import { SponsorshipProofDb, type AwaitingProofRecord, type OwnProofRecord } from './sponsorship-proof.db';
+import type { ReviewProofInput } from './usecases/review-proof/review-proof-input';
+import { ReviewProofUsecase } from './usecases/review-proof/review-proof.usecase';
 import type {
   ConfirmProofInput,
   ConfirmProofOutput,
@@ -38,6 +40,7 @@ export class SponsorshipProofService {
     private readonly db: SponsorshipProofDb,
     private readonly submitProofUsecase: SubmitProofUsecase,
     private readonly storage: DocumentStorage,
+    private readonly reviewProofUsecase: ReviewProofUsecase,
   ) {}
 
   getByAuctionId(auctionId: AuctionId): Promise<SponsorshipProofRecord | null> {
@@ -84,6 +87,10 @@ export class SponsorshipProofService {
       mediaKind: proof.mediaKind,
       contentType: proof.contentType,
     };
+  }
+
+  reviewProof(input: ReviewProofInput): Promise<void> {
+    return this.reviewProofUsecase.execute(input);
   }
 
   findExpirable(now: Date, after: AuctionId | null, take: number): Promise<AuctionId[]> {

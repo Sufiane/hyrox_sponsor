@@ -3,20 +3,24 @@ import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { SponsorshipProofService } from './sponsorship-proof.service';
 import { SponsorshipProofDb } from './sponsorship-proof.db';
 import { NotFoundError } from '../common/domain-error';
-import type { AthleteId, AuctionId } from '../common/ids';
+import type { AthleteId, AuctionId, StaffId } from '../common/ids';
 import { sponsorshipProofKey } from '../common/sponsorship-proof-key';
 import { DocumentStorage } from '../storage/document-storage';
+import type { ReviewProofInput } from './usecases/review-proof/review-proof-input';
+import { ReviewProofUsecase } from './usecases/review-proof/review-proof.usecase';
 import { SubmitProofUsecase } from './usecases/submit-proof/submit-proof.usecase';
 
 describe('SponsorshipProofService', () => {
   let db: DeepMockProxy<SponsorshipProofDb>;
   let usecase: DeepMockProxy<SubmitProofUsecase>;
+  let reviewUsecase: DeepMockProxy<ReviewProofUsecase>;
   let storage: DeepMockProxy<DocumentStorage>;
   let service: SponsorshipProofService;
 
   beforeEach(async () => {
     db = mockDeep<SponsorshipProofDb>();
     usecase = mockDeep<SubmitProofUsecase>();
+    reviewUsecase = mockDeep<ReviewProofUsecase>();
     storage = mockDeep<DocumentStorage>();
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -24,6 +28,7 @@ describe('SponsorshipProofService', () => {
         { provide: SponsorshipProofDb, useValue: db },
         { provide: SubmitProofUsecase, useValue: usecase },
         { provide: DocumentStorage, useValue: storage },
+        { provide: ReviewProofUsecase, useValue: reviewUsecase },
       ],
     }).compile();
     service = moduleRef.get(SponsorshipProofService);
@@ -150,6 +155,26 @@ describe('SponsorshipProofService', () => {
         await expect(service.getMediaAccess('au1' as AuctionId)).rejects.toThrow(NotFoundError);
         await expect(service.getMediaAccess('au1' as AuctionId)).rejects.toThrow('proof_not_found');
         expect(storage.signedGetUrl).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('reviewProof', () => {
+    describe('when reviewing a proof', () => {
+      it('delegates to the usecase once', async () => {
+        const input: ReviewProofInput = {
+          auctionId: 'x' as AuctionId,
+          decision: 'APPROVE',
+          reviewerId: 'staff-1' as StaffId,
+          reviewedMediaKey: sponsorshipProofKey('sponsorship-proofs/au1/123e4567-e89b-12d3-a456-426614174000.mp4'),
+          reason: null,
+        };
+
+        reviewUsecase.execute.mockResolvedValue(undefined);
+
+        await expect(service.reviewProof(input)).resolves.toBeUndefined();
+        expect(reviewUsecase.execute).toHaveBeenCalledOnce();
+        expect(reviewUsecase.execute).toHaveBeenCalledWith(input);
       });
     });
   });
