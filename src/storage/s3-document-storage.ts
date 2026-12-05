@@ -12,6 +12,16 @@ import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../config/env.validation';
 import { DocumentStorage, type StorageKey, type UploadPost } from './document-storage';
 
+function isNotFound(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+
+  return error.name === 'NotFound' || error.name === 'NoSuchKey' || status === 404;
+}
+
 @Injectable()
 export class S3DocumentStorage implements DocumentStorage {
   private readonly client: S3Client;
@@ -78,9 +88,13 @@ export class S3DocumentStorage implements DocumentStorage {
     try {
       const output = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
 
-      return { sizeBytes: output.ContentLength ?? 0 };
+      if (output.ContentLength == null) {
+        throw new Error('storage_content_length_missing');
+      }
+
+      return { sizeBytes: output.ContentLength };
     } catch (error) {
-      if (error instanceof Error && error.name === 'NotFound') {
+      if (isNotFound(error)) {
         return null;
       }
 
@@ -89,6 +103,10 @@ export class S3DocumentStorage implements DocumentStorage {
   }
 
   async readRange(key: StorageKey, length: number): Promise<Buffer> {
+    if (length < 1) {
+      throw new Error('storage_invalid_range_length');
+    }
+
     const output = await this.client.send(
       new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: `bytes=0-${length - 1}` }),
     );

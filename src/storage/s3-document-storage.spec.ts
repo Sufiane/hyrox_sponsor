@@ -81,6 +81,32 @@ describe('S3DocumentStorage', () => {
       });
     });
 
+    describe('when the error is NoSuchKey', () => {
+      it('returns null', async () => {
+        send.mockRejectedValue(Object.assign(new Error('nsk'), { name: 'NoSuchKey' }));
+
+        await expect(storage.head(KEY)).resolves.toBeNull();
+      });
+    });
+
+    describe('when only the http status is 404', () => {
+      it('returns null', async () => {
+        send.mockRejectedValue(
+          Object.assign(new Error('gone'), { name: 'UnknownError', $metadata: { httpStatusCode: 404 } }),
+        );
+
+        await expect(storage.head(KEY)).resolves.toBeNull();
+      });
+    });
+
+    describe('when content length is missing', () => {
+      it('throws', async () => {
+        send.mockResolvedValue({});
+
+        await expect(storage.head(KEY)).rejects.toThrow('storage_content_length_missing');
+      });
+    });
+
     describe('when the sdk fails otherwise', () => {
       it('rethrows the error', async () => {
         send.mockRejectedValue(Object.assign(new Error('denied'), { name: 'AccessDenied' }));
@@ -100,6 +126,13 @@ describe('S3DocumentStorage', () => {
 
       expect(bytes).toEqual(Buffer.from([1, 2, 3]));
       expect(send.mock.calls[0][0].input).toEqual({ Bucket: 'test-bucket', Key: KEY, Range: 'bytes=0-15' });
+    });
+
+    describe('when length is below 1', () => {
+      it('throws', async () => {
+        await expect(storage.readRange(KEY, 0)).rejects.toThrow('storage_invalid_range_length');
+        expect(send).not.toHaveBeenCalled();
+      });
     });
   });
 });
