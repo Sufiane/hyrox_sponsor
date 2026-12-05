@@ -130,6 +130,7 @@ Athletes upload a bib or confirmation document (JPEG, PNG, WebP or PDF, up to 10
 
 - Env vars: `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, and `STORAGE_ENDPOINT` (set for MinIO, omit for AWS S3). See `.env.example`.
 - Local dev: create the bucket `hyrox-verification-docs` once in the MinIO console at http://localhost:9006 (login `hyrox` / `hyrox-secret`).
+- Browser direct uploads (HYR-13 sponsorship proofs) POST to the bucket from the web origin: configure bucket CORS to allow that origin with method `POST`, header `*`, and expose header `ETag`. The presigned POST policy enforces size range and content type.
 - Endpoints (both need a HYR-3 bearer token and own the entry):
   - `POST /race-entries/:raceEntryId/verification-document` multipart with `document` (file) and `bibNumber` (1 to 20 chars); 201 `{ raceEntryId, verificationStatus: 'PENDING', submittedAt }`. Errors: 400 `document_missing`, `document_too_large`, `document_type_unsupported`, `validation_failed`; 401 `invalid_token`; 403 `athlete_banned`; 404 `race_entry_not_found`; 409 `race_entry_already_verified`, `race_already_started`, `verification_state_changed`.
   - `GET /race-entries/:raceEntryId/verification` returns the status view (never the document key).

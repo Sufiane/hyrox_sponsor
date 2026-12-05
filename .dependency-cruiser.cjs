@@ -32,7 +32,7 @@ module.exports = {
       severity: 'error',
       from: {
         path: '^src/',
-        pathNot: '^src/storage/s3-document-storage\\.ts$',
+        pathNot: '^src/storage/s3-document-storage(\\.spec)?\\.ts$',
       },
       to: {
         path: 'node_modules/@aws-sdk',
