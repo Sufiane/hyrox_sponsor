@@ -1,0 +1,1 @@
+ALTER TYPE "auction_outcome" ADD VALUE 'PROOF_APPROVED';

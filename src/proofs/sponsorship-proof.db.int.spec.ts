@@ -85,6 +85,23 @@ describe.skipIf(!reachable)('SponsorshipProof (postgres)', () => {
     });
   });
 
+  describe('when an auction outcome is set to PROOF_APPROVED', () => {
+    it('reads it back and excludes it from findExpirable', async () => {
+      const auction = await createAuction(database.prisma, {
+        outcome: 'AWAITING_PROOF',
+        proofDeadlineAt: new Date(Date.now() - 3_600_000),
+      });
+
+      await database.prisma.auction.update({ where: { id: auction.id }, data: { outcome: 'PROOF_APPROVED' } });
+
+      const stored = await database.prisma.auction.findUniqueOrThrow({ where: { id: auction.id } });
+      const found = await new SponsorshipProofDb(database.prisma).findExpirable(new Date(), null, 1_000);
+
+      expect(stored.outcome).toBe('PROOF_APPROVED');
+      expect(found).not.toContain(auction.id);
+    });
+  });
+
   describe('listOwnAwaiting', () => {
     it('returns only the athlete awaiting auctions', async () => {
       const entry = await createRaceEntry(database.prisma);
