@@ -14,7 +14,7 @@ const CANDIDATE_RETRIES = 1;
 export type FallbackResult = 'handed_over' | 'exhausted' | 'lost_race' | 'deferred';
 
 export type FallbackInput = {
-  settlement: Settlement;
+  settlement: Pick<Settlement, 'auctionId' | 'raceDate'>;
   failedBid: WinningBid;
   failedCharge: StaleHold | null;
 };
