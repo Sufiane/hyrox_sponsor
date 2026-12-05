@@ -1,0 +1,396 @@
+import { Logger } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { type MockInstance } from 'vitest';
+import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import { ConflictError, ForbiddenError, InvalidValueError, NotFoundError } from '../../../common/domain-error';
+import type { AthleteId, AuctionId, SponsorshipProofId } from '../../../common/ids';
+import {
+  PROOF_PHOTO_MAX_BYTES,
+  PROOF_UPLOAD_URL_TTL_SECONDS,
+  PROOF_VIDEO_MAX_BYTES,
+} from '../../../common/proof-media-limits';
+import type { SponsorshipProofKey } from '../../../common/sponsorship-proof-key';
+import { DocumentStorage } from '../../../storage/document-storage';
+import type { ConfirmProofInput, RequestProofUploadInput } from './submit-proof-input';
+import { SubmitProofUsecase } from './submit-proof.usecase';
+import { SubmitProofUsecaseDb, type ProofSubmissionRecord } from './submit-proof.usecase.db';
+
+const now = new Date('2026-10-03T12:00:00Z');
+const athleteId = 'athlete1' as AthleteId;
+const auctionId = 'auction1' as AuctionId;
+const uploadKey = 'sponsorship-proofs/auction1/11111111-1111-1111-1111-111111111111.jpg';
+const oldKey = 'sponsorship-proofs/auction1/22222222-2222-2222-2222-222222222222.png' as SponsorshipProofKey;
+const oldSubmittedAt = new Date('2026-10-02T10:00:00Z');
+const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]);
+const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const requestInput: RequestProofUploadInput = { athleteId, auctionId, contentType: 'image/jpeg', sizeBytes: 1_000 };
+const confirmInput: ConfirmProofInput = { athleteId, auctionId, key: uploadKey };
+
+const baseRecord: ProofSubmissionRecord = {
+  auctionId,
+  outcome: 'AWAITING_PROOF',
+  proofDeadlineAt: new Date('2026-10-04T00:00:00Z'),
+  raceDate: new Date('2026-10-03T08:00:00Z'),
+  athleteId,
+  athleteIsBanned: false,
+  existing: null,
+};
+
+function withExisting(status: 'PENDING' | 'REJECTED' | 'APPROVED'): ProofSubmissionRecord {
+  return {
+    ...baseRecord,
+    existing: { id: 'proof1' as SponsorshipProofId, status, mediaKey: oldKey, submittedAt: oldSubmittedAt },
+  };
+}
+
+describe('SubmitProofUsecase', () => {
+  let db: DeepMockProxy<SubmitProofUsecaseDb>;
+  let storage: DeepMockProxy<DocumentStorage>;
+  let usecase: SubmitProofUsecase;
+  let warn: MockInstance;
+  let error: MockInstance;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    db = mockDeep<SubmitProofUsecaseDb>();
+    storage = mockDeep<DocumentStorage>();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        SubmitProofUsecase,
+        { provide: SubmitProofUsecaseDb, useValue: db },
+        { provide: DocumentStorage, useValue: storage },
+      ],
+    }).compile();
+    usecase = moduleRef.get(SubmitProofUsecase);
+    db.findForSubmission.mockResolvedValue(baseRecord);
+    db.createProof.mockResolvedValue(true);
+    db.replaceProof.mockResolvedValue(1);
+    storage.delete.mockResolvedValue(undefined);
+    storage.copy.mockResolvedValue(undefined);
+    storage.head.mockResolvedValue({ sizeBytes: 5_000 });
+    storage.readRange.mockResolvedValue(jpeg);
+    storage.createUploadPost.mockResolvedValue({ url: 'http://upload', fields: { a: 'b' } });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
+  describe.each([
+    ['requestUpload', (): Promise<unknown> => usecase.requestUpload(requestInput)],
+    ['execute', (): Promise<unknown> => usecase.execute(confirmInput)],
+  ])('eligibility for %s', (_name, run) => {
+    describe('when the auction does not exist', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue(null);
+      });
+
+      it('rejects with auction_not_found', async () => {
+        await expect(run()).rejects.toThrow(new NotFoundError('auction_not_found'));
+      });
+    });
+
+    describe('when the auction belongs to another athlete', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue({ ...baseRecord, athleteId: 'other' as AthleteId });
+      });
+
+      it('rejects with auction_not_found', async () => {
+        await expect(run()).rejects.toThrow(new NotFoundError('auction_not_found'));
+      });
+    });
+
+    describe('when the athlete is banned', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue({ ...baseRecord, athleteIsBanned: true });
+      });
+
+      it('rejects with athlete_banned', async () => {
+        await expect(run()).rejects.toThrow(new ForbiddenError('athlete_banned'));
+      });
+    });
+
+    describe('when the outcome is not AWAITING_PROOF', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue({ ...baseRecord, outcome: 'PAYMENT_FAILED' });
+      });
+
+      it('rejects with proof_not_awaiting', async () => {
+        await expect(run()).rejects.toThrow(new ConflictError('proof_not_awaiting'));
+      });
+    });
+
+    describe('when the deadline is null', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue({ ...baseRecord, proofDeadlineAt: null });
+      });
+
+      it('rejects with proof_not_awaiting and logs an error', async () => {
+        await expect(run()).rejects.toThrow(new ConflictError('proof_not_awaiting'));
+        expect(error).toHaveBeenCalled();
+      });
+    });
+
+    describe('when the race has not started', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue({ ...baseRecord, raceDate: new Date('2026-10-03T13:00:00Z') });
+      });
+
+      it('rejects with race_not_started', async () => {
+        await expect(run()).rejects.toThrow(new ConflictError('race_not_started'));
+      });
+    });
+
+    describe('when the deadline has passed', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue({ ...baseRecord, proofDeadlineAt: new Date('2026-10-03T11:00:00Z') });
+      });
+
+      it('rejects with proof_deadline_passed', async () => {
+        await expect(run()).rejects.toThrow(new ConflictError('proof_deadline_passed'));
+      });
+    });
+
+    describe('when the existing proof is approved', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue(withExisting('APPROVED'));
+      });
+
+      it('rejects with proof_already_approved', async () => {
+        await expect(run()).rejects.toThrow(new ConflictError('proof_already_approved'));
+      });
+    });
+  });
+
+  describe('requestUpload', () => {
+    describe('when the request is valid', () => {
+      it('returns a post for a fresh key bound to the declared type and cap', async () => {
+        const result = await usecase.requestUpload(requestInput);
+
+        expect(result.key).toMatch(/^sponsorship-proofs\/auction1\/[0-9a-f-]{36}\.jpg$/);
+        expect(result).toMatchObject({ url: 'http://upload', fields: { a: 'b' } });
+        expect(result.expiresAt).toEqual(new Date(now.getTime() + PROOF_UPLOAD_URL_TTL_SECONDS * 1000));
+        expect(storage.createUploadPost).toHaveBeenCalledWith(
+          result.key,
+          'image/jpeg',
+          PROOF_PHOTO_MAX_BYTES,
+          PROOF_UPLOAD_URL_TTL_SECONDS,
+        );
+      });
+    });
+
+    describe('when the declared video is valid', () => {
+      it('uses the video cap and extension', async () => {
+        const result = await usecase.requestUpload({ ...requestInput, contentType: 'video/quicktime', sizeBytes: 5 });
+
+        expect(result.key.endsWith('.mov')).toBe(true);
+        expect(storage.createUploadPost).toHaveBeenCalledWith(
+          result.key,
+          'video/quicktime',
+          PROOF_VIDEO_MAX_BYTES,
+          PROOF_UPLOAD_URL_TTL_SECONDS,
+        );
+      });
+    });
+
+    describe('when the declared type is not allowed', () => {
+      it('rejects with proof_media_type_unsupported', async () => {
+        await expect(usecase.requestUpload({ ...requestInput, contentType: 'application/pdf' })).rejects.toThrow(
+          new InvalidValueError('proof_media_type_unsupported'),
+        );
+      });
+    });
+
+    describe('when the declared size is over the cap for the kind', () => {
+      it('rejects with proof_media_too_large', async () => {
+        await expect(usecase.requestUpload({ ...requestInput, sizeBytes: PROOF_PHOTO_MAX_BYTES + 1 })).rejects.toThrow(
+          new InvalidValueError('proof_media_too_large'),
+        );
+      });
+    });
+
+    describe('when the declared size is zero', () => {
+      it('rejects with proof_media_too_large', async () => {
+        await expect(usecase.requestUpload({ ...requestInput, sizeBytes: 0 })).rejects.toThrow(
+          new InvalidValueError('proof_media_too_large'),
+        );
+      });
+    });
+  });
+
+  describe('execute', () => {
+    describe('when the key does not match the pattern', () => {
+      it('rejects with proof_key_invalid', async () => {
+        await expect(usecase.execute({ ...confirmInput, key: 'documents/x.jpg' })).rejects.toThrow(
+          new InvalidValueError('proof_key_invalid'),
+        );
+        expect(storage.head).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the key belongs to another auction', () => {
+      it('rejects with proof_key_invalid', async () => {
+        const key = 'sponsorship-proofs/auction2/11111111-1111-1111-1111-111111111111.jpg';
+
+        await expect(usecase.execute({ ...confirmInput, key })).rejects.toThrow(
+          new InvalidValueError('proof_key_invalid'),
+        );
+        expect(storage.head).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the object was never uploaded', () => {
+      beforeEach(() => {
+        storage.head.mockResolvedValue(null);
+      });
+
+      it('rejects with proof_object_missing', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow(new ConflictError('proof_object_missing'));
+      });
+    });
+
+    describe('when the object is over the cap for its kind', () => {
+      beforeEach(() => {
+        storage.head.mockResolvedValue({ sizeBytes: PROOF_PHOTO_MAX_BYTES + 1 });
+      });
+
+      it('deletes it and rejects with proof_media_too_large', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow(new InvalidValueError('proof_media_too_large'));
+        expect(storage.delete).toHaveBeenCalledWith(uploadKey);
+        expect(storage.copy).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the object is empty', () => {
+      beforeEach(() => {
+        storage.head.mockResolvedValue({ sizeBytes: 0 });
+      });
+
+      it('deletes it and rejects with proof_media_too_large', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow(new InvalidValueError('proof_media_too_large'));
+        expect(storage.delete).toHaveBeenCalledWith(uploadKey);
+      });
+    });
+
+    describe('when the bytes are not a supported media type', () => {
+      beforeEach(() => {
+        storage.readRange.mockResolvedValue(Buffer.from('MZ test'));
+      });
+
+      it('deletes it and rejects with proof_media_type_unsupported', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow(
+          new InvalidValueError('proof_media_type_unsupported'),
+        );
+        expect(storage.delete).toHaveBeenCalledWith(uploadKey);
+      });
+    });
+
+    describe('when the bytes are a different type than the key extension', () => {
+      beforeEach(() => {
+        storage.readRange.mockResolvedValue(png);
+      });
+
+      it('deletes it and rejects with proof_media_type_unsupported', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow(
+          new InvalidValueError('proof_media_type_unsupported'),
+        );
+        expect(storage.delete).toHaveBeenCalledWith(uploadKey);
+        expect(storage.copy).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the object is overwritten after the first check', () => {
+      beforeEach(() => {
+        storage.readRange.mockResolvedValueOnce(jpeg).mockResolvedValueOnce(Buffer.from('MZ test'));
+      });
+
+      it('rejects and deletes the copy and the upload', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow(
+          new InvalidValueError('proof_media_type_unsupported'),
+        );
+        expect(storage.delete).toHaveBeenCalledTimes(2);
+        expect(db.createProof).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when there is no existing proof', () => {
+      it('stores a verified copy under a fresh key and drops the upload key', async () => {
+        const result = await usecase.execute(confirmInput);
+
+        const copyTarget = storage.copy.mock.calls[0][1];
+
+        expect(storage.copy).toHaveBeenCalledWith(uploadKey, copyTarget);
+        expect(copyTarget).not.toBe(uploadKey);
+        expect(storage.head).toHaveBeenLastCalledWith(copyTarget);
+        expect(storage.readRange).toHaveBeenLastCalledWith(copyTarget, 64);
+        expect(db.createProof).toHaveBeenCalledWith({
+          auctionId,
+          mediaKey: copyTarget,
+          mediaKind: 'PHOTO',
+          contentType: 'image/jpeg',
+          sizeBytes: 5_000,
+          at: now,
+        });
+        expect(storage.delete).toHaveBeenCalledWith(uploadKey);
+        expect(result).toEqual({ status: 'PENDING', submittedAt: now });
+      });
+    });
+
+    describe('when the proof was created concurrently', () => {
+      beforeEach(() => {
+        db.createProof.mockResolvedValue(false);
+      });
+
+      it('deletes the copy and rejects with proof_state_changed', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow(new ConflictError('proof_state_changed'));
+        expect(storage.delete).toHaveBeenCalledWith(storage.copy.mock.calls[0][1]);
+      });
+    });
+
+    describe('when a rejected proof exists', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue(withExisting('REJECTED'));
+      });
+
+      it('replaces it with a cas on submittedAt and deletes the old key', async () => {
+        const result = await usecase.execute(confirmInput);
+
+        expect(db.replaceProof).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'proof1', expectedSubmittedAt: oldSubmittedAt, at: now }),
+        );
+        expect(storage.delete).toHaveBeenCalledWith(oldKey);
+        expect(result).toEqual({ status: 'PENDING', submittedAt: now });
+      });
+    });
+
+    describe('when the replace loses the cas', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue(withExisting('PENDING'));
+        db.replaceProof.mockResolvedValue(0);
+      });
+
+      it('deletes the copy, keeps the old key and rejects with proof_state_changed', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow(new ConflictError('proof_state_changed'));
+        expect(storage.delete).not.toHaveBeenCalledWith(oldKey);
+        expect(storage.delete).toHaveBeenCalledWith(storage.copy.mock.calls[0][1]);
+      });
+    });
+
+    describe('when deleting the old key fails', () => {
+      beforeEach(() => {
+        db.findForSubmission.mockResolvedValue(withExisting('PENDING'));
+        storage.delete.mockRejectedValue(new Error('down'));
+      });
+
+      it('still succeeds and warns', async () => {
+        await expect(usecase.execute(confirmInput)).resolves.toEqual({ status: 'PENDING', submittedAt: now });
+        expect(warn).toHaveBeenCalled();
+      });
+    });
+  });
+});
