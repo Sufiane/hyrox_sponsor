@@ -113,17 +113,20 @@ describe('StripeAdapter', () => {
   let adapter: StripeAdapter;
   let logError: MockInstance;
   let logWarn: MockInstance;
+  let logLog: MockInstance;
 
   beforeEach(() => {
     vi.clearAllMocks();
     logError = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     logWarn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    logLog = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     adapter = new StripeAdapter(config);
   });
 
   afterEach(() => {
     logError.mockRestore();
     logWarn.mockRestore();
+    logLog.mockRestore();
   });
 
   describe('when constructed', () => {
@@ -560,6 +563,153 @@ describe('StripeAdapter', () => {
     });
   });
 
+  describe('when retrieving a recovery intent', () => {
+    const PAYMENT_INTENT = stripePaymentIntentId('pi_9');
+
+    function rawIntent(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+      return {
+        id: 'pi_9',
+        status: 'requires_action',
+        client_secret: 'pi_9_secret_abc',
+        payment_method: 'pm_9',
+        ...overrides,
+      };
+    }
+
+    beforeEach(() => {
+      mocks.paymentIntentsRetrieve.mockResolvedValue(rawIntent());
+    });
+
+    it('retrieves by id', async () => {
+      await adapter.retrieveRecoveryIntent(PAYMENT_INTENT);
+
+      expect(mocks.paymentIntentsRetrieve).toHaveBeenCalledWith('pi_9');
+    });
+
+    it('returns the branded intent with its client secret', async () => {
+      await expect(adapter.retrieveRecoveryIntent(PAYMENT_INTENT)).resolves.toEqual({
+        id: stripePaymentIntentId('pi_9'),
+        status: 'confirmable',
+        clientSecret: 'pi_9_secret_abc',
+        paymentMethodId: stripePaymentMethodId('pm_9'),
+      });
+    });
+
+    describe.each([
+      ['succeeded', 'succeeded'],
+      ['processing', 'processing'],
+      ['canceled', 'canceled'],
+      ['requires_payment_method', 'confirmable'],
+      ['requires_action', 'confirmable'],
+      ['requires_confirmation', 'confirmable'],
+    ])('when the status is %s', (status, expected) => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue(rawIntent({ status }));
+      });
+
+      it(`maps to ${expected}`, async () => {
+        await expect(adapter.retrieveRecoveryIntent(PAYMENT_INTENT)).resolves.toMatchObject({ status: expected });
+      });
+    });
+
+    describe.each([['requires_capture'], ['requires_something_new']])('when the status is %s', (status) => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue(rawIntent({ status }));
+      });
+
+      it('throws stripe_unavailable', async () => {
+        await expect(adapter.retrieveRecoveryIntent(PAYMENT_INTENT)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+
+      it('logs at error level', async () => {
+        await adapter.retrieveRecoveryIntent(PAYMENT_INTENT).catch(() => undefined);
+
+        expect(logError).toHaveBeenCalledWith(expect.stringContaining(status));
+      });
+    });
+
+    describe('when the payment method comes back expanded', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue(rawIntent({ payment_method: { id: 'pm_10' } }));
+      });
+
+      it('returns its branded id', async () => {
+        await expect(adapter.retrieveRecoveryIntent(PAYMENT_INTENT)).resolves.toMatchObject({
+          paymentMethodId: 'pm_10',
+        });
+      });
+    });
+
+    describe('when the payment method is null', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue(rawIntent({ payment_method: null }));
+      });
+
+      it('returns a null payment method id', async () => {
+        await expect(adapter.retrieveRecoveryIntent(PAYMENT_INTENT)).resolves.toMatchObject({
+          paymentMethodId: null,
+        });
+      });
+    });
+
+    describe('when the client secret is missing', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue(rawIntent({ client_secret: null }));
+      });
+
+      it('throws stripe_unavailable', async () => {
+        await expect(adapter.retrieveRecoveryIntent(PAYMENT_INTENT)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+
+    describe('when the intent id is malformed', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue(rawIntent({ id: 'not-an-intent' }));
+      });
+
+      it('throws stripe_unavailable', async () => {
+        await expect(adapter.retrieveRecoveryIntent(PAYMENT_INTENT)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+
+    describe('when the payment method id is malformed', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue(rawIntent({ payment_method: 'not-a-method' }));
+      });
+
+      it('throws stripe_unavailable', async () => {
+        await expect(adapter.retrieveRecoveryIntent(PAYMENT_INTENT)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+
+    describe('when the call succeeds', () => {
+      it('never logs the client secret', async () => {
+        await adapter.retrieveRecoveryIntent(PAYMENT_INTENT);
+
+        const logged = [logError, logWarn, logLog].flatMap((spy) => spy.mock.calls.flat().map((arg) => String(arg)));
+
+        expect(logged.join(' ')).not.toContain('pi_9_secret_abc');
+      });
+    });
+
+    describe('when the secret is on an unusable intent', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue(rawIntent({ status: 'requires_capture' }));
+      });
+
+      it('never logs the client secret', async () => {
+        await adapter.retrieveRecoveryIntent(PAYMENT_INTENT).catch(() => undefined);
+
+        expect(
+          logError.mock.calls
+            .flat()
+            .map((arg) => String(arg))
+            .join(' '),
+        ).not.toContain('pi_9_secret_abc');
+      });
+    });
+  });
+
   describe('when retrieving an account', () => {
     describe('when the account has no requirements or capabilities', () => {
       beforeEach(() => {
@@ -975,6 +1125,11 @@ describe('StripeAdapter', () => {
       (adapter: StripeAdapter): Promise<unknown> => adapter.retrievePaymentMethod(stripePaymentMethodId('pm_123')),
     ],
     [
+      'retrieveRecoveryIntent',
+      mocks.paymentIntentsRetrieve,
+      (adapter: StripeAdapter): Promise<unknown> => adapter.retrieveRecoveryIntent(stripePaymentIntentId('pi_123')),
+    ],
+    [
       'retrieveSetupIntent',
       mocks.setupIntentsRetrieve,
       (adapter: StripeAdapter): Promise<unknown> => adapter.retrieveSetupIntent(stripeSetupIntentId('seti_123')),
@@ -1265,9 +1420,28 @@ describe('StripeAdapter', () => {
       });
     });
 
-    describe('when the intent needs customer action', () => {
+    describe('when the call returns status requires_action', () => {
       beforeEach(() => {
         mocks.paymentIntentsCreate.mockResolvedValue({ id: 'pi_2', status: 'requires_action' });
+      });
+
+      it('reports authentication_required with the intent id', async () => {
+        await expect(adapter.chargeSavedCard(input)).resolves.toEqual({
+          outcome: 'authentication_required',
+          paymentIntentId: stripePaymentIntentId('pi_2'),
+        });
+      });
+
+      it('does not cancel the intent', async () => {
+        await adapter.chargeSavedCard(input);
+
+        expect(mocks.paymentIntentsCancel).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the call returns another unfinished status', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockResolvedValue({ id: 'pi_2', status: 'processing' });
         mocks.paymentIntentsCancel.mockResolvedValue({ id: 'pi_2', status: 'canceled' });
       });
 
@@ -1281,7 +1455,7 @@ describe('StripeAdapter', () => {
         await expect(adapter.chargeSavedCard(input)).resolves.toEqual({
           outcome: 'declined',
           paymentIntentId: stripePaymentIntentId('pi_2'),
-          reason: 'requires_action',
+          reason: 'processing',
         });
       });
 
@@ -1315,7 +1489,48 @@ describe('StripeAdapter', () => {
       });
     });
 
-    describe('when authentication is required', () => {
+    describe('when stripe answers authentication_required', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockRejectedValue(
+          Object.assign(stripeFailureWith('StripeCardError', { code: 'authentication_required' }), {
+            payment_intent: { id: 'pi_4', status: 'requires_action' },
+          }),
+        );
+      });
+
+      it('reports authentication_required with the intent id', async () => {
+        await expect(adapter.chargeSavedCard(input)).resolves.toEqual({
+          outcome: 'authentication_required',
+          paymentIntentId: stripePaymentIntentId('pi_4'),
+        });
+      });
+
+      it('does not cancel the intent', async () => {
+        await adapter.chargeSavedCard(input);
+
+        expect(mocks.paymentIntentsCancel).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when only the decline code is authentication_required', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockRejectedValue(
+          Object.assign(
+            stripeFailureWith('StripeCardError', { code: 'card_declined', decline_code: 'authentication_required' }),
+            { payment_intent: { id: 'pi_5' } },
+          ),
+        );
+      });
+
+      it('reports authentication_required with the intent id', async () => {
+        await expect(adapter.chargeSavedCard(input)).resolves.toEqual({
+          outcome: 'authentication_required',
+          paymentIntentId: stripePaymentIntentId('pi_5'),
+        });
+      });
+    });
+
+    describe('when authentication_required carries no payment intent id', () => {
       beforeEach(() => {
         mocks.paymentIntentsCreate.mockRejectedValue(
           stripeFailureWith('StripeCardError', { code: 'authentication_required' }),

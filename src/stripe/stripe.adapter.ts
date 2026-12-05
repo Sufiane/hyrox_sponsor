@@ -30,6 +30,8 @@ import {
   type HoldCapture,
   type OnboardingLink,
   type PaymentMethodSnapshot,
+  type RecoveryIntent,
+  type RecoveryIntentStatus,
   type SetupIntentHandle,
   type SetupIntentSnapshot,
   type SetupIntentStatus,
@@ -54,6 +56,15 @@ const HOLD_CURRENCY = 'usd';
 const UNUSABLE_PAYMENT_METHOD_PARAMS: ReadonlySet<string> = new Set(['payment_method']);
 const EXPIRED_CAPTURE_CODE = 'charge_expired_for_capture';
 const UNCAPTURABLE_HOLD_CODES: ReadonlySet<string> = new Set(['payment_intent_unexpected_state', EXPIRED_CAPTURE_CODE]);
+const RECOVERY_INTENT_STATUSES: ReadonlyMap<string, RecoveryIntentStatus> = new Map([
+  ['succeeded', 'succeeded'],
+  ['processing', 'processing'],
+  ['canceled', 'canceled'],
+  ['requires_payment_method', 'confirmable'],
+  ['requires_action', 'confirmable'],
+  ['requires_confirmation', 'confirmable'],
+]);
+const AUTHENTICATION_REQUIRED = 'authentication_required';
 const CLOSE_CHARGE_PURPOSE = 'auction_close_charge';
 
 function isKnownSetupIntentStatus(status: string): status is SetupIntentStatus {
@@ -312,12 +323,50 @@ export class StripeAdapter implements StripeGateway {
       return { outcome: 'charged', paymentIntentId };
     }
 
+    if (intent.status === 'requires_action') {
+      this.logger.warn(`Stripe close charge ${paymentIntentId} needs authentication`);
+
+      return { outcome: 'authentication_required', paymentIntentId };
+    }
+
     this.logger.warn(`Stripe close charge ${paymentIntentId} ended in status ${intent.status}, canceling it`);
     await this.cancelHold(paymentIntentId).catch((error: unknown) => {
       this.logger.error(`Stripe close charge ${paymentIntentId} could not be canceled: ${this.describe(error)}`);
     });
 
     return { outcome: 'declined', paymentIntentId, reason: intent.status };
+  }
+
+  async retrieveRecoveryIntent(paymentIntentId: StripePaymentIntentId): Promise<RecoveryIntent> {
+    const intent = await this.call('retrieveRecoveryIntent', () =>
+      this.client.paymentIntents.retrieve(paymentIntentId),
+    );
+    const status = RECOVERY_INTENT_STATUSES.get(intent.status);
+
+    if (status === undefined) {
+      this.logger.error(`Stripe payment intent ${intent.id} has unusable status ${intent.status} for recovery`);
+
+      throw new StripeUnavailableError();
+    }
+
+    if (intent.client_secret == null) {
+      this.logger.error(`Stripe payment intent ${intent.id} has no client secret`);
+
+      throw new StripeUnavailableError();
+    }
+
+    const rawPaymentMethodId =
+      typeof intent.payment_method === 'string' ? intent.payment_method : (intent.payment_method?.id ?? null);
+
+    return {
+      id: this.brandReturnedId('payment intent', intent.id, stripePaymentIntentId),
+      status,
+      clientSecret: intent.client_secret,
+      paymentMethodId:
+        rawPaymentMethodId == null
+          ? null
+          : this.brandReturnedId('payment method', rawPaymentMethodId, stripePaymentMethodId),
+    };
   }
 
   constructWebhookEvent(rawBody: Buffer, signature: string, channel: WebhookChannel): StripeEvent {
@@ -465,10 +514,17 @@ export class StripeAdapter implements StripeGateway {
 
     if (type === 'StripeCardError') {
       const reason = this.errorField(error, 'decline_code') ?? code ?? 'card_error';
+      const failedIntentId = this.failedIntentId(error);
+
+      if (reason === AUTHENTICATION_REQUIRED && failedIntentId !== null) {
+        this.logger.warn(`Stripe close charge ${failedIntentId} needs authentication`);
+
+        return { outcome: 'authentication_required', paymentIntentId: failedIntentId };
+      }
 
       this.logger.warn(`Stripe declined a close charge (${reason}): ${this.describe(error)}`);
 
-      return { outcome: 'declined', paymentIntentId: this.failedIntentId(error), reason };
+      return { outcome: 'declined', paymentIntentId: failedIntentId, reason };
     }
 
     const param = this.errorField(error, 'param');

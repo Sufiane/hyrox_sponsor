@@ -524,6 +524,48 @@ describe('SettleAuctionsUsecase', () => {
       });
     });
 
+    describe('when the card needs authentication', () => {
+      beforeEach(() => {
+        stripe.chargeSavedCard.mockResolvedValue({ outcome: 'authentication_required', paymentIntentId: chargePi });
+        stripe.cancelHold.mockResolvedValue(undefined);
+      });
+
+      it('cancels the intent', async () => {
+        await usecase.execute(now);
+
+        expect(stripe.cancelHold).toHaveBeenCalledWith(chargePi);
+      });
+
+      it('marks payment failed with the intent', async () => {
+        await usecase.execute(now);
+
+        expect(fallback.fallBackFrom).toHaveBeenCalledWith(
+          fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
+        );
+      });
+
+      describe('when the cancel fails', () => {
+        beforeEach(() => {
+          stripe.cancelHold.mockRejectedValue(new Error('stripe down'));
+        });
+
+        it('still marks payment failed', async () => {
+          await expect(usecase.execute(now)).resolves.toEqual({
+            paid: 0,
+            paymentFailed: 1,
+            handedOver: 0,
+            deferred: 0,
+          });
+        });
+
+        it('logs an error', async () => {
+          await usecase.execute(now);
+
+          expect(error).toHaveBeenCalledWith(expect.stringContaining(chargePi));
+        });
+      });
+    });
+
     describe('when the payment method is unusable', () => {
       beforeEach(() => {
         stripe.chargeSavedCard.mockResolvedValue({ outcome: 'payment_method_unusable', reason: 'resource_missing' });

@@ -104,8 +104,18 @@ export type ChargeSavedCardInput = {
 
 export type CardCharge =
   | { outcome: 'charged'; paymentIntentId: StripePaymentIntentId }
+  | { outcome: 'authentication_required'; paymentIntentId: StripePaymentIntentId }
   | { outcome: 'declined'; paymentIntentId: StripePaymentIntentId | null; reason: string }
   | { outcome: 'payment_method_unusable'; reason: string };
+
+export type RecoveryIntentStatus = 'succeeded' | 'processing' | 'confirmable' | 'canceled';
+
+export type RecoveryIntent = {
+  id: StripePaymentIntentId;
+  status: RecoveryIntentStatus;
+  clientSecret: string;
+  paymentMethodId: StripePaymentMethodId | null;
+};
 
 export abstract class StripeGateway {
   abstract createExpressAccount(input: CreateExpressAccountInput): Promise<ConnectAccountSnapshot>;
@@ -119,5 +129,6 @@ export abstract class StripeGateway {
   abstract cancelHold(paymentIntentId: StripePaymentIntentId): Promise<void>;
   abstract captureHold(paymentIntentId: StripePaymentIntentId, amountCents: Cents): Promise<HoldCapture>;
   abstract chargeSavedCard(input: ChargeSavedCardInput): Promise<CardCharge>;
+  abstract retrieveRecoveryIntent(paymentIntentId: StripePaymentIntentId): Promise<RecoveryIntent>;
   abstract constructWebhookEvent(rawBody: Buffer, signature: string, channel: WebhookChannel): StripeEvent;
 }
