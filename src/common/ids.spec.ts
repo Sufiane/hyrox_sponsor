@@ -1,5 +1,15 @@
 import { InvalidValueError } from './domain-error';
-import { athleteId, auctionId, bidderId, bidId, raceEntryId, raceId, raceResultId, staffId } from './ids';
+import {
+  athleteId,
+  auctionId,
+  bidderId,
+  bidId,
+  raceEntryId,
+  raceId,
+  raceResultId,
+  sponsorshipProofId,
+  staffId,
+} from './ids';
 
 describe('athleteId', () => {
   describe('when the value is a non-blank string', () => {
@@ -138,6 +148,26 @@ describe('bidId', () => {
   describe('when the value is longer than 64 characters', () => {
     it('throws bid_id_invalid', () => {
       expect(() => bidId('b'.repeat(65))).toThrow(new InvalidValueError('bid_id_invalid'));
+    });
+  });
+});
+
+describe('sponsorshipProofId', () => {
+  describe('when the value is a non-blank string', () => {
+    it('returns the trimmed value', () => {
+      expect(sponsorshipProofId(' proof_1 ')).toBe('proof_1');
+    });
+  });
+
+  describe('when the value is blank', () => {
+    it('throws sponsorship_proof_id_invalid', () => {
+      expect(() => sponsorshipProofId('')).toThrow(new InvalidValueError('sponsorship_proof_id_invalid'));
+    });
+  });
+
+  describe('when the value is longer than 64 characters', () => {
+    it('throws sponsorship_proof_id_invalid', () => {
+      expect(() => sponsorshipProofId('x'.repeat(65))).toThrow(new InvalidValueError('sponsorship_proof_id_invalid'));
     });
   });
 });

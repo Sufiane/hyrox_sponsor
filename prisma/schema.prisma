@@ -340,17 +340,29 @@ enum ProofReviewStatus {
   @@map("proof_review_status")
 }
 
+enum ProofMediaKind {
+  PHOTO
+  VIDEO
+
+  @@map("proof_media_kind")
+}
+
 model SponsorshipProof {
-  id           String            @id @default(cuid())
-  auctionId    String            @unique @map("auction_id")
-  mediaUrl     String            @map("media_url")
-  submittedAt  DateTime          @default(now()) @map("submitted_at") @db.Timestamptz(3)
-  reviewStatus ProofReviewStatus @default(PENDING) @map("review_status")
-  reviewedBy   String?           @map("reviewed_by")
-  reviewedAt   DateTime?         @map("reviewed_at") @db.Timestamptz(3)
+  id              String            @id @default(cuid())
+  auctionId       String            @unique @map("auction_id")
+  mediaKey        String            @map("media_key")
+  mediaKind       ProofMediaKind    @map("media_kind")
+  contentType     String            @map("content_type")
+  sizeBytes       Int               @map("size_bytes")
+  submittedAt     DateTime          @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  reviewStatus    ProofReviewStatus @default(PENDING) @map("review_status")
+  rejectionReason String?           @map("rejection_reason")
+  reviewedBy      String?           @map("reviewed_by")
+  reviewedAt      DateTime?         @map("reviewed_at") @db.Timestamptz(3)
 
   auction Auction @relation(fields: [auctionId], references: [id])
 
+  @@index([reviewStatus, submittedAt])
   @@map("sponsorship_proofs")
 }
 
