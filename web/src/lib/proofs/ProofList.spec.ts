@@ -53,10 +53,19 @@ describe('ProofList', () => {
   });
 
   describe('when the proof is pending', () => {
-    it('shows the badge and no form', () => {
+    it('shows the badge and the form to replace it', () => {
       renderList([item({ proof: submission('PENDING') })]);
 
       expect(screen.getByText('Awaiting review')).toBeInTheDocument();
+      expect(screen.getByLabelText(/photo or video/i)).toBeInTheDocument();
+    });
+  });
+
+  describe('when the race has not started', () => {
+    beforeEach(() => renderList([item({ raceDate: '2026-12-06T09:00:00.000Z' })]));
+
+    it('shows the opens-at-race-start state and no form', () => {
+      expect(screen.getByText(/uploads open at race start/i)).toBeInTheDocument();
       expect(screen.queryByLabelText(/photo or video/i)).not.toBeInTheDocument();
     });
   });
