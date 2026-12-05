@@ -8,6 +8,7 @@ import type { AuctionId } from '../common/ids';
 import { CloseAuctionsUsecase } from './usecases/close-auctions/close-auctions.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
+import { ResolvePaymentActionsUsecase } from './usecases/resolve-payment-actions/resolve-payment-actions.usecase';
 import { SettleAuctionsUsecase } from './usecases/settle-auctions/settle-auctions.usecase';
 
 describe('AuctionService', () => {
@@ -16,6 +17,7 @@ describe('AuctionService', () => {
   let open: DeepMockProxy<OpenAuctionsUsecase>;
   let close: DeepMockProxy<CloseAuctionsUsecase>;
   let settle: DeepMockProxy<SettleAuctionsUsecase>;
+  let resolve: DeepMockProxy<ResolvePaymentActionsUsecase>;
   let service: AuctionService;
 
   beforeEach(async () => {
@@ -24,6 +26,7 @@ describe('AuctionService', () => {
     open = mockDeep<OpenAuctionsUsecase>();
     close = mockDeep<CloseAuctionsUsecase>();
     settle = mockDeep<SettleAuctionsUsecase>();
+    resolve = mockDeep<ResolvePaymentActionsUsecase>();
     const moduleRef = await Test.createTestingModule({
       providers: [
         AuctionService,
@@ -32,6 +35,7 @@ describe('AuctionService', () => {
         { provide: OpenAuctionsUsecase, useValue: open },
         { provide: CloseAuctionsUsecase, useValue: close },
         { provide: SettleAuctionsUsecase, useValue: settle },
+        { provide: ResolvePaymentActionsUsecase, useValue: resolve },
       ],
     }).compile();
     service = moduleRef.get(AuctionService);
@@ -90,6 +94,7 @@ describe('AuctionService', () => {
       open.execute.mockResolvedValue(9);
       close.execute.mockResolvedValue({ won: 1, noSale: 2 });
       settle.execute.mockResolvedValue({ paid: 1, paymentFailed: 1, handedOver: 2, deferred: 1 });
+      resolve.execute.mockResolvedValue({ recovered: 4, expired: 5, handedOver: 1, deferred: 6 });
     });
 
     afterEach(() => {
@@ -107,8 +112,11 @@ describe('AuctionService', () => {
           closedNoSale: 2,
           paid: 1,
           paymentFailed: 1,
-          handedOver: 2,
+          handedOver: 3,
           settlementDeferred: 1,
+          recovered: 4,
+          actionExpired: 5,
+          recoveryDeferred: 6,
         });
       });
 
@@ -119,6 +127,7 @@ describe('AuctionService', () => {
         expect(open.execute).toHaveBeenCalledWith(now);
         expect(close.execute).toHaveBeenCalledWith(now);
         expect(settle.execute).toHaveBeenCalledWith(now);
+        expect(resolve.execute).toHaveBeenCalledWith(now);
       });
 
       it('runs settle after close', async () => {
@@ -140,6 +149,31 @@ describe('AuctionService', () => {
         await Promise.resolve();
 
         expect(close.execute).toHaveBeenCalledWith(now);
+      });
+    });
+
+    describe('when the resolve phase rejects', () => {
+      beforeEach(() => {
+        resolve.execute.mockRejectedValue(new Error('boom'));
+      });
+
+      it('reports zero resolutions and keeps the other counts', async () => {
+        const result = await service.runLifecycleTick(now);
+
+        expect(result).toMatchObject({
+          closedWithWinner: 1,
+          paid: 1,
+          handedOver: 2,
+          recovered: 0,
+          actionExpired: 0,
+          recoveryDeferred: 0,
+        });
+      });
+
+      it('logs the failure', async () => {
+        await service.runLifecycleTick(now);
+
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('boom'));
       });
     });
 
@@ -196,14 +230,14 @@ describe('AuctionService', () => {
         settle.execute.mockRejectedValue(new Error('boom'));
       });
 
-      it('reports zero settlements and keeps the close counts', async () => {
+      it('reports zero settlements and keeps the close and resolver counts', async () => {
         const result = await service.runLifecycleTick(now);
 
         expect(result).toMatchObject({
           closedWithWinner: 1,
           paid: 0,
           paymentFailed: 0,
-          handedOver: 0,
+          handedOver: 1,
           settlementDeferred: 0,
         });
       });

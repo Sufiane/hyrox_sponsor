@@ -15,6 +15,9 @@ const emptyResult: LifecycleTickResult = {
   paymentFailed: 0,
   handedOver: 0,
   settlementDeferred: 0,
+  recovered: 0,
+  actionExpired: 0,
+  recoveryDeferred: 0,
 };
 
 describe('AuctionSchedulerTask', () => {
@@ -106,6 +109,23 @@ describe('AuctionSchedulerTask', () => {
       await task.tick();
 
       expect(log).toHaveBeenCalledWith(expect.stringContaining('settlementDeferred=1'));
+    });
+  });
+
+  describe('when only a payment action was resolved', () => {
+    beforeEach(() => {
+      service.runLifecycleTick.mockResolvedValue({
+        ...emptyResult,
+        recovered: 1,
+        actionExpired: 2,
+        recoveryDeferred: 3,
+      });
+    });
+
+    it('logs the resolver counters', async () => {
+      await task.tick();
+
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('recovered=1 actionExpired=2 recoveryDeferred=3'));
     });
   });
 
