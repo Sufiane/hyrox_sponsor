@@ -153,6 +153,104 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
     });
   });
 
+  describe('when waiting for the bidder to authenticate', () => {
+    const deadlineAt = new Date('2026-11-10T06:00:00Z');
+    let waiting: { auctionId: AuctionId; paymentIntentId: ReturnType<typeof stripePaymentIntentId>; deadlineAt: Date };
+
+    beforeEach(async () => {
+      waiting = { auctionId, paymentIntentId: stripePaymentIntentId(`pi_won_${auctionId}`), deadlineAt };
+      await prisma.auction.update({ where: { id: auctionId }, data: { settlementClaimedAt: new Date() } });
+    });
+
+    describe('when marked twice', () => {
+      it('reports the second write as stale', async () => {
+        await expect(db.markActionRequired(waiting)).resolves.toBe(true);
+        await expect(db.markActionRequired(waiting)).resolves.toBe(false);
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(auction).toMatchObject({
+          outcome: 'PAYMENT_ACTION_REQUIRED',
+          paymentActionDeadlineAt: deadlineAt,
+          paymentActionIntentId: `pi_won_${auctionId}`,
+          settlementClaimedAt: null,
+        });
+      });
+    });
+
+    describe('when marked paid afterwards', () => {
+      it('captures once and clears the action columns', async () => {
+        await db.markActionRequired(waiting);
+
+        await expect(
+          db.markPaid({
+            auctionId,
+            bidId: wonBidId,
+            paymentIntentId: waiting.paymentIntentId,
+            amountCents: cents(5_000),
+            proofDeadlineAt: new Date('2026-11-16T15:00:00Z'),
+          }),
+        ).resolves.toBe(true);
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+        const captured = await prisma.escrowTransaction.count({ where: { bidId: wonBidId, type: 'CAPTURED' } });
+
+        expect(auction).toMatchObject({
+          outcome: 'AWAITING_PROOF',
+          paymentActionDeadlineAt: null,
+          paymentActionIntentId: null,
+        });
+        expect(captured).toBe(1);
+      });
+    });
+
+    describe('when marked failed afterwards', () => {
+      it('writes FAILED and flips the bid', async () => {
+        await db.markActionRequired(waiting);
+
+        await expect(db.markPaymentFailed({ auctionId, failedBidId: wonBidId, failedCharge: null })).resolves.toBe(
+          true,
+        );
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+        const bid = await prisma.bid.findUniqueOrThrow({ where: { id: wonBidId } });
+
+        expect(auction).toMatchObject({
+          outcome: 'PAYMENT_FAILED',
+          paymentActionDeadlineAt: null,
+          paymentActionIntentId: null,
+        });
+        expect(bid.status).toBe('PAYMENT_FAILED');
+      });
+    });
+
+    describe('when handed over afterwards', () => {
+      beforeEach(async () => {
+        await db.markActionRequired(waiting);
+      });
+
+      it('returns the auction to PAYMENT_PENDING and clears the action columns', async () => {
+        await expect(
+          db.handOver({ auctionId, failedBidId: wonBidId, failedCharge: null, nextBidId: lostBidId }),
+        ).resolves.toBe('handed_over');
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(auction).toMatchObject({
+          outcome: 'PAYMENT_PENDING',
+          paymentActionDeadlineAt: null,
+          paymentActionIntentId: null,
+        });
+      });
+
+      it('keeps a single WON bid', async () => {
+        await db.handOver({ auctionId, failedBidId: wonBidId, failedCharge: null, nextBidId: lostBidId });
+
+        await expect(prisma.bid.count({ where: { auctionId, status: 'WON' } })).resolves.toBe(1);
+      });
+    });
+  });
+
   describe('when the auction is already settled', () => {
     beforeEach(async () => {
       await prisma.auction.update({ where: { id: auctionId }, data: { outcome: 'AWAITING_PROOF' } });
