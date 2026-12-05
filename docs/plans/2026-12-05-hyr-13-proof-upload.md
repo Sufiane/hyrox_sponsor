@@ -386,7 +386,7 @@ Consume the S3 contract (spec section 4). Use the `impeccable` and project web c
 
 **Interfaces:**
 - `ProofUploadForm` props `{ auctionId: string; api: ProofApi; onSubmitted: () => void }`; flow: pick file -> `checkProofMedia` -> `requestUpload` -> `uploadDirect` with progress bar -> `confirm` -> `onSubmitted`. Disable while in flight; keep error text in an `aria-live` region; allow retry from the request step.
-- `ProofList` props `{ items: OwnProof[]; api: ProofApi; onChanged: () => void }`; renders per item zone, race, countdown from `proofDeadlineAt`, status badge (none/pending/rejected with reason/approved), form when `status` is none or REJECTED and deadline not passed.
+- `ProofList` props `{ items: OwnProof[]; api: ProofApi; onChanged: () => void }`; renders per item zone, race, countdown from `proofDeadlineAt`, status badge (none/pending/rejected with reason/approved), form for every status except APPROVED (PENDING is replaceable, spec P4) once the race has started and while the deadline has not passed; before race start show an "uploads open at race start" state.
 
 - [ ] **Step 1:** failing component specs (follow `ResultSubmitForm.spec.ts`): wrong type shows message and never calls the API; happy path calls request -> upload -> confirm in order; confirm failure shows mapped message; approved items show no form; passed deadline shows no form.
 - [ ] **Step 2-4:** implement, run -> PASS. **Step 5: Stage.**

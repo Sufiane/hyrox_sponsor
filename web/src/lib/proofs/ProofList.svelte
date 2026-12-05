@@ -22,8 +22,12 @@
     APPROVED: { label: 'Approved', classes: 'bg-green-100 text-green-900' },
   };
 
+  function hasStarted(item: OwnProof): boolean {
+    return new Date(item.raceDate).getTime() <= now.getTime();
+  }
+
   function canUpload(item: OwnProof, passed: boolean): boolean {
-    return !passed && (item.proof == null || item.proof.status === 'REJECTED');
+    return !passed && hasStarted(item) && item.proof?.status !== 'APPROVED';
   }
 </script>
 
@@ -52,6 +56,16 @@
             Reason: {item.proof.rejectionReason ?? 'No reason given.'}
             {#if !deadline.passed}Upload a new file to try again.{/if}
           </p>
+        {/if}
+
+        {#if !hasStarted(item) && item.proof?.status !== 'APPROVED'}
+          <p class="text-sm text-slate-700">
+            Uploads open at race start, {formatRaceDate(item.raceDate, 'UTC')}.
+          </p>
+        {/if}
+
+        {#if item.proof?.status === 'PENDING' && canUpload(item, deadline.passed)}
+          <p class="text-sm text-slate-700">Uploading a new file replaces the one under review.</p>
         {/if}
 
         {#if canUpload(item, deadline.passed)}
