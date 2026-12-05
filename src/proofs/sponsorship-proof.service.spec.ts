@@ -2,22 +2,28 @@ import { Test } from '@nestjs/testing';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { SponsorshipProofService } from './sponsorship-proof.service';
 import { SponsorshipProofDb } from './sponsorship-proof.db';
+import { NotFoundError } from '../common/domain-error';
 import type { AthleteId, AuctionId } from '../common/ids';
+import { sponsorshipProofKey } from '../common/sponsorship-proof-key';
+import { DocumentStorage } from '../storage/document-storage';
 import { SubmitProofUsecase } from './usecases/submit-proof/submit-proof.usecase';
 
 describe('SponsorshipProofService', () => {
   let db: DeepMockProxy<SponsorshipProofDb>;
   let usecase: DeepMockProxy<SubmitProofUsecase>;
+  let storage: DeepMockProxy<DocumentStorage>;
   let service: SponsorshipProofService;
 
   beforeEach(async () => {
     db = mockDeep<SponsorshipProofDb>();
     usecase = mockDeep<SubmitProofUsecase>();
+    storage = mockDeep<DocumentStorage>();
     const moduleRef = await Test.createTestingModule({
       providers: [
         SponsorshipProofService,
         { provide: SponsorshipProofDb, useValue: db },
         { provide: SubmitProofUsecase, useValue: usecase },
+        { provide: DocumentStorage, useValue: storage },
       ],
     }).compile();
     service = moduleRef.get(SponsorshipProofService);
@@ -86,6 +92,65 @@ describe('SponsorshipProofService', () => {
 
       await expect(service.listOwn('a' as AthleteId)).resolves.toEqual([]);
       expect(db.listOwnAwaiting).toHaveBeenCalledWith('a', 50);
+    });
+  });
+
+  describe('listAwaitingReview', () => {
+    describe('when more proofs await review than the cap', () => {
+      it('returns the capped items with the full pending total', async () => {
+        const items = [{ auctionId: 'x' }];
+
+        db.listAwaitingReview.mockResolvedValue(items as never);
+        db.countAwaitingReview.mockResolvedValue(120);
+
+        await expect(service.listAwaitingReview()).resolves.toEqual({ items, pendingTotal: 120 });
+        expect(db.listAwaitingReview).toHaveBeenCalledWith(50);
+      });
+    });
+  });
+
+  describe('getMediaAccess', () => {
+    const mediaKey = sponsorshipProofKey('sponsorship-proofs/au1/123e4567-e89b-12d3-a456-426614174000.mp4');
+
+    describe('when the proof exists', () => {
+      beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-05T10:00:00Z'));
+        db.findByAuctionId.mockResolvedValue({
+          mediaKey,
+          mediaKind: 'VIDEO',
+          contentType: 'video/mp4',
+          reviewStatus: 'APPROVED',
+        } as never);
+        storage.signedGetUrl.mockResolvedValue('https://signed');
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('signs the key for 300 seconds and returns the access', async () => {
+        await expect(service.getMediaAccess('au1' as AuctionId)).resolves.toEqual({
+          url: 'https://signed',
+          expiresAt: new Date('2026-12-05T10:05:00Z'),
+          mediaKey,
+          mediaKind: 'VIDEO',
+          contentType: 'video/mp4',
+        });
+        expect(storage.signedGetUrl).toHaveBeenCalledWith(mediaKey, 300);
+      });
+    });
+
+    describe('when there is no proof', () => {
+      beforeEach(() => {
+        db.findByAuctionId.mockResolvedValue(null);
+      });
+
+      it('throws proof_not_found without touching storage', async () => {
+        await expect(service.getMediaAccess('au1' as AuctionId)).rejects.toThrow(NotFoundError);
+        await expect(service.getMediaAccess('au1' as AuctionId)).rejects.toThrow('proof_not_found');
+        expect(storage.signedGetUrl).not.toHaveBeenCalled();
+      });
     });
   });
 
