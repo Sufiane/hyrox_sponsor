@@ -239,27 +239,30 @@ enum AuctionOutcome {
   NO_SALE
   PAYMENT_PENDING
   PAYMENT_FAILED
+  PAYMENT_ACTION_REQUIRED
 
   @@map("auction_outcome")
 }
 
 model Auction {
-  id                  String         @id @default(cuid())
-  raceEntryId         String         @map("race_entry_id")
-  zone                BodyZone
-  floorPriceCents     Int            @map("floor_price_cents")
-  openAt              DateTime       @map("open_at") @db.Timestamptz(3)
-  closeAt             DateTime       @map("close_at") @db.Timestamptz(3)
-  proofDeadlineAt     DateTime?      @map("proof_deadline_at") @db.Timestamptz(3)
-  status              AuctionStatus  @default(SCHEDULED)
-  outcome             AuctionOutcome @default(PENDING)
-  currentLeadingBidId String?        @unique @map("current_leading_bid_id")
-  commissionCents     Int?           @map("commission_cents")
-  processingFeeCents  Int?           @map("processing_fee_cents")
-  settlementClaimedAt DateTime?      @map("settlement_claimed_at") @db.Timestamptz(3)
-  settlementAttempts  Int            @default(0) @map("settlement_attempts")
-  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                      String         @id @default(cuid())
+  raceEntryId             String         @map("race_entry_id")
+  zone                    BodyZone
+  floorPriceCents         Int            @map("floor_price_cents")
+  openAt                  DateTime       @map("open_at") @db.Timestamptz(3)
+  closeAt                 DateTime       @map("close_at") @db.Timestamptz(3)
+  proofDeadlineAt         DateTime?      @map("proof_deadline_at") @db.Timestamptz(3)
+  status                  AuctionStatus  @default(SCHEDULED)
+  outcome                 AuctionOutcome @default(PENDING)
+  currentLeadingBidId     String?        @unique @map("current_leading_bid_id")
+  commissionCents         Int?           @map("commission_cents")
+  processingFeeCents      Int?           @map("processing_fee_cents")
+  settlementClaimedAt     DateTime?      @map("settlement_claimed_at") @db.Timestamptz(3)
+  settlementAttempts      Int            @default(0) @map("settlement_attempts")
+  paymentActionDeadlineAt DateTime?      @map("payment_action_deadline_at") @db.Timestamptz(3)
+  paymentActionIntentId   String?        @map("payment_action_intent_id")
+  createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   raceEntry         RaceEntry         @relation(fields: [raceEntryId], references: [id])
   bids              Bid[]             @relation("AuctionBids")
