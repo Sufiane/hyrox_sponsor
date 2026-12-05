@@ -1,9 +1,16 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../config/env.validation';
-import { DocumentStorage, type StorageKey } from './document-storage';
+import { DocumentStorage, type StorageKey, type UploadPost } from './document-storage';
 
 @Injectable()
 export class S3DocumentStorage implements DocumentStorage {
@@ -45,5 +52,48 @@ export class S3DocumentStorage implements DocumentStorage {
     return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
       expiresIn: expiresInSeconds,
     });
+  }
+
+  async createUploadPost(
+    key: StorageKey,
+    contentType: string,
+    maxBytes: number,
+    expiresInSeconds: number,
+  ): Promise<UploadPost> {
+    const post = await createPresignedPost(this.client, {
+      Bucket: this.bucket,
+      Key: key,
+      Conditions: [
+        ['content-length-range', 1, maxBytes],
+        ['eq', '$Content-Type', contentType],
+      ],
+      Fields: { 'Content-Type': contentType, 'Content-Disposition': 'attachment' },
+      Expires: expiresInSeconds,
+    });
+
+    return { url: post.url, fields: post.fields };
+  }
+
+  async head(key: StorageKey): Promise<{ sizeBytes: number } | null> {
+    try {
+      const output = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+
+      return { sizeBytes: output.ContentLength ?? 0 };
+    } catch (error) {
+      if (error instanceof Error && error.name === 'NotFound') {
+        return null;
+      }
+
+      throw error;
+    }
+  }
+
+  async readRange(key: StorageKey, length: number): Promise<Buffer> {
+    const output = await this.client.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: `bytes=0-${length - 1}` }),
+    );
+    const bytes = await output.Body?.transformToByteArray();
+
+    return Buffer.from(bytes ?? []);
   }
 }
