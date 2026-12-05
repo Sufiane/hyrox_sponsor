@@ -261,8 +261,14 @@ describe('SettleAuctionsUsecaseDb', () => {
       await db.markPaid(paid);
 
       expect(tx.auction.updateMany).toHaveBeenCalledWith({
-        where: { id: auctionId, outcome: 'PAYMENT_PENDING' },
-        data: { outcome: 'AWAITING_PROOF', proofDeadlineAt: paid.proofDeadlineAt, settlementClaimedAt: null },
+        where: { id: auctionId, outcome: { in: ['PAYMENT_PENDING', 'PAYMENT_ACTION_REQUIRED'] } },
+        data: {
+          outcome: 'AWAITING_PROOF',
+          proofDeadlineAt: paid.proofDeadlineAt,
+          settlementClaimedAt: null,
+          paymentActionDeadlineAt: null,
+          paymentActionIntentId: null,
+        },
       });
     });
 
@@ -281,6 +287,46 @@ describe('SettleAuctionsUsecaseDb', () => {
     });
   });
 
+  describe('markActionRequired', () => {
+    const waiting = {
+      auctionId,
+      paymentIntentId: stripePaymentIntentId('pi_1'),
+      deadlineAt: new Date('2026-11-10T06:00:00Z'),
+    };
+
+    beforeEach(() => {
+      prisma.auction.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it('moves the pending auction to the waiting state and frees the lease', async () => {
+      await db.markActionRequired(waiting);
+
+      expect(prisma.auction.updateMany).toHaveBeenCalledWith({
+        where: { id: auctionId, status: 'CLOSED', outcome: 'PAYMENT_PENDING' },
+        data: {
+          outcome: 'PAYMENT_ACTION_REQUIRED',
+          paymentActionDeadlineAt: waiting.deadlineAt,
+          paymentActionIntentId: 'pi_1',
+          settlementClaimedAt: null,
+        },
+      });
+    });
+
+    it('returns true', async () => {
+      await expect(db.markActionRequired(waiting)).resolves.toBe(true);
+    });
+
+    describe('when the auction already left PAYMENT_PENDING', () => {
+      beforeEach(() => {
+        prisma.auction.updateMany.mockResolvedValue({ count: 0 });
+      });
+
+      it('returns false', async () => {
+        await expect(db.markActionRequired(waiting)).resolves.toBe(false);
+      });
+    });
+  });
+
   describe('markPaymentFailed', () => {
     beforeEach(() => {
       tx.auction.updateMany.mockResolvedValue({ count: 1 });
@@ -294,6 +340,20 @@ describe('SettleAuctionsUsecaseDb', () => {
 
       it('rolls the transaction back and returns false', async () => {
         await expect(db.markPaymentFailed({ auctionId, failedBidId: bidId, failedCharge: null })).resolves.toBe(false);
+      });
+    });
+
+    it('moves the auction to PAYMENT_FAILED and clears the action columns', async () => {
+      await db.markPaymentFailed({ auctionId, failedBidId: bidId, failedCharge: null });
+
+      expect(tx.auction.updateMany).toHaveBeenCalledWith({
+        where: { id: auctionId, outcome: { in: ['PAYMENT_PENDING', 'PAYMENT_ACTION_REQUIRED'] } },
+        data: {
+          outcome: 'PAYMENT_FAILED',
+          settlementClaimedAt: null,
+          paymentActionDeadlineAt: null,
+          paymentActionIntentId: null,
+        },
       });
     });
 
@@ -424,8 +484,14 @@ describe('SettleAuctionsUsecaseDb', () => {
           data: { status: 'WON' },
         });
         expect(tx.auction.updateMany).toHaveBeenCalledWith({
-          where: { id: auctionId, outcome: 'PAYMENT_PENDING' },
-          data: { settlementClaimedAt: null, settlementAttempts: 0 },
+          where: { id: auctionId, outcome: { in: ['PAYMENT_PENDING', 'PAYMENT_ACTION_REQUIRED'] } },
+          data: {
+            outcome: 'PAYMENT_PENDING',
+            settlementClaimedAt: null,
+            settlementAttempts: 0,
+            paymentActionDeadlineAt: null,
+            paymentActionIntentId: null,
+          },
         });
       });
 

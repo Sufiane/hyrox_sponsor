@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type { AuctionOutcome, Prisma } from '@prisma/client';
 import { normalizeEmail } from '../../../common/email';
 import {
   auctionId as toAuctionId,
@@ -41,6 +41,11 @@ export type PaidSettlement = {
   amountCents: Cents;
   proofDeadlineAt: Date;
 };
+export type ActionRequiredSettlement = {
+  auctionId: AuctionId;
+  paymentIntentId: StripePaymentIntentId;
+  deadlineAt: Date;
+};
 export type FailedSettlement = { auctionId: AuctionId; failedBidId: BidId | null; failedCharge: StaleHold | null };
 export type FallbackCandidate = { bidId: BidId; bidderId: BidderId; amountCents: Cents };
 export type FallbackLookup = { candidate: FallbackCandidate | null; failedAttempts: number };
@@ -68,6 +73,8 @@ function handOverResult(counts: HandOverCounts): HandOverResult {
 
   return counts.promoted === 1 ? 'handed_over' : 'candidate_unavailable';
 }
+
+const settleableOutcomes: AuctionOutcome[] = ['PAYMENT_PENDING', 'PAYMENT_ACTION_REQUIRED'];
 
 const settlementSelect = {
   id: true,
@@ -221,8 +228,14 @@ export class SettleAuctionsUsecaseDb {
         skipDuplicates: true,
       });
       const moved = await tx.auction.updateMany({
-        where: { id: paid.auctionId, outcome: 'PAYMENT_PENDING' },
-        data: { outcome: 'AWAITING_PROOF', proofDeadlineAt: paid.proofDeadlineAt, settlementClaimedAt: null },
+        where: { id: paid.auctionId, outcome: { in: settleableOutcomes } },
+        data: {
+          outcome: 'AWAITING_PROOF',
+          proofDeadlineAt: paid.proofDeadlineAt,
+          settlementClaimedAt: null,
+          paymentActionDeadlineAt: null,
+          paymentActionIntentId: null,
+        },
       });
 
       return moved.count === 1;
@@ -284,8 +297,14 @@ export class SettleAuctionsUsecaseDb {
           data: { status: 'WON' },
         });
         const auction = await tx.auction.updateMany({
-          where: { id: handOver.auctionId, outcome: 'PAYMENT_PENDING' },
-          data: { settlementClaimedAt: null, settlementAttempts: 0 },
+          where: { id: handOver.auctionId, outcome: { in: settleableOutcomes } },
+          data: {
+            outcome: 'PAYMENT_PENDING',
+            settlementClaimedAt: null,
+            settlementAttempts: 0,
+            paymentActionDeadlineAt: null,
+            paymentActionIntentId: null,
+          },
         });
         const counts = { failed: failed.count, promoted: promoted.count, auction: auction.count };
 
@@ -304,14 +323,33 @@ export class SettleAuctionsUsecaseDb {
     }
   }
 
+  async markActionRequired(input: ActionRequiredSettlement): Promise<boolean> {
+    const moved = await this.prisma.auction.updateMany({
+      where: { id: input.auctionId, status: 'CLOSED', outcome: 'PAYMENT_PENDING' },
+      data: {
+        outcome: 'PAYMENT_ACTION_REQUIRED',
+        paymentActionDeadlineAt: input.deadlineAt,
+        paymentActionIntentId: input.paymentIntentId,
+        settlementClaimedAt: null,
+      },
+    });
+
+    return moved.count === 1;
+  }
+
   async markPaymentFailed(failed: FailedSettlement): Promise<boolean> {
     try {
       await this.prisma.$transaction(async (tx): Promise<void> => {
         await this.insertFailedEscrow(tx, failed.failedCharge);
 
         const moved = await tx.auction.updateMany({
-          where: { id: failed.auctionId, outcome: 'PAYMENT_PENDING' },
-          data: { outcome: 'PAYMENT_FAILED', settlementClaimedAt: null },
+          where: { id: failed.auctionId, outcome: { in: settleableOutcomes } },
+          data: {
+            outcome: 'PAYMENT_FAILED',
+            settlementClaimedAt: null,
+            paymentActionDeadlineAt: null,
+            paymentActionIntentId: null,
+          },
         });
 
         if (moved.count !== 1) {
