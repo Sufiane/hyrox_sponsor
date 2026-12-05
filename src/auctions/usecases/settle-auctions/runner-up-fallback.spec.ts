@@ -78,6 +78,18 @@ describe('RunnerUpFallback', () => {
     });
   });
 
+  describe('when given only the auction id and race date', () => {
+    beforeEach(() => {
+      db.findFallbackCandidate.mockResolvedValue({ candidate, failedAttempts: 0 });
+    });
+
+    it('hands over to the runner-up', async () => {
+      const result = await fallback.fallBackFrom({ settlement: { auctionId, raceDate }, failedBid, failedCharge });
+
+      expect(result).toBe('handed_over');
+    });
+  });
+
   describe('when no candidate exists', () => {
     beforeEach(() => {
       db.findFallbackCandidate.mockResolvedValue({ candidate: null, failedAttempts: 0 });

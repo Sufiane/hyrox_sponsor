@@ -124,6 +124,8 @@ deadline passed:
 any throw                      -> deferred, logged, retried next tick
 ```
 
+An intent already `canceled` (for example by an operator in the Stripe dashboard) is expired immediately, before the deadline: the bidder can no longer pay it, so waiting adds nothing (intended).
+
 No lease: every write is a CAS (`markPaid`, `handOver`, `markPaymentFailed`), `cancel` is idempotent, notifications fire only when the CAS moved. Two instances can repeat Stripe reads, not effects. Cost: one `paymentIntents.retrieve` per waiting auction per tick (a handful at most).
 
 Why the resolver also settles success rather than only expiry: a bidder who authenticates and closes the tab is still paid (money already taken by Stripe). No webhook subscription needed.

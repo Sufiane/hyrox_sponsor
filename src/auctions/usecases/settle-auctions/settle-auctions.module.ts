@@ -10,6 +10,6 @@ import { SettlementNotifier } from './settlement-notifier';
 @Module({
   imports: [StripeModule, EscrowModule, NotificationsModule],
   providers: [SettleAuctionsUsecase, SettleAuctionsUsecaseDb, SettlementNotifier, RunnerUpFallback],
-  exports: [SettleAuctionsUsecase],
+  exports: [SettleAuctionsUsecase, SettleAuctionsUsecaseDb, RunnerUpFallback, SettlementNotifier],
 })
 export class SettleAuctionsModule {}
