@@ -232,6 +232,7 @@ enum AuctionStatus {
 enum AuctionOutcome {
   PENDING
   AWAITING_PROOF
+  PROOF_APPROVED
   COMPLETED
   REFUNDED
   DISPUTED
