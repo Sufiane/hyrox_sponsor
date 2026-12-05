@@ -9,6 +9,7 @@ export type UploadPost = { url: string; fields: Record<string, string> };
 export abstract class DocumentStorage {
   abstract put(key: StorageKey, body: Buffer, contentType: string): Promise<void>;
   abstract delete(key: StorageKey): Promise<void>;
+  abstract copy(from: StorageKey, to: StorageKey): Promise<void>;
   abstract signedGetUrl(key: StorageKey, expiresInSeconds: number): Promise<string>;
   abstract createUploadPost(
     key: StorageKey,

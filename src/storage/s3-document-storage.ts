@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -56,6 +57,12 @@ export class S3DocumentStorage implements DocumentStorage {
 
   async delete(key: StorageKey): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+
+  async copy(from: StorageKey, to: StorageKey): Promise<void> {
+    await this.client.send(
+      new CopyObjectCommand({ Bucket: this.bucket, Key: to, CopySource: `${this.bucket}/${from}` }),
+    );
   }
 
   signedGetUrl(key: StorageKey, expiresInSeconds: number): Promise<string> {
