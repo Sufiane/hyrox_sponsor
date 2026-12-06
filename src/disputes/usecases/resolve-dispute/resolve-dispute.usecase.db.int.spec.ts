@@ -1,0 +1,330 @@
+import type { AuctionId, BidId, DisputeId } from '../../../common/ids';
+import { cents } from '../../../common/money';
+import { stripePaymentIntentId } from '../../../common/stripe-ids';
+import { createAuction, createBidder } from '../../../testing/fixture-utilities';
+import {
+  createThrowawayDatabase,
+  DEFAULT_ADMIN_DATABASE_URL,
+  isPostgresReachable,
+  type ThrowawayDatabase,
+} from '../../../testing/throwaway-database';
+import { ResolveDisputeUsecaseDb } from './resolve-dispute.usecase.db';
+
+const adminUrl = process.env.TEST_ADMIN_DATABASE_URL ?? DEFAULT_ADMIN_DATABASE_URL;
+const reachable = await isPostgresReachable(adminUrl);
+
+type DisputedFixture = {
+  auctionId: AuctionId;
+  disputeId: DisputeId;
+  bidId: BidId;
+  paymentIntentId: string;
+};
+
+describe.skipIf(!reachable)('ResolveDisputeUsecaseDb (postgres)', () => {
+  let database: ThrowawayDatabase;
+  let db: ResolveDisputeUsecaseDb;
+
+  beforeAll(async () => {
+    database = await createThrowawayDatabase(adminUrl);
+    db = new ResolveDisputeUsecaseDb(database.prisma);
+  });
+
+  afterAll(async () => {
+    await database?.drop();
+  });
+
+  async function disputedAuction(proofStatus?: 'PENDING' | 'APPROVED' | 'REJECTED'): Promise<DisputedFixture> {
+    const auction = await createAuction(database.prisma, { outcome: 'DISPUTED', status: 'CLOSED' });
+    const bidder = await createBidder(database.prisma);
+    const bid = await database.prisma.bid.create({
+      data: { auctionId: auction.id, bidderId: bidder.id, amountCents: 15_000, status: 'WON' },
+    });
+    const paymentIntentId = `pi_disputed_${auction.id}`;
+
+    await database.prisma.escrowTransaction.create({
+      data: { bidId: bid.id, stripePaymentIntentId: paymentIntentId, type: 'CAPTURED', amountCents: 15_000 },
+    });
+
+    const dispute = await database.prisma.dispute.create({
+      data: { auctionId: auction.id, raisedBy: bidder.id, reason: 'no sponsorship', status: 'OPEN' },
+    });
+
+    if (proofStatus !== undefined) {
+      await database.prisma.sponsorshipProof.create({
+        data: {
+          auctionId: auction.id,
+          mediaKey: `sponsorship-proofs/${auction.id}/0b8f6f3e-6a8c-4a6e-9a43-2f3b1d0b9c11.jpg`,
+          mediaKind: 'PHOTO',
+          contentType: 'image/jpeg',
+          sizeBytes: 10,
+          reviewStatus: proofStatus,
+        },
+      });
+    }
+
+    return {
+      auctionId: auction.id as AuctionId,
+      disputeId: dispute.id as DisputeId,
+      bidId: bid.id as BidId,
+      paymentIntentId,
+    };
+  }
+
+  describe('findResolveContext', () => {
+    describe('when the auction is disputed with a captured won bid', () => {
+      it('returns the branded context', async () => {
+        const fixture = await disputedAuction('APPROVED');
+
+        const found = await db.findResolveContext(fixture.disputeId);
+
+        expect(found).toEqual({
+          disputeId: fixture.disputeId,
+          status: 'OPEN',
+          auctionId: fixture.auctionId,
+          outcome: 'DISPUTED',
+          transferId: null,
+          wonBid: { bidId: fixture.bidId, amountCents: 15_000 },
+          captured: { paymentIntentId: fixture.paymentIntentId, amountCents: 15_000 },
+          hasRefunded: false,
+          proofStatus: 'APPROVED',
+        });
+      });
+    });
+  });
+
+  describe('refund', () => {
+    describe('when the dispute is open and the auction disputed', () => {
+      it('writes the dispute, the ledger row and the terminal flip atomically', async () => {
+        const fixture = await disputedAuction();
+        const at = new Date();
+
+        const outcome = await db.refund({
+          disputeId: fixture.disputeId,
+          auctionId: fixture.auctionId,
+          bidId: fixture.bidId,
+          paymentIntentId: stripePaymentIntentId(fixture.paymentIntentId),
+          amountCents: cents(15_000),
+          resolutionNotes: 'refunded the bidder',
+          at,
+        });
+
+        expect(outcome).toEqual({ resolved: true });
+
+        const dispute = await database.prisma.dispute.findUniqueOrThrow({ where: { id: fixture.disputeId } });
+        const refunded = await database.prisma.escrowTransaction.findMany({
+          where: { stripePaymentIntentId: fixture.paymentIntentId, type: 'REFUNDED' },
+        });
+        const auction = await database.prisma.auction.findUniqueOrThrow({ where: { id: fixture.auctionId } });
+
+        expect(dispute).toMatchObject({
+          status: 'RESOLVED_REFUND',
+          resolutionNotes: 'refunded the bidder',
+          resolvedAt: at,
+        });
+        expect(refunded).toHaveLength(1);
+        expect(refunded[0]).toMatchObject({ bidId: fixture.bidId, amountCents: 15_000 });
+        expect(auction.outcome).toBe('REFUNDED');
+        expect(auction.status).toBe('CLOSED');
+      });
+    });
+
+    describe('when the dispute is already resolved', () => {
+      it('returns not resolved and writes nothing', async () => {
+        const fixture = await disputedAuction();
+
+        await database.prisma.dispute.update({
+          where: { id: fixture.disputeId },
+          data: { status: 'RESOLVED_UPHELD', resolvedAt: new Date() },
+        });
+
+        const outcome = await db.refund({
+          disputeId: fixture.disputeId,
+          auctionId: fixture.auctionId,
+          bidId: fixture.bidId,
+          paymentIntentId: stripePaymentIntentId(fixture.paymentIntentId),
+          amountCents: cents(15_000),
+          resolutionNotes: null,
+          at: new Date(),
+        });
+
+        expect(outcome).toEqual({ resolved: false });
+
+        const refunded = await database.prisma.escrowTransaction.findMany({
+          where: { stripePaymentIntentId: fixture.paymentIntentId, type: 'REFUNDED' },
+        });
+        const auction = await database.prisma.auction.findUniqueOrThrow({ where: { id: fixture.auctionId } });
+        const dispute = await database.prisma.dispute.findUniqueOrThrow({ where: { id: fixture.disputeId } });
+
+        expect(refunded).toHaveLength(0);
+        expect(auction.outcome).toBe('DISPUTED');
+        expect(dispute.status).toBe('RESOLVED_UPHELD');
+      });
+    });
+
+    describe('when the refunded ledger row already exists', () => {
+      it('keeps exactly one row', async () => {
+        const fixture = await disputedAuction();
+
+        await database.prisma.escrowTransaction.create({
+          data: {
+            bidId: fixture.bidId,
+            stripePaymentIntentId: fixture.paymentIntentId,
+            type: 'REFUNDED',
+            amountCents: 15_000,
+          },
+        });
+
+        const outcome = await db.refund({
+          disputeId: fixture.disputeId,
+          auctionId: fixture.auctionId,
+          bidId: fixture.bidId,
+          paymentIntentId: stripePaymentIntentId(fixture.paymentIntentId),
+          amountCents: cents(15_000),
+          resolutionNotes: null,
+          at: new Date(),
+        });
+
+        expect(outcome).toEqual({ resolved: true });
+
+        const refunded = await database.prisma.escrowTransaction.findMany({
+          where: { stripePaymentIntentId: fixture.paymentIntentId, type: 'REFUNDED' },
+        });
+
+        expect(refunded).toHaveLength(1);
+      });
+    });
+
+    describe('when two refunds race on the same dispute', () => {
+      it('lets exactly one win', async () => {
+        const fixture = await disputedAuction();
+        const input = {
+          disputeId: fixture.disputeId,
+          auctionId: fixture.auctionId,
+          bidId: fixture.bidId,
+          paymentIntentId: stripePaymentIntentId(fixture.paymentIntentId),
+          amountCents: cents(15_000),
+          resolutionNotes: null,
+          at: new Date(),
+        };
+
+        const results = await Promise.all([db.refund(input), db.refund(input)]);
+
+        expect(results.filter((result) => result.resolved)).toHaveLength(1);
+
+        const refunded = await database.prisma.escrowTransaction.findMany({
+          where: { stripePaymentIntentId: fixture.paymentIntentId, type: 'REFUNDED' },
+        });
+        const auction = await database.prisma.auction.findUniqueOrThrow({ where: { id: fixture.auctionId } });
+
+        expect(refunded).toHaveLength(1);
+        expect(auction.outcome).toBe('REFUNDED');
+        expect(auction.status).toBe('CLOSED');
+      });
+    });
+  });
+
+  describe('uphold', () => {
+    describe('when the proof is approved', () => {
+      it('resolves the dispute and restores PROOF_APPROVED', async () => {
+        const fixture = await disputedAuction('APPROVED');
+        const at = new Date();
+
+        const outcome = await db.uphold({
+          disputeId: fixture.disputeId,
+          auctionId: fixture.auctionId,
+          outcome: 'PROOF_APPROVED',
+          paymentIntentId: stripePaymentIntentId(fixture.paymentIntentId),
+          resolutionNotes: 'proof checks out',
+          at,
+        });
+
+        expect(outcome).toEqual({ resolved: true });
+
+        const dispute = await database.prisma.dispute.findUniqueOrThrow({ where: { id: fixture.disputeId } });
+        const auction = await database.prisma.auction.findUniqueOrThrow({ where: { id: fixture.auctionId } });
+        const refunded = await database.prisma.escrowTransaction.findMany({
+          where: { stripePaymentIntentId: fixture.paymentIntentId, type: 'REFUNDED' },
+        });
+
+        expect(dispute).toMatchObject({
+          status: 'RESOLVED_UPHELD',
+          resolutionNotes: 'proof checks out',
+          resolvedAt: at,
+        });
+        expect(auction.outcome).toBe('PROOF_APPROVED');
+        expect(auction.status).toBe('CLOSED');
+        expect(refunded).toHaveLength(0);
+      });
+    });
+
+    describe('when the proof is pending', () => {
+      it('resolves the dispute and restores AWAITING_PROOF', async () => {
+        const fixture = await disputedAuction('PENDING');
+
+        const outcome = await db.uphold({
+          disputeId: fixture.disputeId,
+          auctionId: fixture.auctionId,
+          outcome: 'AWAITING_PROOF',
+          paymentIntentId: stripePaymentIntentId(fixture.paymentIntentId),
+          resolutionNotes: null,
+          at: new Date(),
+        });
+
+        expect(outcome).toEqual({ resolved: true });
+
+        const auction = await database.prisma.auction.findUniqueOrThrow({ where: { id: fixture.auctionId } });
+
+        expect(auction.outcome).toBe('AWAITING_PROOF');
+        expect(auction.status).toBe('CLOSED');
+      });
+    });
+
+    describe('when there is no proof', () => {
+      it('resolves the dispute and restores AWAITING_PROOF', async () => {
+        const fixture = await disputedAuction();
+
+        const outcome = await db.uphold({
+          disputeId: fixture.disputeId,
+          auctionId: fixture.auctionId,
+          outcome: 'AWAITING_PROOF',
+          paymentIntentId: stripePaymentIntentId(fixture.paymentIntentId),
+          resolutionNotes: null,
+          at: new Date(),
+        });
+
+        expect(outcome).toEqual({ resolved: true });
+
+        const auction = await database.prisma.auction.findUniqueOrThrow({ where: { id: fixture.auctionId } });
+
+        expect(auction.outcome).toBe('AWAITING_PROOF');
+        expect(auction.status).toBe('CLOSED');
+      });
+    });
+
+    describe('when the dispute is already resolved', () => {
+      it('returns not resolved and leaves the auction disputed', async () => {
+        const fixture = await disputedAuction();
+
+        await database.prisma.dispute.update({
+          where: { id: fixture.disputeId },
+          data: { status: 'RESOLVED_REFUND', resolvedAt: new Date() },
+        });
+
+        const outcome = await db.uphold({
+          disputeId: fixture.disputeId,
+          auctionId: fixture.auctionId,
+          outcome: 'AWAITING_PROOF',
+          paymentIntentId: stripePaymentIntentId(fixture.paymentIntentId),
+          resolutionNotes: null,
+          at: new Date(),
+        });
+
+        expect(outcome).toEqual({ resolved: false });
+
+        const auction = await database.prisma.auction.findUniqueOrThrow({ where: { id: fixture.auctionId } });
+
+        expect(auction.outcome).toBe('DISPUTED');
+      });
+    });
+  });
+});

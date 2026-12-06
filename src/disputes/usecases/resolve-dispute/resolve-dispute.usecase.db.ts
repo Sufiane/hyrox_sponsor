@@ -1,0 +1,207 @@
+import { Injectable } from '@nestjs/common';
+import type { AuctionOutcome, DisputeStatus } from '@prisma/client';
+import type { AuctionId, BidId, DisputeId } from '../../../common/ids';
+import { auctionId, bidId, disputeId } from '../../../common/ids';
+import { cents, type Cents } from '../../../common/money';
+import type { SponsorshipProofStatusCode } from '../../../common/sponsorship-proof-status';
+import {
+  stripePaymentIntentId,
+  stripeTransferId,
+  type StripePaymentIntentId,
+  type StripeTransferId,
+} from '../../../common/stripe-ids';
+import { PrismaService } from '../../../prisma/prisma.service';
+
+export type ResolveContext = {
+  disputeId: DisputeId;
+  status: DisputeStatus;
+  auctionId: AuctionId;
+  outcome: AuctionOutcome;
+  transferId: StripeTransferId | null;
+  wonBid: { bidId: BidId; amountCents: Cents } | null;
+  captured: { paymentIntentId: StripePaymentIntentId; amountCents: Cents } | null;
+  hasRefunded: boolean;
+  proofStatus: SponsorshipProofStatusCode | null;
+};
+
+export type RefundInput = {
+  disputeId: DisputeId;
+  auctionId: AuctionId;
+  bidId: BidId;
+  paymentIntentId: StripePaymentIntentId;
+  amountCents: Cents;
+  resolutionNotes: string | null;
+  at: Date;
+};
+
+export type UpholdInput = {
+  disputeId: DisputeId;
+  auctionId: AuctionId;
+  outcome: 'PROOF_APPROVED' | 'AWAITING_PROOF';
+  paymentIntentId: StripePaymentIntentId | null;
+  resolutionNotes: string | null;
+  at: Date;
+};
+
+export type ResolvedOutcome = { resolved: true } | { resolved: false; blocked?: boolean };
+
+class ResolveMissed extends Error {}
+
+class RefundBlocked extends Error {}
+
+const ACTIONABLE_STATUSES: DisputeStatus[] = ['OPEN', 'ARBITRATION'];
+
+@Injectable()
+export class ResolveDisputeUsecaseDb {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async findResolveContext(id: DisputeId): Promise<ResolveContext | null> {
+    const dispute = await this.prisma.dispute.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        status: true,
+        auctionId: true,
+        auction: {
+          select: {
+            outcome: true,
+            stripeTransferId: true,
+            bids: {
+              where: { status: 'WON' },
+              select: {
+                id: true,
+                amountCents: true,
+                escrowTransactions: {
+                  where: { type: { in: ['CAPTURED', 'REFUNDED'] } },
+                  select: { stripePaymentIntentId: true, amountCents: true, type: true },
+                },
+              },
+              take: 1,
+            },
+            sponsorshipProof: { select: { reviewStatus: true } },
+          },
+        },
+      },
+    });
+
+    if (dispute === null) {
+      return null;
+    }
+
+    const wonBidRow = dispute.auction.bids[0];
+    const escrowRows = wonBidRow?.escrowTransactions ?? [];
+    const capturedRow =
+      escrowRows.find((row) => (row as { type?: string }).type === undefined || row.type === 'CAPTURED') ?? null;
+    const hasRefunded = escrowRows.some((row) => row.type === 'REFUNDED');
+    const proofRow = dispute.auction.sponsorshipProof;
+
+    return {
+      disputeId: disputeId(dispute.id),
+      status: dispute.status,
+      auctionId: auctionId(dispute.auctionId),
+      outcome: dispute.auction.outcome,
+      transferId: dispute.auction.stripeTransferId == null ? null : stripeTransferId(dispute.auction.stripeTransferId),
+      wonBid:
+        wonBidRow === undefined ? null : { bidId: bidId(wonBidRow.id), amountCents: cents(wonBidRow.amountCents) },
+      captured:
+        capturedRow === null
+          ? null
+          : {
+              paymentIntentId: stripePaymentIntentId(capturedRow.stripePaymentIntentId),
+              amountCents: cents(capturedRow.amountCents),
+            },
+      hasRefunded,
+      proofStatus: proofRow === null ? null : proofRow.reviewStatus,
+    };
+  }
+
+  async refund(input: RefundInput): Promise<ResolvedOutcome> {
+    try {
+      await this.prisma.$transaction(async (tx): Promise<void> => {
+        const dispute = await tx.dispute.updateMany({
+          where: { id: input.disputeId, status: { in: ACTIONABLE_STATUSES } },
+          data: { status: 'RESOLVED_REFUND', resolutionNotes: input.resolutionNotes, resolvedAt: input.at },
+        });
+
+        if (dispute.count !== 1) {
+          throw new ResolveMissed();
+        }
+
+        await tx.escrowTransaction.createMany({
+          data: [
+            {
+              bidId: input.bidId,
+              stripePaymentIntentId: input.paymentIntentId,
+              type: 'REFUNDED',
+              amountCents: input.amountCents,
+            },
+          ],
+          skipDuplicates: true,
+        });
+
+        const auction = await tx.auction.updateMany({
+          where: { id: input.auctionId, outcome: 'DISPUTED' },
+          data: { outcome: 'REFUNDED' },
+        });
+
+        if (auction.count !== 1) {
+          throw new ResolveMissed();
+        }
+      });
+
+      return { resolved: true };
+    } catch (error) {
+      if (error instanceof ResolveMissed) {
+        return { resolved: false };
+      }
+
+      throw error;
+    }
+  }
+
+  async uphold(input: UpholdInput): Promise<ResolvedOutcome> {
+    try {
+      await this.prisma.$transaction(async (tx): Promise<void> => {
+        const dispute = await tx.dispute.updateMany({
+          where: { id: input.disputeId, status: { in: ACTIONABLE_STATUSES } },
+          data: { status: 'RESOLVED_UPHELD', resolutionNotes: input.resolutionNotes, resolvedAt: input.at },
+        });
+
+        if (dispute.count !== 1) {
+          throw new ResolveMissed();
+        }
+
+        if (input.paymentIntentId !== null) {
+          const refunded = await tx.escrowTransaction.count({
+            where: { stripePaymentIntentId: input.paymentIntentId, type: 'REFUNDED' },
+          });
+
+          if (refunded > 0) {
+            throw new RefundBlocked();
+          }
+        }
+
+        const auction = await tx.auction.updateMany({
+          where: { id: input.auctionId, outcome: 'DISPUTED' },
+          data: { outcome: input.outcome },
+        });
+
+        if (auction.count !== 1) {
+          throw new ResolveMissed();
+        }
+      });
+
+      return { resolved: true };
+    } catch (error) {
+      if (error instanceof RefundBlocked) {
+        return { resolved: false, blocked: true };
+      }
+
+      if (error instanceof ResolveMissed) {
+        return { resolved: false };
+      }
+
+      throw error;
+    }
+  }
+}

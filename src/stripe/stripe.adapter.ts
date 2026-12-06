@@ -29,6 +29,7 @@ import {
   type ConnectAccountSnapshot,
   type CreateCustomerInput,
   type CreateExpressAccountInput,
+  type CreateRefundInput,
   type CreateTransferInput,
   type HoldAuthorization,
   type HoldCapture,
@@ -426,6 +427,25 @@ export class StripeAdapter implements StripeGateway {
     }
 
     return { outcome: 'transferred', transferId: this.brandReturnedId('transfer', transfer.id, stripeTransferId) };
+  }
+
+  async createRefund(input: CreateRefundInput): Promise<void> {
+    const refund = await this.call('createRefund', () =>
+      this.client.refunds.create(
+        { payment_intent: input.paymentIntentId, amount: input.amountCents },
+        { idempotencyKey: input.idempotencyKey },
+      ),
+    );
+
+    this.logger.log(`Stripe refund ${refund.id} created for payment intent ${input.paymentIntentId}`);
+  }
+
+  async hasRefund(paymentIntentId: StripePaymentIntentId): Promise<boolean> {
+    const list = await this.call('hasRefund', () =>
+      this.client.refunds.list({ payment_intent: paymentIntentId, limit: 1 }),
+    );
+
+    return list.data.length > 0;
   }
 
   async findTransferForAuction(auctionId: AuctionId): Promise<StripeTransferId | null> {

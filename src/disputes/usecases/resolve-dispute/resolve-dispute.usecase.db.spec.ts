@@ -1,0 +1,283 @@
+import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import type { AuctionId, BidId, DisputeId } from '../../../common/ids';
+import { cents, type Cents } from '../../../common/money';
+import { stripePaymentIntentId } from '../../../common/stripe-ids';
+import type { PrismaService } from '../../../prisma/prisma.service';
+import { ResolveDisputeUsecaseDb } from './resolve-dispute.usecase.db';
+
+const disputeIdValue = 'dispute-1' as DisputeId;
+const auctionIdValue = 'auction-1' as AuctionId;
+const bidIdValue = 'bid-1' as BidId;
+const capturedAmount: Cents = cents(15_000);
+const at = new Date('2026-12-06T12:00:00.000Z');
+
+describe('ResolveDisputeUsecaseDb', () => {
+  let prisma: DeepMockProxy<PrismaService>;
+  let db: ResolveDisputeUsecaseDb;
+
+  beforeEach(() => {
+    prisma = mockDeep<PrismaService>();
+    db = new ResolveDisputeUsecaseDb(prisma);
+  });
+
+  describe('findResolveContext', () => {
+    describe('when the dispute does not exist', () => {
+      it('returns null', async () => {
+        prisma.dispute.findUnique.mockResolvedValue(null);
+
+        await expect(db.findResolveContext(disputeIdValue)).resolves.toBeNull();
+      });
+    });
+
+    describe('when the dispute has a won bid with a captured row and an approved proof', () => {
+      it('returns the branded context', async () => {
+        prisma.dispute.findUnique.mockResolvedValue({
+          id: disputeIdValue,
+          status: 'OPEN',
+          auctionId: auctionIdValue,
+          auction: {
+            outcome: 'DISPUTED',
+            stripeTransferId: null,
+            bids: [
+              {
+                id: bidIdValue,
+                amountCents: 15_000,
+                escrowTransactions: [{ stripePaymentIntentId: 'pi_123', amountCents: 15_000, type: 'CAPTURED' }],
+              },
+            ],
+            sponsorshipProof: { reviewStatus: 'APPROVED' },
+          },
+        } as never);
+
+        await expect(db.findResolveContext(disputeIdValue)).resolves.toEqual({
+          disputeId: disputeIdValue,
+          status: 'OPEN',
+          auctionId: auctionIdValue,
+          outcome: 'DISPUTED',
+          transferId: null,
+          wonBid: { bidId: bidIdValue, amountCents: 15_000 },
+          captured: { paymentIntentId: stripePaymentIntentId('pi_123'), amountCents: 15_000 },
+          hasRefunded: false,
+          proofStatus: 'APPROVED',
+        });
+      });
+    });
+
+    describe('when a refunded ledger row exists for the won bid', () => {
+      it('reports hasRefunded', async () => {
+        prisma.dispute.findUnique.mockResolvedValue({
+          id: disputeIdValue,
+          status: 'OPEN',
+          auctionId: auctionIdValue,
+          auction: {
+            outcome: 'DISPUTED',
+            stripeTransferId: null,
+            bids: [
+              {
+                id: bidIdValue,
+                amountCents: 15_000,
+                escrowTransactions: [
+                  { stripePaymentIntentId: 'pi_123', amountCents: 15_000, type: 'CAPTURED' },
+                  { stripePaymentIntentId: 'pi_123', amountCents: 15_000, type: 'REFUNDED' },
+                ],
+              },
+            ],
+            sponsorshipProof: null,
+          },
+        } as never);
+
+        const found = await db.findResolveContext(disputeIdValue);
+
+        expect(found?.hasRefunded).toBe(true);
+        expect(found?.captured).toEqual({
+          paymentIntentId: stripePaymentIntentId('pi_123'),
+          amountCents: 15_000,
+        });
+      });
+    });
+
+    describe('when the auction carries a stripe transfer', () => {
+      it('returns the branded transfer id', async () => {
+        prisma.dispute.findUnique.mockResolvedValue({
+          id: disputeIdValue,
+          status: 'OPEN',
+          auctionId: auctionIdValue,
+          auction: { outcome: 'DISPUTED', stripeTransferId: 'tr_123', bids: [], sponsorshipProof: null },
+        } as never);
+
+        const found = await db.findResolveContext(disputeIdValue);
+
+        expect(found?.transferId).toBe('tr_123');
+        expect(found?.wonBid).toBeNull();
+        expect(found?.captured).toBeNull();
+        expect(found?.proofStatus).toBeNull();
+      });
+    });
+  });
+
+  describe('refund', () => {
+    const input = {
+      disputeId: disputeIdValue,
+      auctionId: auctionIdValue,
+      bidId: bidIdValue,
+      paymentIntentId: stripePaymentIntentId('pi_123'),
+      amountCents: capturedAmount,
+      resolutionNotes: 'refunded',
+      at,
+    };
+
+    beforeEach(() => {
+      prisma.$transaction.mockImplementation((callback: unknown) =>
+        (callback as (tx: unknown) => Promise<unknown>)(prisma),
+      );
+    });
+
+    describe('when all three writes match', () => {
+      beforeEach(() => {
+        prisma.dispute.updateMany.mockResolvedValue({ count: 1 });
+        prisma.escrowTransaction.createMany.mockResolvedValue({ count: 1 });
+        prisma.auction.updateMany.mockResolvedValue({ count: 1 });
+      });
+
+      it('returns resolved', async () => {
+        await expect(db.refund(input)).resolves.toEqual({ resolved: true });
+      });
+
+      it('resolves the dispute with the notes and timestamp', async () => {
+        await db.refund(input);
+
+        expect(prisma.dispute.updateMany).toHaveBeenCalledWith({
+          where: { id: disputeIdValue, status: { in: ['OPEN', 'ARBITRATION'] } },
+          data: { status: 'RESOLVED_REFUND', resolutionNotes: 'refunded', resolvedAt: at },
+        });
+      });
+
+      it('creates exactly one refunded ledger row for the won bid on the same payment intent', async () => {
+        await db.refund(input);
+
+        expect(prisma.escrowTransaction.createMany).toHaveBeenCalledWith({
+          data: [{ bidId: bidIdValue, stripePaymentIntentId: 'pi_123', type: 'REFUNDED', amountCents: 15_000 }],
+          skipDuplicates: true,
+        });
+      });
+
+      it('flips the auction to REFUNDED', async () => {
+        await db.refund(input);
+
+        expect(prisma.auction.updateMany).toHaveBeenCalledWith({
+          where: { id: auctionIdValue, outcome: 'DISPUTED' },
+          data: { outcome: 'REFUNDED' },
+        });
+      });
+    });
+
+    describe('when the dispute update matches nothing', () => {
+      it('returns not resolved without writing the ledger or the auction', async () => {
+        prisma.dispute.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(db.refund(input)).resolves.toEqual({ resolved: false });
+        expect(prisma.escrowTransaction.createMany).not.toHaveBeenCalled();
+        expect(prisma.auction.updateMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the auction update matches nothing', () => {
+      it('returns not resolved', async () => {
+        prisma.dispute.updateMany.mockResolvedValue({ count: 1 });
+        prisma.escrowTransaction.createMany.mockResolvedValue({ count: 1 });
+        prisma.auction.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(db.refund(input)).resolves.toEqual({ resolved: false });
+      });
+    });
+
+    describe('when the transaction fails', () => {
+      it('rethrows the error', async () => {
+        prisma.$transaction.mockRejectedValue(new Error('db down'));
+
+        await expect(db.refund(input)).rejects.toThrow('db down');
+      });
+    });
+  });
+
+  describe('uphold', () => {
+    const input = {
+      disputeId: disputeIdValue,
+      auctionId: auctionIdValue,
+      outcome: 'PROOF_APPROVED' as const,
+      paymentIntentId: stripePaymentIntentId('pi_123'),
+      resolutionNotes: 'proof checks out',
+      at,
+    };
+
+    beforeEach(() => {
+      prisma.$transaction.mockImplementation((callback: unknown) =>
+        (callback as (tx: unknown) => Promise<unknown>)(prisma),
+      );
+      prisma.escrowTransaction.count.mockResolvedValue(0);
+    });
+
+    describe('when both writes match', () => {
+      beforeEach(() => {
+        prisma.dispute.updateMany.mockResolvedValue({ count: 1 });
+        prisma.auction.updateMany.mockResolvedValue({ count: 1 });
+      });
+
+      it('returns resolved and restores the passed outcome', async () => {
+        await expect(db.uphold(input)).resolves.toEqual({ resolved: true });
+
+        expect(prisma.dispute.updateMany).toHaveBeenCalledWith({
+          where: { id: disputeIdValue, status: { in: ['OPEN', 'ARBITRATION'] } },
+          data: { status: 'RESOLVED_UPHELD', resolutionNotes: 'proof checks out', resolvedAt: at },
+        });
+        expect(prisma.escrowTransaction.count).toHaveBeenCalledWith({
+          where: { stripePaymentIntentId: 'pi_123', type: 'REFUNDED' },
+        });
+        expect(prisma.auction.updateMany).toHaveBeenCalledWith({
+          where: { id: auctionIdValue, outcome: 'DISPUTED' },
+          data: { outcome: 'PROOF_APPROVED' },
+        });
+        expect(prisma.escrowTransaction.createMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when a refunded ledger row exists for the payment intent', () => {
+      beforeEach(() => {
+        prisma.dispute.updateMany.mockResolvedValue({ count: 1 });
+        prisma.escrowTransaction.count.mockResolvedValue(1);
+      });
+
+      it('returns blocked without flipping the auction', async () => {
+        await expect(db.uphold(input)).resolves.toEqual({ resolved: false, blocked: true });
+        expect(prisma.auction.updateMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when there is no payment intent to guard', () => {
+      it('skips the refunded-row check and resolves', async () => {
+        prisma.dispute.updateMany.mockResolvedValue({ count: 1 });
+        prisma.auction.updateMany.mockResolvedValue({ count: 1 });
+
+        await expect(db.uphold({ ...input, paymentIntentId: null })).resolves.toEqual({ resolved: true });
+        expect(prisma.escrowTransaction.count).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the dispute update matches nothing', () => {
+      it('returns not resolved without touching the auction', async () => {
+        prisma.dispute.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(db.uphold(input)).resolves.toEqual({ resolved: false });
+        expect(prisma.auction.updateMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the transaction fails', () => {
+      it('rethrows the error', async () => {
+        prisma.$transaction.mockRejectedValue(new Error('db down'));
+
+        await expect(db.uphold(input)).rejects.toThrow('db down');
+      });
+    });
+  });
+});

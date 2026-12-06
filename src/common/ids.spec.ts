@@ -4,6 +4,7 @@ import {
   auctionId,
   bidderId,
   bidId,
+  disputeId,
   raceEntryId,
   raceId,
   raceResultId,
@@ -148,6 +149,26 @@ describe('bidId', () => {
   describe('when the value is longer than 64 characters', () => {
     it('throws bid_id_invalid', () => {
       expect(() => bidId('b'.repeat(65))).toThrow(new InvalidValueError('bid_id_invalid'));
+    });
+  });
+});
+
+describe('disputeId', () => {
+  describe('when the value is a non-blank string', () => {
+    it('returns the trimmed value', () => {
+      expect(disputeId(' dispute_1 ')).toBe('dispute_1');
+    });
+  });
+
+  describe('when the value is blank', () => {
+    it('throws dispute_id_invalid', () => {
+      expect(() => disputeId('')).toThrow(new InvalidValueError('dispute_id_invalid'));
+    });
+  });
+
+  describe('when the value is longer than 64 characters', () => {
+    it('throws dispute_id_invalid', () => {
+      expect(() => disputeId('d'.repeat(65))).toThrow(new InvalidValueError('dispute_id_invalid'));
     });
   });
 });
