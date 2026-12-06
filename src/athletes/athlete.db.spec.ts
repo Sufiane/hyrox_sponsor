@@ -53,6 +53,85 @@ describe('AthleteDb requirements due parsing', () => {
   });
 });
 
+describe('AthleteDb upsertPendingRegistration', () => {
+  const email = 'a@b.co' as NormalizedEmail;
+  const data = {
+    name: 'Jamie Lee',
+    email,
+    passwordHash: 'hash-1' as never,
+    adultAttestedAt: new Date('2026-12-06T12:00:00Z'),
+    tosAcceptedAt: new Date('2026-12-06T12:00:00Z'),
+    tosVersion: '2026-01-01' as never,
+  };
+  const row = { id: 'athlete-1', email, stripeConnectRequirementsDue: null };
+  let prisma: DeepMockProxy<PrismaService>;
+  let db: AthleteDb;
+
+  beforeEach(() => {
+    prisma = mockDeep<PrismaService>();
+    db = new AthleteDb(prisma);
+  });
+
+  describe('when the email is new', () => {
+    it('creates the athlete and reports created', async () => {
+      prisma.athlete.create.mockResolvedValue(row as never);
+
+      const result = await db.upsertPendingRegistration(data);
+
+      expect(result.outcome).toBe('created');
+      expect(result.athlete).toEqual(row);
+      expect(prisma.athlete.create).toHaveBeenCalledWith({ data: { ...data, isAdult: true } });
+      expect(prisma.athlete.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the email exists and is unverified', () => {
+    it('updates the pending registration and reports pending_updated', async () => {
+      prisma.athlete.create.mockRejectedValue(prismaError('P2002'));
+      prisma.athlete.updateMany.mockResolvedValue({ count: 1 });
+      prisma.athlete.findUnique.mockResolvedValue(row as never);
+
+      const result = await db.upsertPendingRegistration(data);
+
+      expect(result.outcome).toBe('pending_updated');
+      expect(result.athlete).toEqual(row);
+      expect(prisma.athlete.updateMany).toHaveBeenCalledWith({
+        where: { email, emailVerifiedAt: null },
+        data: {
+          name: data.name,
+          passwordHash: data.passwordHash,
+          adultAttestedAt: data.adultAttestedAt,
+          tosAcceptedAt: data.tosAcceptedAt,
+          tosVersion: data.tosVersion,
+        },
+      });
+    });
+  });
+
+  describe('when the email exists and is already verified', () => {
+    it('leaves the athlete untouched and reports already_verified', async () => {
+      prisma.athlete.create.mockRejectedValue(prismaError('P2002'));
+      prisma.athlete.updateMany.mockResolvedValue({ count: 0 });
+      prisma.athlete.findUnique.mockResolvedValue(row as never);
+
+      const result = await db.upsertPendingRegistration(data);
+
+      expect(result.outcome).toBe('already_verified');
+      expect(result.athlete).toEqual(row);
+    });
+  });
+
+  describe('when create fails for another reason', () => {
+    it('rethrows without touching the existing athlete', async () => {
+      prisma.athlete.create.mockRejectedValue(prismaError('P2025'));
+
+      await expect(db.upsertPendingRegistration(data)).rejects.toThrowError();
+      expect(prisma.athlete.updateMany).not.toHaveBeenCalled();
+      expect(prisma.athlete.findUnique).not.toHaveBeenCalled();
+    });
+  });
+});
+
 describe('AthleteDb connect readiness', () => {
   const id = 'athlete-1' as AthleteId;
   const accountId = stripeConnectAccountId('acct_1');

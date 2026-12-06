@@ -39,6 +39,7 @@ model Athlete {
   stripeConnectPayoutsEnabled   Boolean   @default(false) @map("stripe_connect_payouts_enabled")
   stripeConnectRequirementsDue  Json?     @map("stripe_connect_requirements_due")
   stripeConnectSyncedAt         DateTime? @map("stripe_connect_synced_at") @db.Timestamptz(3)
+  emailVerifiedAt               DateTime? @map("email_verified_at") @db.Timestamptz(3)
   createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -47,8 +48,23 @@ model Athlete {
   strikes          Strike[]
   trustScoreEvents TrustScoreEvent[]
   refreshTokens    RefreshToken[]
+  emailVerificationTokens EmailVerificationToken[]
 
   @@map("athletes")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  athleteId String    @map("athlete_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  athlete Athlete @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+
+  @@index([athleteId])
+  @@map("email_verification_tokens")
 }
 
 model RefreshToken {

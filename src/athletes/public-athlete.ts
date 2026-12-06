@@ -5,6 +5,7 @@ export type PublicAthlete = {
   name: string;
   email: string;
   isAdult: boolean;
+  emailVerified: boolean;
 };
 
 export function toPublicAthlete(athlete: AthleteRecord): PublicAthlete {
@@ -13,5 +14,6 @@ export function toPublicAthlete(athlete: AthleteRecord): PublicAthlete {
     name: athlete.name,
     email: athlete.email,
     isAdult: athlete.isAdult,
+    emailVerified: athlete.emailVerifiedAt != null,
   };
 }
