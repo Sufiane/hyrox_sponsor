@@ -1,6 +1,6 @@
 import type { AuctionId, BidderId, BidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
-import { stripePaymentIntentId } from '../../../common/stripe-ids';
+import { stripePaymentIntentId, stripePaymentMethodId } from '../../../common/stripe-ids';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { createAuction, createBidder } from '../../../testing/fixture-utilities';
 import {
@@ -107,6 +107,48 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
 
       it('returns no hold', async () => {
         await expect(db.loadSettlement(auctionId)).resolves.toMatchObject({ hold: null });
+      });
+    });
+  });
+
+  describe('when pinning the close-charge card', () => {
+    it('starts unpinned', async () => {
+      await expect(db.loadSettlement(auctionId)).resolves.toMatchObject({ pinnedCard: null });
+    });
+
+    it('persists the pin and reads it back as the pinned card', async () => {
+      await db.pinCloseChargeCard(wonBidId, stripePaymentMethodId('pm_1'));
+
+      await expect(db.loadSettlement(auctionId)).resolves.toMatchObject({
+        pinnedCard: { paymentMethodId: 'pm_1' },
+      });
+
+      const bid = await prisma.bid.findUniqueOrThrow({ where: { id: wonBidId } });
+
+      expect(bid.closeChargePaymentMethodId).toBe('pm_1');
+    });
+
+    it('does not overwrite an existing pin', async () => {
+      await db.pinCloseChargeCard(wonBidId, stripePaymentMethodId('pm_first'));
+      await db.pinCloseChargeCard(wonBidId, stripePaymentMethodId('pm_second'));
+
+      await expect(db.loadSettlement(auctionId)).resolves.toMatchObject({
+        pinnedCard: { paymentMethodId: 'pm_first' },
+      });
+    });
+
+    it('settles concurrent pins on a single value', async () => {
+      const first = stripePaymentMethodId('pm_first');
+      const second = stripePaymentMethodId('pm_second');
+
+      const [firstResult, secondResult] = await Promise.all([
+        db.pinCloseChargeCard(wonBidId, first),
+        db.pinCloseChargeCard(wonBidId, second),
+      ]);
+
+      expect(firstResult).toBe(secondResult);
+      await expect(db.loadSettlement(auctionId)).resolves.toMatchObject({
+        pinnedCard: { paymentMethodId: firstResult },
       });
     });
   });

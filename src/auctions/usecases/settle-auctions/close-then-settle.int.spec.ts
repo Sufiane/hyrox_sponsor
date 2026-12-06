@@ -1,4 +1,5 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import { StripeUnavailableError } from '../../../common/stripe-errors';
 import { Notifier } from '../../../notifications/notifier';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import { EscrowTransactionDb } from '../../../escrow/escrow-transaction.db';
@@ -334,6 +335,42 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
         });
         expect(stripe.chargeSavedCard).toHaveBeenCalledTimes(3);
       });
+    });
+  });
+
+  describe('when the bidder changes their card after a transient charge failure', () => {
+    beforeEach(() => {
+      stripe.captureHold.mockResolvedValue({ outcome: 'hold_unavailable', reason: 'charge_expired_for_capture' });
+      stripe.cancelHold.mockResolvedValue(undefined);
+      stripe.chargeSavedCard
+        .mockRejectedValueOnce(new StripeUnavailableError())
+        .mockResolvedValue({ outcome: 'charged', paymentIntentId: stripePaymentIntentId(`pi_new_${auctionId}`) });
+    });
+
+    it('retries the pinned card and ends awaiting proof with a CAPTURED row', async () => {
+      await runTick(close, settle);
+
+      const pending = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+      expect(pending.outcome).toBe('PAYMENT_PENDING');
+
+      const bid = await prisma.bid.findFirstOrThrow({ where: { auctionId } });
+      await prisma.bidder.update({ where: { id: bid.bidderId }, data: { defaultPaymentMethodId: 'pm_2' } });
+      await prisma.auction.update({
+        where: { id: auctionId },
+        data: { settlementClaimedAt: new Date(Date.now() - TEN_MINUTES_MILLIS) },
+      });
+      await runTick(close, settle);
+
+      const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+      const captured = await prisma.escrowTransaction.findMany({ where: { bidId: bid.id, type: 'CAPTURED' } });
+      const pinned = await prisma.bid.findUniqueOrThrow({ where: { id: bid.id } });
+      const chargedCards = stripe.chargeSavedCard.mock.calls.map(([charge]) => charge.paymentMethodId);
+
+      expect(auction.outcome).toBe('AWAITING_PROOF');
+      expect(chargedCards).toEqual(['pm_1', 'pm_1']);
+      expect(captured).toHaveLength(1);
+      expect(pinned.closeChargePaymentMethodId).toBe('pm_1');
     });
   });
 

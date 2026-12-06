@@ -8,6 +8,7 @@ import { proofDeadline } from '../../auction-window';
 import { processInBatches } from '../../process-in-batches';
 import {
   SettleAuctionsUsecaseDb,
+  type SavedCard,
   type Settlement,
   type StaleHold,
   type WinningBid,
@@ -171,13 +172,27 @@ export class SettleAuctionsUsecase {
   }
 
   private async chargeSavedCard(settlement: Settlement, winner: WinningBid): Promise<Collection> {
-    if (settlement.card === null) {
+    let card: SavedCard;
+
+    if (settlement.pinnedCard !== null) {
+      if (settlement.card?.paymentMethodId !== settlement.pinnedCard.paymentMethodId) {
+        this.logger.warn(
+          `Auction ${settlement.auctionId} bid ${winner.bidId} charging pinned card ${settlement.pinnedCard.paymentMethodId} instead of current default ${settlement.card?.paymentMethodId ?? 'none'}`,
+        );
+      }
+
+      card = settlement.pinnedCard;
+    } else if (settlement.card === null) {
       this.logger.warn(`Auction ${settlement.auctionId} bid ${winner.bidId} has no saved card to charge`);
 
       return { outcome: 'failed', failedPaymentIntentId: null };
+    } else {
+      const pinned = await this.db.pinCloseChargeCard(winner.bidId, settlement.card.paymentMethodId);
+      this.logger.log(`Auction ${settlement.auctionId} bid ${winner.bidId} pinned close-charge card ${pinned}`);
+      card = { customerId: settlement.card.customerId, paymentMethodId: pinned };
     }
 
-    const charge = await this.submitCharge(settlement, winner, settlement.card);
+    const charge = await this.submitCharge(settlement, winner, card);
 
     if (charge.outcome === 'charged') {
       return { outcome: 'paid', paymentIntentId: charge.paymentIntentId };
@@ -227,7 +242,7 @@ export class SettleAuctionsUsecase {
     } catch (error) {
       if (error instanceof StripeRejectedError) {
         this.logger.error(
-          `Auction ${settlement.auctionId} bid ${winner.bidId} close charge rejected: either an idempotency conflict (card changed since an earlier attempt) or another rejected request`,
+          `Auction ${settlement.auctionId} bid ${winner.bidId} close charge rejected: the idempotency key was already used with a different card, which card pinning should make unreachable (pre-deploy window or pin bug)`,
         );
       }
 

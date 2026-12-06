@@ -316,6 +316,7 @@ model Bid {
   placedAt               DateTime  @default(now()) @map("placed_at") @db.Timestamptz(3)
   status                 BidStatus @default(LEADING)
   fallbackConsentVersion String?   @map("fallback_consent_version")
+  closeChargePaymentMethodId String? @map("close_charge_payment_method_id")
 
   auction            Auction             @relation("AuctionBids", fields: [auctionId], references: [id])
   bidder             Bidder              @relation(fields: [bidderId], references: [id])

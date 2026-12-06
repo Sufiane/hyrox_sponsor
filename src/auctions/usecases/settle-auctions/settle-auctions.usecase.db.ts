@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AuctionOutcome, Prisma } from '@prisma/client';
+import { InvalidValueError } from '../../../common/domain-error';
 import { normalizeEmail } from '../../../common/email';
 import {
   auctionId as toAuctionId,
@@ -31,6 +32,7 @@ export type Settlement = {
   attempt: number;
   winner: WinningBid | null;
   card: SavedCard | null;
+  pinnedCard: SavedCard | null;
   hold: WinnerHold | null;
   staleHolds: StaleHold[];
 };
@@ -87,6 +89,7 @@ const settlementSelect = {
       bidderId: true,
       amountCents: true,
       status: true,
+      closeChargePaymentMethodId: true,
       bidder: { select: { stripeCustomerId: true, defaultPaymentMethodId: true } },
       escrowTransactions: {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -129,6 +132,17 @@ function activeAuthorization(bid: SettlementBid): LatestEscrow | null {
 
 function savedCard(bid: SettlementBid): SavedCard | null {
   const { stripeCustomerId: customerId, defaultPaymentMethodId: paymentMethodId } = bid.bidder;
+
+  if (customerId == null || paymentMethodId == null) {
+    return null;
+  }
+
+  return { customerId: stripeCustomerId(customerId), paymentMethodId: stripePaymentMethodId(paymentMethodId) };
+}
+
+function pinnedCard(bid: SettlementBid): SavedCard | null {
+  const { stripeCustomerId: customerId } = bid.bidder;
+  const paymentMethodId = bid.closeChargePaymentMethodId;
 
   if (customerId == null || paymentMethodId == null) {
     return null;
@@ -188,6 +202,7 @@ export class SettleAuctionsUsecaseDb {
           ? null
           : { bidId: toBidId(won.id), bidderId: toBidderId(won.bidderId), amountCents: cents(won.amountCents) },
       card: won === null ? null : savedCard(won),
+      pinnedCard: won === null ? null : pinnedCard(won),
       hold:
         winnerHold === null
           ? null
@@ -212,6 +227,28 @@ export class SettleAuctionsUsecaseDb {
               ];
         }),
     };
+  }
+
+  async pinCloseChargeCard(bidId: BidId, paymentMethodId: StripePaymentMethodId): Promise<StripePaymentMethodId> {
+    const pinned = await this.prisma.bid.updateMany({
+      where: { id: bidId, closeChargePaymentMethodId: null },
+      data: { closeChargePaymentMethodId: paymentMethodId },
+    });
+
+    if (pinned.count === 1) {
+      return paymentMethodId;
+    }
+
+    const row = await this.prisma.bid.findUnique({
+      where: { id: bidId },
+      select: { closeChargePaymentMethodId: true },
+    });
+
+    if (row === null || row.closeChargePaymentMethodId === null) {
+      throw new InvalidValueError('bid_not_found');
+    }
+
+    return stripePaymentMethodId(row.closeChargePaymentMethodId);
   }
 
   markPaid(paid: PaidSettlement): Promise<boolean> {

@@ -35,6 +35,7 @@ function settlement(overrides: Partial<Settlement> = {}): Settlement {
     attempt: 1,
     winner,
     card: { customerId: stripeCustomerId('cus_1'), paymentMethodId: stripePaymentMethodId('pm_1') },
+    pinnedCard: null,
     hold: { paymentIntentId: holdPi, amountCents: cents(5_000), captureBefore: new Date('2026-11-12T00:00:00Z') },
     staleHolds: [],
     ...overrides,
@@ -50,10 +51,12 @@ describe('SettleAuctionsUsecase', () => {
   let usecase: SettleAuctionsUsecase;
   let error: MockInstance;
   let warn: MockInstance;
+  let log: MockInstance;
 
   beforeEach(async () => {
     error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     db = mockDeep<SettleAuctionsUsecaseDb>();
     stripe = mockDeep<StripeGateway>();
     escrow = mockDeep<EscrowTransactionService>();
@@ -76,12 +79,14 @@ describe('SettleAuctionsUsecase', () => {
     db.claim.mockResolvedValue(true);
     db.markPaid.mockResolvedValue(true);
     db.markPaymentFailed.mockResolvedValue(true);
+    db.pinCloseChargeCard.mockImplementation(async (_bidId, paymentMethodId) => paymentMethodId);
     escrow.releaseHold.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
     error.mockRestore();
     warn.mockRestore();
+    log.mockRestore();
   });
 
   it('looks for pending auctions whose lease is older than five minutes', async () => {
@@ -397,8 +402,8 @@ describe('SettleAuctionsUsecase', () => {
       it('logs the idempotency conflict with the auction and bid at error level', async () => {
         await usecase.execute(now);
 
-        expect(error).toHaveBeenCalledWith(expect.stringContaining('idempotency conflict'));
-        expect(error).toHaveBeenCalledWith(expect.stringContaining('another rejected request'));
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('idempotency key was already used'));
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('pin bug'));
         expect(error).toHaveBeenCalledWith(expect.stringContaining('auction-1'));
         expect(error).toHaveBeenCalledWith(expect.stringContaining('bid-1'));
       });
@@ -593,6 +598,129 @@ describe('SettleAuctionsUsecase', () => {
         await usecase.execute(now);
 
         expect(fallback.fallBackFrom).toHaveBeenCalledWith(fellBackFrom(null));
+      });
+    });
+  });
+
+  describe('when charging the saved card', () => {
+    const pinnedCard = { customerId: stripeCustomerId('cus_1'), paymentMethodId: stripePaymentMethodId('pm_1') };
+    const changedCard = { customerId: stripeCustomerId('cus_1'), paymentMethodId: stripePaymentMethodId('pm_2') };
+
+    describe('when the bid is not pinned yet', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement({ hold: null }));
+        stripe.chargeSavedCard.mockResolvedValue({ outcome: 'charged', paymentIntentId: chargePi });
+      });
+
+      it('pins the live card before charging', async () => {
+        await usecase.execute(now);
+
+        expect(db.pinCloseChargeCard).toHaveBeenCalledWith(bidId, 'pm_1');
+        expect(db.pinCloseChargeCard.mock.invocationCallOrder[0]).toBeLessThan(
+          stripe.chargeSavedCard.mock.invocationCallOrder[0],
+        );
+      });
+
+      it('charges with the pinned id', async () => {
+        await usecase.execute(now);
+
+        expect(stripe.chargeSavedCard).toHaveBeenCalledWith(expect.objectContaining({ paymentMethodId: 'pm_1' }));
+      });
+
+      it('logs the pin', async () => {
+        await usecase.execute(now);
+
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('pinned close-charge card pm_1'));
+      });
+
+      it('counts it paid', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, handedOver: 0, deferred: 0 });
+      });
+    });
+
+    describe('when the bid is pinned and the saved card changed', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement({ hold: null, card: changedCard, pinnedCard }));
+        stripe.chargeSavedCard.mockResolvedValue({ outcome: 'charged', paymentIntentId: chargePi });
+      });
+
+      it('charges the pinned card and never pins', async () => {
+        await usecase.execute(now);
+
+        expect(db.pinCloseChargeCard).not.toHaveBeenCalled();
+        expect(stripe.chargeSavedCard).toHaveBeenCalledWith(expect.objectContaining({ paymentMethodId: 'pm_1' }));
+        expect(stripe.chargeSavedCard.mock.calls).toHaveLength(1);
+      });
+
+      it('warns that the pinned card differs from the current default', async () => {
+        await usecase.execute(now);
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('charging pinned card pm_1'));
+      });
+    });
+
+    describe('when the bid is pinned and the saved card was removed', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement({ hold: null, card: null, pinnedCard }));
+        stripe.chargeSavedCard.mockResolvedValue({ outcome: 'charged', paymentIntentId: chargePi });
+      });
+
+      it('still charges the pinned card', async () => {
+        await usecase.execute(now);
+
+        expect(db.pinCloseChargeCard).not.toHaveBeenCalled();
+        expect(stripe.chargeSavedCard).toHaveBeenCalledWith(expect.objectContaining({ paymentMethodId: 'pm_1' }));
+      });
+
+      it('counts it paid', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, handedOver: 0, deferred: 0 });
+      });
+    });
+
+    describe('when the pin write throws', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement({ hold: null }));
+        db.pinCloseChargeCard.mockRejectedValue(new Error('db down'));
+        stripe.chargeSavedCard.mockResolvedValue({ outcome: 'charged', paymentIntentId: chargePi });
+      });
+
+      it('counts it deferred and never charges', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 });
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the pin cas returns a different stored pin', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement({ hold: null }));
+        db.pinCloseChargeCard.mockResolvedValue(stripePaymentMethodId('pm_stored'));
+        stripe.chargeSavedCard.mockResolvedValue({ outcome: 'charged', paymentIntentId: chargePi });
+      });
+
+      it('charges with the returned pin rather than the input', async () => {
+        await usecase.execute(now);
+
+        expect(stripe.chargeSavedCard).toHaveBeenCalledWith(expect.objectContaining({ paymentMethodId: 'pm_stored' }));
+      });
+    });
+
+    describe('when the pinned card declines', () => {
+      beforeEach(() => {
+        db.loadSettlement.mockResolvedValue(settlement({ hold: null, card: changedCard, pinnedCard }));
+        stripe.chargeSavedCard.mockResolvedValue({
+          outcome: 'declined',
+          paymentIntentId: chargePi,
+          reason: 'insufficient_funds',
+        });
+      });
+
+      it('takes the failure path and never pins', async () => {
+        await usecase.execute(now);
+
+        expect(db.pinCloseChargeCard).not.toHaveBeenCalled();
+        expect(fallback.fallBackFrom).toHaveBeenCalledWith(
+          fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
+        );
       });
     });
   });
