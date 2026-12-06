@@ -1,6 +1,5 @@
 export const REFRESH_COOKIE_NAME = 'hyrox_refresh';
-
-const REFRESH_COOKIE_PATH = '/session';
+export const REFRESH_COOKIE_PATH = '/session';
 
 export interface CookieOptions {
   path: string;
@@ -21,15 +20,21 @@ export interface RefreshCookieConfig {
   maxAgeSeconds: number;
 }
 
-export function readRefreshToken(jar: CookieJar): string | null {
-  const token = jar.get(REFRESH_COOKIE_NAME);
+export function readRefreshToken(jar: CookieJar, cookieName: string): string | null {
+  const token = jar.get(cookieName);
 
   return token == null || token === '' ? null : token;
 }
 
-export function writeRefreshToken(jar: CookieJar, token: string, config: RefreshCookieConfig): void {
-  jar.set(REFRESH_COOKIE_NAME, token, {
-    path: REFRESH_COOKIE_PATH,
+export function writeRefreshToken(
+  jar: CookieJar,
+  cookieName: string,
+  cookiePath: string,
+  token: string,
+  config: RefreshCookieConfig,
+): void {
+  jar.set(cookieName, token, {
+    path: cookiePath,
     httpOnly: true,
     sameSite: 'strict',
     secure: config.secure,
@@ -37,6 +42,6 @@ export function writeRefreshToken(jar: CookieJar, token: string, config: Refresh
   });
 }
 
-export function clearRefreshToken(jar: CookieJar): void {
-  jar.delete(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
+export function clearRefreshToken(jar: CookieJar, cookieName: string, cookiePath: string): void {
+  jar.delete(cookieName, { path: cookiePath });
 }
