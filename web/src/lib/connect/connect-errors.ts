@@ -10,6 +10,7 @@ const MESSAGES: Record<string, string> = {
   invalid_token: 'Sign in again to continue.',
   request_failed: 'We could not reach the server. Check your connection and try again.',
   invalid_onboarding_link: 'We received an invalid setup link. Try again or contact support.',
+  email_not_verified: 'Verify your email address before setting up payouts.',
 };
 
 export function connectErrorMessage(code: string, status?: number): string {

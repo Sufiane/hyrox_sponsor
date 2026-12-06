@@ -33,7 +33,7 @@ describe('PayoutsPanel', () => {
   }
 
   async function renderPanel(
-    props: { returned?: boolean; refreshed?: boolean } = {},
+    props: { emailVerified?: boolean; returned?: boolean; refreshed?: boolean } = {},
   ): Promise<{ unmount: () => void }> {
     const view = render(PayoutsPanel, {
       api: { fetchConnectStatus, requestOnboardingLink },
@@ -434,6 +434,58 @@ describe('PayoutsPanel', () => {
 
     it('does not report a refresh attempt', () => {
       expect(onrefreshattempted).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when emailVerified is false', () => {
+    beforeEach(async () => {
+      fetchConnectStatus.mockResolvedValue(statusResult('NOT_STARTED'));
+      await renderPanel({ emailVerified: false });
+    });
+
+    it('shows the verification message', () => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Verify your email address before setting up payouts.');
+    });
+
+    it('disables the action button', () => {
+      expect(screen.getByRole('button', { name: 'Set up payouts' })).toBeDisabled();
+    });
+
+    it('requests no onboarding link', () => {
+      expect(requestOnboardingLink).not.toHaveBeenCalled();
+    });
+
+    describe('when the onboarding link expired', () => {
+      it('requests no link on refresh', async () => {
+        await renderPanel({ emailVerified: false, refreshed: true });
+
+        expect(requestOnboardingLink).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('when the onboarding link returns email_not_verified', () => {
+    beforeEach(async () => {
+      fetchConnectStatus.mockResolvedValue(statusResult('NOT_STARTED'));
+      requestOnboardingLink.mockResolvedValue({
+        ok: false,
+        status: 403,
+        code: 'email_not_verified',
+      });
+      await renderPanel();
+      await click('Set up payouts');
+    });
+
+    it('shows the verification message', () => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Verify your email address before setting up payouts.');
+    });
+
+    it('does not redirect', () => {
+      expect(redirect).not.toHaveBeenCalled();
+    });
+
+    it('re-enables the button', () => {
+      expect(screen.getByRole('button', { name: 'Set up payouts' })).toBeEnabled();
     });
   });
 });
