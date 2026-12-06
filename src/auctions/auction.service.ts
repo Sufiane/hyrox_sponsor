@@ -4,6 +4,7 @@ import { AuctionDb } from './auction.db';
 import { CloseAuctionsUsecase, type CloseTotals } from './usecases/close-auctions/close-auctions.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
+import { PayoutAuctionsUsecase, type PayoutTotals } from './usecases/payout-auctions/payout-auctions.usecase';
 import {
   ResolvePaymentActionsUsecase,
   type ResolveTotals,
@@ -22,11 +23,14 @@ export type LifecycleTickResult = {
   recovered: number;
   actionExpired: number;
   recoveryDeferred: number;
+  paidOut: number;
+  payoutDeferred: number;
 };
 
 const NO_CLOSES: CloseTotals = { won: 0, noSale: 0 };
 const NO_SETTLEMENTS: SettleTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0 };
 const NO_RESOLUTIONS: ResolveTotals = { recovered: 0, expired: 0, handedOver: 0, deferred: 0 };
+const NO_PAYOUTS: PayoutTotals = { paidOut: 0, deferred: 0 };
 
 type AuctionRecord = NonNullable<Awaited<ReturnType<AuctionDb['findById']>>>;
 
@@ -41,6 +45,7 @@ export class AuctionService {
     private readonly closeAuctions: CloseAuctionsUsecase,
     private readonly settleAuctions: SettleAuctionsUsecase,
     private readonly resolvePaymentActions: ResolvePaymentActionsUsecase,
+    private readonly payoutAuctions: PayoutAuctionsUsecase,
   ) {}
 
   async getById(id: AuctionId): Promise<AuctionRecord> {
@@ -56,10 +61,11 @@ export class AuctionService {
   }
 
   async runLifecycleTick(now: Date): Promise<LifecycleTickResult> {
-    const [creation, ending, resolution] = await Promise.all([
+    const [creation, ending, resolution, payouts] = await Promise.all([
       this.materializeThenOpen(now),
       this.closeThenSettle(now),
       this.guarded('resolve', () => this.resolvePaymentActions.execute(now), NO_RESOLUTIONS),
+      this.guarded('payout', () => this.payoutAuctions.execute(now), NO_PAYOUTS),
     ]);
 
     return {
@@ -74,6 +80,8 @@ export class AuctionService {
       recovered: resolution.recovered,
       actionExpired: resolution.expired,
       recoveryDeferred: resolution.deferred,
+      paidOut: payouts.paidOut,
+      payoutDeferred: payouts.deferred,
     };
   }
 

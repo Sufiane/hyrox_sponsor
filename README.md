@@ -167,7 +167,9 @@ An in-process job (`AuctionSchedulerTask`, every 60 s) drives the auction lifecy
 
 All writes are idempotent compare-and-set, so several instances can tick at once.
 
-Monitoring (HYR-25): alert on `PAYMENT_PENDING` auctions closed more than 1 h ago, on `settlement_attempts >= 3`, and on `Auction <id> settlement deferred` error logs. The tick log line includes `paid`, `paymentFailed` and `settlementDeferred`.
+In the same tick a payout step (HYR-14) pays out `PROOF_APPROVED` auctions: it transfers the net winning bid (gross minus 15% commission, $5 minimum) to the athlete's Stripe Connect account via a deterministic-idempotency Stripe Transfer, writes `commission_cents` and `stripe_transfer_id`, increments `lifetime_sponsorship_cents` by the gross amount, moves the auction to `COMPLETED`, and emails the athlete a `payout_sent_athlete` notice. Athletes who have not verified their email or finished Connect onboarding are never selected (no lease write, no Stripe call); once eligible, the next tick pays them out automatically. A blocked or failed payout stays `PROOF_APPROVED` under a 5-minute lease (`payout_claimed_at`, `payout_attempts`) and is retried after the lease lapses; on later attempts an existing transfer is reused instead of creating a duplicate.
+
+Monitoring (HYR-25): alert on `PAYMENT_PENDING` auctions closed more than 1 h ago, on `settlement_attempts >= 3`, and on `Auction <id> settlement deferred` error logs. Also alert on `outcome = 'PROOF_APPROVED'` with `updatedAt` more than 24 h old, on `payout_attempts >= 3`, and on `Auction <id> payout deferred` / `payout blocked` error logs. The tick log line includes `paid`, `paymentFailed`, `settlementDeferred`, `paidOut` and `payoutDeferred`.
 
 - Set `AUCTION_SCHEDULER_ENABLED=false` on replicas or local workspaces that should not tick (default `true`). If it is disabled everywhere, auctions silently stall; each tick that changes something logs its counts.
 - Spec: `docs/specs/2026-10-09-auction-scheduling-design.md`.

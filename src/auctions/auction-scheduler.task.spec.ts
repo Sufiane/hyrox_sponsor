@@ -18,6 +18,8 @@ const emptyResult: LifecycleTickResult = {
   recovered: 0,
   actionExpired: 0,
   recoveryDeferred: 0,
+  paidOut: 0,
+  payoutDeferred: 0,
 };
 
 describe('AuctionSchedulerTask', () => {
@@ -126,6 +128,18 @@ describe('AuctionSchedulerTask', () => {
       await task.tick();
 
       expect(log).toHaveBeenCalledWith(expect.stringContaining('recovered=1 actionExpired=2 recoveryDeferred=3'));
+    });
+  });
+
+  describe('when only a payout was sent', () => {
+    beforeEach(() => {
+      service.runLifecycleTick.mockResolvedValue({ ...emptyResult, paidOut: 3, payoutDeferred: 2 });
+    });
+
+    it('logs the payout counters', async () => {
+      await task.tick();
+
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('paidOut=3 payoutDeferred=2'));
     });
   });
 
