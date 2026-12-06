@@ -8,6 +8,7 @@ import type { AuctionId } from '../common/ids';
 import { CloseAuctionsUsecase } from './usecases/close-auctions/close-auctions.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
+import { ExpireProofsUsecase } from './usecases/expire-proofs/expire-proofs.usecase';
 import { PayoutAuctionsUsecase } from './usecases/payout-auctions/payout-auctions.usecase';
 import { ResolvePaymentActionsUsecase } from './usecases/resolve-payment-actions/resolve-payment-actions.usecase';
 import { SettleAuctionsUsecase } from './usecases/settle-auctions/settle-auctions.usecase';
@@ -20,6 +21,7 @@ describe('AuctionService', () => {
   let settle: DeepMockProxy<SettleAuctionsUsecase>;
   let resolve: DeepMockProxy<ResolvePaymentActionsUsecase>;
   let payout: DeepMockProxy<PayoutAuctionsUsecase>;
+  let expire: DeepMockProxy<ExpireProofsUsecase>;
   let service: AuctionService;
 
   beforeEach(async () => {
@@ -30,6 +32,7 @@ describe('AuctionService', () => {
     settle = mockDeep<SettleAuctionsUsecase>();
     resolve = mockDeep<ResolvePaymentActionsUsecase>();
     payout = mockDeep<PayoutAuctionsUsecase>();
+    expire = mockDeep<ExpireProofsUsecase>();
     const moduleRef = await Test.createTestingModule({
       providers: [
         AuctionService,
@@ -40,6 +43,7 @@ describe('AuctionService', () => {
         { provide: SettleAuctionsUsecase, useValue: settle },
         { provide: ResolvePaymentActionsUsecase, useValue: resolve },
         { provide: PayoutAuctionsUsecase, useValue: payout },
+        { provide: ExpireProofsUsecase, useValue: expire },
       ],
     }).compile();
     service = moduleRef.get(AuctionService);
@@ -100,6 +104,7 @@ describe('AuctionService', () => {
       settle.execute.mockResolvedValue({ paid: 1, paymentFailed: 1, handedOver: 2, deferred: 1 });
       resolve.execute.mockResolvedValue({ recovered: 4, expired: 5, handedOver: 1, deferred: 6 });
       payout.execute.mockResolvedValue({ paidOut: 7, deferred: 8 });
+      expire.execute.mockResolvedValue({ remindersSent: 2, forfeited: 3, deferred: 4 });
     });
 
     afterEach(() => {
@@ -124,6 +129,9 @@ describe('AuctionService', () => {
           recoveryDeferred: 6,
           paidOut: 7,
           payoutDeferred: 8,
+          remindersSent: 2,
+          forfeited: 3,
+          expiryDeferred: 4,
         });
       });
 
@@ -136,6 +144,7 @@ describe('AuctionService', () => {
         expect(settle.execute).toHaveBeenCalledWith(now);
         expect(resolve.execute).toHaveBeenCalledWith(now);
         expect(payout.execute).toHaveBeenCalledWith(now);
+        expect(expire.execute).toHaveBeenCalledWith(now);
       });
 
       it('runs settle after close', async () => {
@@ -248,6 +257,24 @@ describe('AuctionService', () => {
         await service.runLifecycleTick(now);
 
         expect(error).toHaveBeenCalledWith(expect.stringContaining('payout'));
+      });
+    });
+
+    describe('when the expiry phase rejects', () => {
+      beforeEach(() => {
+        expire.execute.mockRejectedValue(new Error('boom'));
+      });
+
+      it('reports zero expiry counts and keeps the other counts', async () => {
+        const result = await service.runLifecycleTick(now);
+
+        expect(result).toMatchObject({ remindersSent: 0, forfeited: 0, expiryDeferred: 0, paid: 1, recovered: 4 });
+      });
+
+      it('logs the failure', async () => {
+        await service.runLifecycleTick(now);
+
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('expiry'));
       });
     });
 

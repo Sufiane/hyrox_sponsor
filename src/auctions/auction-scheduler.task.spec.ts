@@ -20,6 +20,9 @@ const emptyResult: LifecycleTickResult = {
   recoveryDeferred: 0,
   paidOut: 0,
   payoutDeferred: 0,
+  remindersSent: 0,
+  forfeited: 0,
+  expiryDeferred: 0,
 };
 
 describe('AuctionSchedulerTask', () => {
@@ -140,6 +143,18 @@ describe('AuctionSchedulerTask', () => {
       await task.tick();
 
       expect(log).toHaveBeenCalledWith(expect.stringContaining('paidOut=3 payoutDeferred=2'));
+    });
+  });
+
+  describe('when only an expiry was processed', () => {
+    beforeEach(() => {
+      service.runLifecycleTick.mockResolvedValue({ ...emptyResult, remindersSent: 1, forfeited: 2, expiryDeferred: 3 });
+    });
+
+    it('logs the expiry counters', async () => {
+      await task.tick();
+
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('remindersSent=1 forfeited=2 expiryDeferred=3'));
     });
   });
 

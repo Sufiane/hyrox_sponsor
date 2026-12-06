@@ -49,60 +49,6 @@ describe.skipIf(!reachable)('SponsorshipProof (postgres)', () => {
     });
   });
 
-  describe('findExpirable', () => {
-    const past = new Date(Date.now() - 3_600_000);
-    const future = new Date(Date.now() + 3_600_000);
-
-    async function awaitingAuction(deadline: Date, status: 'PENDING' | 'REJECTED' | null): Promise<string> {
-      const auction = await createAuction(database.prisma, { outcome: 'AWAITING_PROOF', proofDeadlineAt: deadline });
-
-      if (status !== null) {
-        await database.prisma.sponsorshipProof.create({
-          data: {
-            auctionId: auction.id,
-            mediaKey: 'sponsorship-proofs/abc/123e4567-e89b-12d3-a456-426614174000.jpg',
-            mediaKind: 'PHOTO',
-            contentType: 'image/jpeg',
-            sizeBytes: 10,
-            reviewStatus: status,
-          },
-        });
-      }
-
-      return auction.id;
-    }
-
-    it('selects only past-deadline auctions without a proof or with a rejected one', async () => {
-      const noProof = await awaitingAuction(past, null);
-      const rejected = await awaitingAuction(past, 'REJECTED');
-      const pending = await awaitingAuction(past, 'PENDING');
-      const notDue = await awaitingAuction(future, null);
-      const found = await new SponsorshipProofDb(database.prisma).findExpirable(new Date(), null, 1_000);
-
-      expect(found).toContain(noProof);
-      expect(found).toContain(rejected);
-      expect(found).not.toContain(pending);
-      expect(found).not.toContain(notDue);
-    });
-  });
-
-  describe('when an auction outcome is set to PROOF_APPROVED', () => {
-    it('reads it back and excludes it from findExpirable', async () => {
-      const auction = await createAuction(database.prisma, {
-        outcome: 'AWAITING_PROOF',
-        proofDeadlineAt: new Date(Date.now() - 3_600_000),
-      });
-
-      await database.prisma.auction.update({ where: { id: auction.id }, data: { outcome: 'PROOF_APPROVED' } });
-
-      const stored = await database.prisma.auction.findUniqueOrThrow({ where: { id: auction.id } });
-      const found = await new SponsorshipProofDb(database.prisma).findExpirable(new Date(), null, 1_000);
-
-      expect(stored.outcome).toBe('PROOF_APPROVED');
-      expect(found).not.toContain(auction.id);
-    });
-  });
-
   describe('listOwnAwaiting', () => {
     it('returns only the athlete awaiting auctions', async () => {
       const entry = await createRaceEntry(database.prisma);

@@ -3,6 +3,7 @@ import { AuctionDb } from './auction.db';
 import { AuctionSchedulerTask } from './auction-scheduler.task';
 import { AuctionService } from './auction.service';
 import { CloseAuctionsModule } from './usecases/close-auctions/close-auctions.module';
+import { ExpireProofsModule } from './usecases/expire-proofs/expire-proofs.module';
 import { MaterializeAuctionsModule } from './usecases/materialize-auctions/materialize-auctions.module';
 import { OpenAuctionsModule } from './usecases/open-auctions/open-auctions.module';
 import { PayoutAuctionsModule } from './usecases/payout-auctions/payout-auctions.module';
@@ -17,6 +18,7 @@ import { SettleAuctionsModule } from './usecases/settle-auctions/settle-auctions
     SettleAuctionsModule,
     ResolvePaymentActionsModule,
     PayoutAuctionsModule,
+    ExpireProofsModule,
   ],
   providers: [AuctionService, AuctionDb, AuctionSchedulerTask],
   exports: [AuctionService],

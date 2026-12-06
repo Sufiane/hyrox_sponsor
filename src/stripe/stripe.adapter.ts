@@ -36,6 +36,8 @@ import {
   type OnboardingLink,
   type PaymentMethodSnapshot,
   type RecoveryIntent,
+  type RefundOutcome,
+  type RefundPaymentIntentInput,
   type RecoveryIntentStatus,
   type SetupIntentHandle,
   type SetupIntentSnapshot,
@@ -79,6 +81,7 @@ const DESTINATION_NOT_READY_CODES: ReadonlySet<string> = new Set([
   'insufficient_capabilities_for_transfer',
   'transfers_not_allowed',
 ]);
+const REFUND_PURPOSE = 'proof_expired_refund';
 
 function isKnownSetupIntentStatus(status: string): status is SetupIntentStatus {
   return KNOWN_SETUP_INTENT_STATUSES.has(status);
@@ -459,6 +462,39 @@ export class StripeAdapter implements StripeGateway {
     }
 
     return this.brandReturnedId('transfer', found.id, stripeTransferId);
+  }
+
+  async refundPaymentIntent(input: RefundPaymentIntentInput): Promise<RefundOutcome> {
+    if (input.attempt > 1) {
+      const recovered = await this.call('refundPaymentIntent', () =>
+        this.client.refunds.list({ payment_intent: input.paymentIntentId, limit: 1 }),
+      );
+
+      if (recovered.data.some((refund) => refund.status === 'succeeded')) {
+        return { outcome: 'already_refunded' };
+      }
+    }
+
+    const refund = await this.call('refundPaymentIntent', () =>
+      this.client.refunds.create(
+        {
+          payment_intent: input.paymentIntentId,
+          amount: input.amountCents,
+          metadata: { auctionId: input.auctionId, bidId: input.bidId, purpose: REFUND_PURPOSE },
+        },
+        { idempotencyKey: `trial-refund:${input.paymentIntentId}` },
+      ),
+    );
+
+    if (refund.status === 'succeeded') {
+      return { outcome: 'refunded' };
+    }
+
+    const reason = refund.status ?? 'unknown';
+
+    this.logger.warn(`Stripe refund of ${input.paymentIntentId} is not ready (status ${reason})`);
+
+    return { outcome: 'refund_not_ready', reason };
   }
 
   constructWebhookEvent(rawBody: Buffer, signature: string, channel: WebhookChannel): StripeEvent {

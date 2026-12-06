@@ -88,15 +88,107 @@ describe('ReviewProofUsecaseDb', () => {
   });
 
   describe('reject', () => {
-    it('rejects the pending proof of an awaiting auction and returns the count', async () => {
-      prisma.sponsorshipProof.updateMany.mockResolvedValue({ count: 1 });
+    const input = { auctionId, reviewedMediaKey: key, reviewerId, reason: 'blurry', at };
 
-      const count = await db.reject({ auctionId, reviewedMediaKey: key, reviewerId, reason: 'blurry', at });
+    beforeEach(() => {
+      prisma.$transaction.mockImplementation((callback: unknown) =>
+        (callback as (tx: unknown) => Promise<unknown>)(prisma),
+      );
+    });
 
-      expect(count).toBe(1);
-      expect(prisma.sponsorshipProof.updateMany).toHaveBeenCalledWith({
-        where: { auctionId, reviewStatus: 'PENDING', mediaKey: key, auction: { outcome: 'AWAITING_PROOF' } },
-        data: { reviewStatus: 'REJECTED', reviewedBy: reviewerId, reviewedAt: at, rejectionReason: 'blurry' },
+    describe('when reviewedAt plus 24 hours is later than the deadline', () => {
+      const current = new Date('2026-10-01T12:00:00Z');
+      const extended = new Date('2026-10-04T12:00:00Z');
+
+      beforeEach(() => {
+        prisma.auction.findUnique.mockResolvedValue({ proofDeadlineAt: current } as never);
+        prisma.sponsorshipProof.updateMany.mockResolvedValue({ count: 1 });
+        prisma.auction.updateMany.mockResolvedValue({ count: 1 });
+      });
+
+      it('returns the proof count', async () => {
+        await expect(db.reject(input)).resolves.toBe(1);
+      });
+
+      it('rejects the pending proof of an awaiting auction', async () => {
+        await db.reject(input);
+
+        expect(prisma.sponsorshipProof.updateMany).toHaveBeenCalledWith({
+          where: { auctionId, reviewStatus: 'PENDING', mediaKey: key, auction: { outcome: 'AWAITING_PROOF' } },
+          data: { reviewStatus: 'REJECTED', reviewedBy: reviewerId, reviewedAt: at, rejectionReason: 'blurry' },
+        });
+      });
+
+      it('extends the deadline to reviewedAt plus 24 hours', async () => {
+        await db.reject(input);
+
+        expect(prisma.auction.updateMany).toHaveBeenCalledWith({
+          where: { id: auctionId, outcome: 'AWAITING_PROOF' },
+          data: { proofDeadlineAt: extended },
+        });
+      });
+    });
+
+    describe('when the deadline is already later', () => {
+      const current = new Date('2026-10-05T12:00:00Z');
+
+      beforeEach(() => {
+        prisma.auction.findUnique.mockResolvedValue({ proofDeadlineAt: current } as never);
+        prisma.sponsorshipProof.updateMany.mockResolvedValue({ count: 1 });
+        prisma.auction.updateMany.mockResolvedValue({ count: 1 });
+      });
+
+      it('keeps the current deadline', async () => {
+        await db.reject(input);
+
+        expect(prisma.auction.updateMany).toHaveBeenCalledWith({
+          where: { id: auctionId, outcome: 'AWAITING_PROOF' },
+          data: { proofDeadlineAt: current },
+        });
+      });
+    });
+
+    describe('when the proof update matches nothing', () => {
+      beforeEach(() => {
+        prisma.auction.findUnique.mockResolvedValue({ proofDeadlineAt: at } as never);
+        prisma.sponsorshipProof.updateMany.mockResolvedValue({ count: 0 });
+      });
+
+      it('returns zero without touching the auction', async () => {
+        await expect(db.reject(input)).resolves.toBe(0);
+        expect(prisma.auction.updateMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the auction update matches nothing', () => {
+      beforeEach(() => {
+        prisma.auction.findUnique.mockResolvedValue({ proofDeadlineAt: at } as never);
+        prisma.sponsorshipProof.updateMany.mockResolvedValue({ count: 1 });
+        prisma.auction.updateMany.mockResolvedValue({ count: 0 });
+      });
+
+      it('returns zero so the transaction rolls back', async () => {
+        await expect(db.reject(input)).resolves.toBe(0);
+      });
+    });
+
+    describe('when the auction has no proof deadline', () => {
+      beforeEach(() => {
+        prisma.auction.findUnique.mockResolvedValue({ proofDeadlineAt: null } as never);
+        prisma.sponsorshipProof.updateMany.mockResolvedValue({ count: 1 });
+      });
+
+      it('still rejects the proof and leaves the deadline untouched', async () => {
+        await expect(db.reject(input)).resolves.toBe(1);
+        expect(prisma.auction.updateMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the transaction fails', () => {
+      it('rethrows the error', async () => {
+        prisma.$transaction.mockRejectedValue(new Error('db down'));
+
+        await expect(db.reject(input)).rejects.toThrow('db down');
       });
     });
   });

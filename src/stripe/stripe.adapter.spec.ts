@@ -3,7 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import { type MockInstance } from 'vitest';
 import { normalizeEmail } from '../common/email';
 import { InvalidValueError } from '../common/domain-error';
-import { athleteId, auctionId, bidderId, type BidId } from '../common/ids';
+import { athleteId, auctionId, bidId, bidderId, type BidId } from '../common/ids';
 import { cents } from '../common/money';
 import {
   stripeConnectAccountId,
@@ -1885,6 +1885,104 @@ describe('StripeAdapter', () => {
 
       it('maps to stripe_unavailable', async () => {
         await expect(adapter.findTransferForAuction(AUCTION)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+  });
+
+  describe('when refunding a payment intent', () => {
+    const input = {
+      paymentIntentId: stripePaymentIntentId('pi_1'),
+      amountCents: cents(941),
+      auctionId: auctionId('auction-1'),
+      bidId: bidId('bid-1'),
+      attempt: 1,
+    };
+
+    describe('when stripe succeeds', () => {
+      beforeEach(() => {
+        mocks.refundsCreate.mockResolvedValue({ id: 're_1', status: 'succeeded' });
+      });
+
+      it('creates a partial refund with a per-intent idempotency key', async () => {
+        await adapter.refundPaymentIntent(input);
+
+        expect(mocks.refundsCreate).toHaveBeenCalledWith(
+          {
+            payment_intent: 'pi_1',
+            amount: 941,
+            metadata: { auctionId: 'auction-1', bidId: 'bid-1', purpose: 'proof_expired_refund' },
+          },
+          { idempotencyKey: 'trial-refund:pi_1' },
+        );
+      });
+
+      it('reports refunded', async () => {
+        await expect(adapter.refundPaymentIntent(input)).resolves.toEqual({ outcome: 'refunded' });
+      });
+    });
+
+    describe('when the refund is still pending', () => {
+      beforeEach(() => {
+        mocks.refundsCreate.mockResolvedValue({ id: 're_1', status: 'pending' });
+      });
+
+      it('reports refund_not_ready', async () => {
+        await expect(adapter.refundPaymentIntent(input)).resolves.toEqual({
+          outcome: 'refund_not_ready',
+          reason: 'pending',
+        });
+      });
+
+      it('warns with the payment intent id and status', async () => {
+        await adapter.refundPaymentIntent(input);
+
+        expect(logWarn).toHaveBeenCalledWith(expect.stringContaining('pi_1'));
+        expect(logWarn).toHaveBeenCalledWith(expect.stringContaining('pending'));
+      });
+    });
+
+    describe('when an earlier attempt already refunded', () => {
+      beforeEach(() => {
+        mocks.refundsList.mockResolvedValue({ data: [{ id: 're_1', status: 'succeeded' }] });
+      });
+
+      it('lists refunds for the payment intent', async () => {
+        await adapter.refundPaymentIntent({ ...input, attempt: 2 });
+
+        expect(mocks.refundsList).toHaveBeenCalledWith({ payment_intent: 'pi_1', limit: 1 });
+      });
+
+      it('reports already_refunded without creating', async () => {
+        await expect(adapter.refundPaymentIntent({ ...input, attempt: 2 })).resolves.toEqual({
+          outcome: 'already_refunded',
+        });
+
+        expect(mocks.refundsCreate).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when an earlier attempt left no refund', () => {
+      beforeEach(() => {
+        mocks.refundsList.mockResolvedValue({ data: [] });
+        mocks.refundsCreate.mockResolvedValue({ id: 're_1', status: 'succeeded' });
+      });
+
+      it('creates the refund', async () => {
+        await expect(adapter.refundPaymentIntent({ ...input, attempt: 2 })).resolves.toEqual({
+          outcome: 'refunded',
+        });
+
+        expect(mocks.refundsCreate).toHaveBeenCalled();
+      });
+    });
+
+    describe('when stripe is unreachable', () => {
+      beforeEach(() => {
+        mocks.refundsCreate.mockRejectedValue(stripeFailure('StripeConnectionError'));
+      });
+
+      it('throws stripe_unavailable', async () => {
+        await expect(adapter.refundPaymentIntent(input)).rejects.toBeInstanceOf(StripeUnavailableError);
       });
     });
   });

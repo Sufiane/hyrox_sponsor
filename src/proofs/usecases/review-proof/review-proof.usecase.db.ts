@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { AuctionOutcome } from '@prisma/client';
+import { proofDeadlineAfterRejection } from '../../../auctions/auction-window';
 import type { AuctionId, StaffId } from '../../../common/ids';
 import { sponsorshipProofKey, type SponsorshipProofKey } from '../../../common/sponsorship-proof-key';
 import type { SponsorshipProofStatusCode } from '../../../common/sponsorship-proof-status';
@@ -23,8 +24,12 @@ export type ProofReviewState = {
 
 class ApproveMissed extends Error {}
 
+class RejectMissed extends Error {}
+
 @Injectable()
 export class ReviewProofUsecaseDb {
+  private readonly logger = new Logger(ReviewProofUsecaseDb.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async approve(input: ApproveProofInput): Promise<boolean> {
@@ -70,22 +75,62 @@ export class ReviewProofUsecaseDb {
   }
 
   async reject(input: RejectProofInput): Promise<number> {
-    const result = await this.prisma.sponsorshipProof.updateMany({
-      where: {
-        auctionId: input.auctionId,
-        reviewStatus: 'PENDING',
-        mediaKey: input.reviewedMediaKey,
-        auction: { outcome: 'AWAITING_PROOF' },
-      },
-      data: {
-        reviewStatus: 'REJECTED',
-        reviewedBy: input.reviewerId,
-        reviewedAt: input.at,
-        rejectionReason: input.reason,
-      },
-    });
+    try {
+      const count = await this.prisma.$transaction(async (tx): Promise<number> => {
+        const loaded = await tx.auction.findUnique({
+          where: { id: input.auctionId },
+          select: { proofDeadlineAt: true },
+        });
 
-    return result.count;
+        const proof = await tx.sponsorshipProof.updateMany({
+          where: {
+            auctionId: input.auctionId,
+            reviewStatus: 'PENDING',
+            mediaKey: input.reviewedMediaKey,
+            auction: { outcome: 'AWAITING_PROOF' },
+          },
+          data: {
+            reviewStatus: 'REJECTED',
+            reviewedBy: input.reviewerId,
+            reviewedAt: input.at,
+            rejectionReason: input.reason,
+          },
+        });
+
+        if (proof.count !== 1) {
+          throw new RejectMissed();
+        }
+
+        if (loaded == null) {
+          throw new RejectMissed();
+        }
+
+        if (loaded.proofDeadlineAt == null) {
+          this.logger.error(`Auction ${input.auctionId} is awaiting proof but has no proof deadline`);
+          return proof.count;
+        }
+
+        const extended = proofDeadlineAfterRejection(loaded.proofDeadlineAt, input.at);
+        const auction = await tx.auction.updateMany({
+          where: { id: input.auctionId, outcome: 'AWAITING_PROOF' },
+          data: { proofDeadlineAt: extended },
+        });
+
+        if (auction.count !== 1) {
+          throw new RejectMissed();
+        }
+
+        return proof.count;
+      });
+
+      return count;
+    } catch (error) {
+      if (error instanceof RejectMissed) {
+        return 0;
+      }
+
+      throw error;
+    }
   }
 
   async findState(id: AuctionId): Promise<ProofReviewState | null> {

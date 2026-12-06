@@ -1,5 +1,5 @@
 import type { IanaTimezone } from '../common/iana-timezone';
-import { auctionWindow, proofDeadline } from './auction-window';
+import { auctionWindow, proofDeadline, proofDeadlineAfterRejection } from './auction-window';
 
 const chicago = 'America/Chicago' as IanaTimezone;
 
@@ -40,5 +40,25 @@ describe('auctionWindow', () => {
 describe('proofDeadline', () => {
   it('is 48 hours after the race start', () => {
     expect(proofDeadline(new Date('2026-11-14T15:00:00Z')).toISOString()).toBe('2026-11-16T15:00:00.000Z');
+  });
+});
+
+describe('proofDeadlineAfterRejection', () => {
+  describe('when reviewedAt plus 24 hours is later', () => {
+    it('extends to the reviewed time plus 24 hours', () => {
+      const current = new Date('2026-11-16T15:00:00Z');
+      const reviewedAt = new Date('2026-11-17T10:00:00Z');
+
+      expect(proofDeadlineAfterRejection(current, reviewedAt).toISOString()).toBe('2026-11-18T10:00:00.000Z');
+    });
+  });
+
+  describe('when the deadline is already later', () => {
+    it('keeps the current deadline', () => {
+      const current = new Date('2026-11-20T15:00:00Z');
+      const reviewedAt = new Date('2026-11-17T10:00:00Z');
+
+      expect(proofDeadlineAfterRejection(current, reviewedAt).toISOString()).toBe('2026-11-20T15:00:00.000Z');
+    });
   });
 });

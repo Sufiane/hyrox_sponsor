@@ -27,7 +27,27 @@
   }
 
   function canUpload(item: OwnProof, passed: boolean): boolean {
-    return !passed && hasStarted(item) && item.proof?.status !== 'APPROVED';
+    return item.outcome === 'AWAITING_PROOF' && !passed && hasStarted(item) && item.proof?.status !== 'APPROVED';
+  }
+
+  function formatAmountCents(amountCents: number): string {
+    return `$${(amountCents / 100).toFixed(2)}`;
+  }
+
+  function forfeitedLabel(item: OwnProof): string {
+    if (item.processingFeeCents == null) {
+      return 'Refunded';
+    }
+
+    return `Refunded — ${formatAmountCents(item.processingFeeCents)} processing fee retained`;
+  }
+
+  function badgeFor(item: OwnProof): { label: string; classes: string } {
+    if (item.outcome === 'FORFEITED_FEE') {
+      return { label: forfeitedLabel(item), classes: 'bg-slate-100 text-slate-800' };
+    }
+
+    return BADGES[item.proof?.status ?? 'NONE'];
   }
 </script>
 
@@ -39,7 +59,7 @@
   <ul class="flex flex-col gap-4">
     {#each items as item (item.auctionId)}
       {@const deadline = deadlineLabel(item.proofDeadlineAt, now)}
-      {@const badge = BADGES[item.proof?.status ?? 'NONE']}
+      {@const badge = badgeFor(item)}
       <li class="flex max-w-md flex-col gap-3 rounded border border-slate-300 p-4 text-slate-900">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>

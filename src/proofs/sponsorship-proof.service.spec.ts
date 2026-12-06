@@ -178,15 +178,4 @@ describe('SponsorshipProofService', () => {
       });
     });
   });
-
-  describe('findExpirable', () => {
-    it('passes the paging arguments to the db', async () => {
-      const now = new Date();
-
-      db.findExpirable.mockResolvedValue(['x' as AuctionId]);
-
-      await expect(service.findExpirable(now, null, 10)).resolves.toEqual(['x']);
-      expect(db.findExpirable).toHaveBeenCalledWith(now, null, 10);
-    });
-  });
 });

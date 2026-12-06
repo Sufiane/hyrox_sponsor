@@ -6,12 +6,17 @@ import { sponsorshipProofKey, type SponsorshipProofKey } from '../common/sponsor
 import type { SponsorshipProofStatusCode } from '../common/sponsorship-proof-status';
 import { PrismaService } from '../prisma/prisma.service';
 
+export type OwnProofOutcome = 'AWAITING_PROOF' | 'PROOF_APPROVED' | 'FORFEITED_FEE';
+
 export type OwnProofRecord = {
   auctionId: AuctionId;
+  outcome: OwnProofOutcome;
   zone: BodyZone;
   raceName: string;
   raceDate: Date;
   proofDeadlineAt: Date;
+  processingFeeCents: number | null;
+  refundCents: number | null;
   proof: {
     status: SponsorshipProofStatusCode;
     kind: 'PHOTO' | 'VIDEO';
@@ -52,7 +57,7 @@ export class SponsorshipProofDb {
   async listOwnAwaiting(athleteId: AthleteId, limit: number): Promise<OwnProofRecord[]> {
     const auctions = await this.prisma.auction.findMany({
       where: {
-        outcome: { in: ['AWAITING_PROOF', 'PROOF_APPROVED'] },
+        outcome: { in: ['AWAITING_PROOF', 'PROOF_APPROVED', 'FORFEITED_FEE'] },
         proofDeadlineAt: { not: null },
         raceEntry: { athleteId },
       },
@@ -60,10 +65,23 @@ export class SponsorshipProofDb {
       take: limit,
       select: {
         id: true,
+        outcome: true,
         zone: true,
         proofDeadlineAt: true,
+        processingFeeCents: true,
         raceEntry: { select: { raceDate: true, race: { select: { name: true } } } },
         sponsorshipProof: { select: { reviewStatus: true, mediaKind: true, submittedAt: true, rejectionReason: true } },
+        bids: {
+          where: { status: 'WON' },
+          select: {
+            escrowTransactions: {
+              where: { type: 'REFUNDED' },
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+              take: 1,
+              select: { amountCents: true },
+            },
+          },
+        },
       },
     });
 
@@ -75,10 +93,13 @@ export class SponsorshipProofDb {
       return [
         {
           auctionId: auction.id as AuctionId,
+          outcome: auction.outcome as OwnProofOutcome,
           zone: auction.zone,
           raceName: auction.raceEntry.race.name,
           raceDate: auction.raceEntry.raceDate,
           proofDeadlineAt: auction.proofDeadlineAt,
+          processingFeeCents: auction.processingFeeCents,
+          refundCents: auction.bids[0]?.escrowTransactions[0]?.amountCents ?? null,
           proof:
             auction.sponsorshipProof == null
               ? null
@@ -149,21 +170,5 @@ export class SponsorshipProofDb {
 
   countAwaitingReview(): Promise<number> {
     return this.prisma.sponsorshipProof.count({ where: AWAITING_REVIEW_WHERE });
-  }
-
-  async findExpirable(now: Date, after: AuctionId | null, take: number): Promise<AuctionId[]> {
-    const auctions = await this.prisma.auction.findMany({
-      where: {
-        outcome: 'AWAITING_PROOF',
-        proofDeadlineAt: { lte: now },
-        OR: [{ sponsorshipProof: { is: null } }, { sponsorshipProof: { reviewStatus: 'REJECTED' } }],
-        ...(after === null ? {} : { id: { gt: after } }),
-      },
-      orderBy: { id: 'asc' },
-      take,
-      select: { id: true },
-    });
-
-    return auctions.map((auction) => auction.id as AuctionId);
   }
 }
