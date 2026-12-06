@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 import { InvalidValueError, type DomainError } from '../common/domain-error';
+import type { AuctionId } from '../common/ids';
 import type { Cents } from '../common/money';
 import {
   stripeConnectAccountId,
@@ -9,11 +10,13 @@ import {
   stripePaymentIntentId,
   stripePaymentMethodId,
   stripeSetupIntentId,
+  stripeTransferId,
   type StripeConnectAccountId,
   type StripeCustomerId,
   type StripePaymentIntentId,
   type StripePaymentMethodId,
   type StripeSetupIntentId,
+  type StripeTransferId,
 } from '../common/stripe-ids';
 import type { EnvironmentVariables } from '../config/env.validation';
 import { StripeMisconfiguredError, StripeRejectedError, StripeUnavailableError } from '../common/stripe-errors';
@@ -26,6 +29,7 @@ import {
   type ConnectAccountSnapshot,
   type CreateCustomerInput,
   type CreateExpressAccountInput,
+  type CreateTransferInput,
   type HoldAuthorization,
   type HoldCapture,
   type OnboardingLink,
@@ -36,6 +40,7 @@ import {
   type SetupIntentSnapshot,
   type SetupIntentStatus,
   type StripeEvent,
+  type TransferCreation,
   type WebhookChannel,
 } from './stripe-gateway';
 
@@ -66,6 +71,13 @@ const RECOVERY_INTENT_STATUSES: ReadonlyMap<string, RecoveryIntentStatus> = new 
 ]);
 const AUTHENTICATION_REQUIRED = 'authentication_required';
 const CLOSE_CHARGE_PURPOSE = 'auction_close_charge';
+const TRANSFER_CURRENCY = 'usd';
+const DESTINATION_PARAM = 'destination';
+const DESTINATION_NOT_READY_CODES: ReadonlySet<string> = new Set([
+  'account_invalid',
+  'insufficient_capabilities_for_transfer',
+  'transfers_not_allowed',
+]);
 
 function isKnownSetupIntentStatus(status: string): status is SetupIntentStatus {
   return KNOWN_SETUP_INTENT_STATUSES.has(status);
@@ -369,6 +381,66 @@ export class StripeAdapter implements StripeGateway {
     };
   }
 
+  async createTransfer(input: CreateTransferInput): Promise<TransferCreation> {
+    const intent = await this.call('createTransfer', () => this.client.paymentIntents.retrieve(input.paymentIntentId));
+
+    if (intent.status !== 'succeeded') {
+      this.logger.error(
+        `Stripe payment intent ${input.paymentIntentId} for auction ${input.auctionId} has status ${intent.status}`,
+      );
+
+      throw new StripeUnavailableError();
+    }
+
+    const chargeId =
+      typeof intent.latest_charge === 'string' ? intent.latest_charge : (intent.latest_charge?.id ?? null);
+
+    if (chargeId == null) {
+      this.logger.error(`Stripe payment intent ${input.paymentIntentId} for auction ${input.auctionId} has no charge`);
+
+      throw new StripeUnavailableError();
+    }
+
+    let transfer: Stripe.Transfer;
+
+    try {
+      transfer = await this.client.transfers.create(
+        {
+          amount: input.payoutCents,
+          currency: TRANSFER_CURRENCY,
+          destination: input.destinationAccountId,
+          source_transaction: chargeId,
+          transfer_group: `auction:${input.auctionId}`,
+          metadata: {
+            auctionId: input.auctionId,
+            bidId: input.bidId,
+            athleteId: input.athleteId,
+            grossAmountCents: String(input.grossAmountCents),
+            commissionCents: String(input.commissionCents),
+          },
+        },
+        { idempotencyKey: `auction-payout:${input.auctionId}` },
+      );
+    } catch (error) {
+      return this.transferRefusal(input, error);
+    }
+
+    return { outcome: 'transferred', transferId: this.brandReturnedId('transfer', transfer.id, stripeTransferId) };
+  }
+
+  async findTransferForAuction(auctionId: AuctionId): Promise<StripeTransferId | null> {
+    const list = await this.call('findTransferForAuction', () =>
+      this.client.transfers.list({ transfer_group: `auction:${auctionId}`, limit: 1 }),
+    );
+    const found = list.data[0];
+
+    if (found === undefined) {
+      return null;
+    }
+
+    return this.brandReturnedId('transfer', found.id, stripeTransferId);
+  }
+
   constructWebhookEvent(rawBody: Buffer, signature: string, channel: WebhookChannel): StripeEvent {
     let event: Stripe.Event;
 
@@ -498,6 +570,27 @@ export class StripeAdapter implements StripeGateway {
     this.logger.error(`Stripe hold ${paymentIntentId} cannot be captured from status ${intent.status} (${code})`);
 
     throw new StripeUnavailableError();
+  }
+
+  private transferRefusal(input: CreateTransferInput, error: unknown): TransferCreation {
+    const type = this.errorType(error);
+    const code = this.errorField(error, 'code');
+    const param = this.errorField(error, 'param');
+
+    if (
+      type === 'StripeInvalidRequestError' &&
+      (param === DESTINATION_PARAM || (code !== null && DESTINATION_NOT_READY_CODES.has(code)))
+    ) {
+      const reason = code ?? 'destination_not_ready';
+
+      this.logger.warn(
+        `Stripe transfer for auction ${input.auctionId} blocked: destination ${input.destinationAccountId} not ready (${reason}): ${this.describe(error)}`,
+      );
+
+      return { outcome: 'destination_not_ready', reason };
+    }
+
+    throw this.toDomainError('createTransfer', error);
   }
 
   private isLapsedHold(code: string, status: string): boolean {
