@@ -1,6 +1,8 @@
 const MESSAGES: Record<string, string> = {
   invalid_credentials: 'Email or password is incorrect.',
   athlete_banned: 'This account is suspended.',
+  email_not_verified: 'Please verify your email before signing in.',
+  verification_token_invalid: 'This verification link is invalid or has expired.',
   email_already_registered: 'That email is already registered.',
   adult_attestation_required: 'You must confirm you are 18 or older.',
   tos_acceptance_required: 'You must agree to the Terms of Service.',

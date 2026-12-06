@@ -1,10 +1,12 @@
 import { AuthApiError } from './auth-types.ts';
-import type { AccessGrant, AuthGrant, SignupInput } from './auth-types.ts';
+import type { AccessGrant, AuthGrant, SignupInput, VerificationPendingResult } from './auth-types.ts';
 import { errorCode } from './error-code.ts';
 
 export interface AuthApi {
   login(email: string, password: string): Promise<AuthGrant>;
-  signup(input: SignupInput): Promise<AuthGrant>;
+  signup(input: SignupInput): Promise<VerificationPendingResult>;
+  verifyEmail(token: string): Promise<void>;
+  resendVerification(email: string): Promise<VerificationPendingResult>;
   refresh(): Promise<AccessGrant>;
   logout(): Promise<void>;
 }
@@ -36,6 +38,10 @@ async function send<T>(options: AuthApiOptions, path: string, body?: unknown): P
     throw new AuthApiError(response.status, await errorCode(response));
   }
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   return (await response.json()) as T;
 }
 
@@ -43,6 +49,8 @@ export function createAuthApi(options: AuthApiOptions = {}): AuthApi {
   return {
     login: (email, password) => send(options, '/session/login', { email, password }),
     signup: (input) => send(options, '/session/signup', input),
+    verifyEmail: (token) => send(options, '/session/verify-email', { token }),
+    resendVerification: (email) => send(options, '/session/resend-verification', { email }),
     refresh: () => send(options, '/session/refresh'),
 
     async logout(): Promise<void> {

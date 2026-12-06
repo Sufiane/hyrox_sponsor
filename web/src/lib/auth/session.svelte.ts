@@ -1,7 +1,7 @@
 import { createAuthApi } from './auth-api.ts';
 import type { AuthApi } from './auth-api.ts';
 import { AuthApiError } from './auth-types.ts';
-import type { AccessGrant, SessionAthlete, SignupInput } from './auth-types.ts';
+import type { AccessGrant, SessionAthlete, SignupInput, VerificationPendingResult } from './auth-types.ts';
 
 export type SessionStatus = 'loading' | 'authenticated' | 'anonymous';
 
@@ -21,7 +21,9 @@ export interface Session {
   readonly athlete: SessionAthlete | null;
   bootstrap(): Promise<void>;
   login(email: string, password: string): Promise<void>;
-  signup(input: SignupInput): Promise<void>;
+  signup(input: SignupInput): Promise<VerificationPendingResult>;
+  verifyEmail(token: string): Promise<void>;
+  resendVerification(email: string): Promise<VerificationPendingResult>;
   logout(): Promise<void>;
   refresh(): Promise<boolean>;
   getAccessToken(): string | null;
@@ -43,7 +45,13 @@ async function fetchAthlete(token: string): Promise<SessionAthlete | null> {
 
   const body = (await response.json()) as SessionAthlete;
 
-  return { id: body.id, name: body.name, email: body.email, isAdult: body.isAdult };
+  return {
+    id: body.id,
+    name: body.name,
+    email: body.email,
+    isAdult: body.isAdult,
+    emailVerified: body.emailVerified,
+  };
 }
 
 export function createSession(deps: SessionDeps): Session {
@@ -138,11 +146,16 @@ export function createSession(deps: SessionDeps): Session {
     athlete = grant.athlete;
   }
 
-  async function signup(input: SignupInput): Promise<void> {
-    const grant = await deps.authApi.signup(input);
+  async function signup(input: SignupInput): Promise<VerificationPendingResult> {
+    return deps.authApi.signup(input);
+  }
 
-    hold(grant);
-    athlete = grant.athlete;
+  async function verifyEmail(token: string): Promise<void> {
+    await deps.authApi.verifyEmail(token);
+  }
+
+  async function resendVerification(email: string): Promise<VerificationPendingResult> {
+    return deps.authApi.resendVerification(email);
   }
 
   async function logout(): Promise<void> {
@@ -160,6 +173,8 @@ export function createSession(deps: SessionDeps): Session {
     bootstrap,
     login,
     signup,
+    verifyEmail,
+    resendVerification,
     logout,
     refresh,
     getAccessToken: () => accessToken,

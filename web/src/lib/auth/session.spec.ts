@@ -5,11 +5,18 @@ import type { SessionAthlete } from './auth-types.ts';
 import { createSession } from './session.svelte.ts';
 import type { LockManagerLike } from './session.svelte.ts';
 
-const ATHLETE: SessionAthlete = { id: '1', name: 'A', email: 'a@b.co', isAdult: true };
+const ATHLETE: SessionAthlete = { id: '1', name: 'A', email: 'a@b.co', isAdult: true, emailVerified: true };
 const LOCK_NAME = 'hyrox-session-refresh';
 
 function createAuthApiFake(): { [Key in keyof AuthApi]: ReturnType<typeof vi.fn> } {
-  return { login: vi.fn(), signup: vi.fn(), refresh: vi.fn(), logout: vi.fn() };
+  return {
+    login: vi.fn(),
+    signup: vi.fn(),
+    verifyEmail: vi.fn(),
+    resendVerification: vi.fn(),
+    refresh: vi.fn(),
+    logout: vi.fn(),
+  };
 }
 
 describe('createSession', () => {
@@ -257,19 +264,65 @@ describe('createSession', () => {
   });
 
   describe('signup', () => {
-    it('becomes authenticated', async () => {
-      authApi.signup.mockResolvedValue({ accessToken: 'tok', expiresIn: 900, athlete: ATHLETE });
+    describe('when the api answers verification_pending', () => {
+      it('returns it without becoming authenticated', async () => {
+        authApi.signup.mockResolvedValue({ status: 'verification_pending' });
+        const session = build();
+
+        const result = await session.signup({
+          name: 'A',
+          email: 'a@b.co',
+          password: 'longenough1',
+          adultAttested: true,
+          tosVersion: TOS_VERSION,
+        });
+
+        expect(result).toEqual({ status: 'verification_pending' });
+        expect(session.status).not.toBe('authenticated');
+        expect(session.getAccessToken()).toBeNull();
+        expect(session.athlete).toBeNull();
+      });
+    });
+
+    describe('when the api rejects', () => {
+      it('rethrows without becoming authenticated', async () => {
+        authApi.signup.mockRejectedValue(new AuthApiError(400, 'tos_version_mismatch'));
+        const session = build();
+
+        await expect(
+          session.signup({
+            name: 'A',
+            email: 'a@b.co',
+            password: 'longenough1',
+            adultAttested: true,
+            tosVersion: TOS_VERSION,
+          }),
+        ).rejects.toMatchObject({ status: 400 });
+
+        expect(session.status).not.toBe('authenticated');
+        expect(session.getAccessToken()).toBeNull();
+      });
+    });
+  });
+
+  describe('verifyEmail', () => {
+    it('delegates to the api', async () => {
+      authApi.verifyEmail.mockResolvedValue(undefined);
       const session = build();
 
-      await session.signup({
-        name: 'A',
-        email: 'a@b.co',
-        password: 'longenough1',
-        adultAttested: true,
-        tosVersion: TOS_VERSION,
-      });
+      await session.verifyEmail('raw-token');
 
-      expect(session.status).toBe('authenticated');
+      expect(authApi.verifyEmail).toHaveBeenCalledWith('raw-token');
+    });
+  });
+
+  describe('resendVerification', () => {
+    it('delegates to the api', async () => {
+      authApi.resendVerification.mockResolvedValue({ status: 'verification_pending' });
+      const session = build();
+
+      await expect(session.resendVerification('a@b.co')).resolves.toEqual({ status: 'verification_pending' });
+      expect(authApi.resendVerification).toHaveBeenCalledWith('a@b.co');
     });
   });
 

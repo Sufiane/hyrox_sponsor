@@ -1,5 +1,5 @@
 import { errorCode } from '../auth/error-code.ts';
-import type { SessionAthlete, SignupInput } from '../auth/auth-types.ts';
+import type { SessionAthlete, SignupInput, VerificationPendingResult } from '../auth/auth-types.ts';
 
 export interface BackendTokenPayload {
   accessToken: string;
@@ -15,7 +15,9 @@ export type BackendAuthResult<T> = { ok: true; value: T } | { ok: false; status:
 
 export interface BackendAuth {
   login(email: string, password: string, clientIp: string | null): Promise<BackendAuthResult<BackendAuthPayload>>;
-  signup(input: SignupInput, clientIp: string | null): Promise<BackendAuthResult<BackendAuthPayload>>;
+  signup(input: SignupInput, clientIp: string | null): Promise<BackendAuthResult<VerificationPendingResult>>;
+  verifyEmail(token: string, clientIp: string | null): Promise<BackendAuthResult<void>>;
+  resendVerification(email: string, clientIp: string | null): Promise<BackendAuthResult<VerificationPendingResult>>;
   refresh(refreshToken: string, clientIp: string | null): Promise<BackendAuthResult<BackendTokenPayload>>;
   logout(refreshToken: string, clientIp: string | null): Promise<void>;
 }
@@ -49,6 +51,10 @@ async function post<T>(
       return { ok: false, status: response.status, code: await errorCode(response) };
     }
 
+    if (okStatus === 204) {
+      return { ok: true, value: undefined as T };
+    }
+
     return { ok: true, value: (await response.json()) as T };
   } catch {
     return { ok: false, status: 502, code: 'request_failed' };
@@ -58,7 +64,9 @@ async function post<T>(
 export function createBackendAuth(deps: BackendAuthDeps): BackendAuth {
   return {
     login: (email, password, clientIp) => post(deps, '/auth/login', { email, password }, 200, clientIp),
-    signup: (input, clientIp) => post(deps, '/auth/signup', input, 201, clientIp),
+    signup: (input, clientIp) => post(deps, '/auth/signup', input, 202, clientIp),
+    verifyEmail: (token, clientIp) => post(deps, '/auth/verify-email', { token }, 204, clientIp),
+    resendVerification: (email, clientIp) => post(deps, '/auth/verification-email/resend', { email }, 202, clientIp),
     refresh: (refreshToken, clientIp) => post(deps, '/auth/refresh', { refreshToken }, 200, clientIp),
 
     async logout(refreshToken: string, clientIp: string | null): Promise<void> {

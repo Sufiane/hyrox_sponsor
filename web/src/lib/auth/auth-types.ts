@@ -3,6 +3,7 @@ export interface SessionAthlete {
   name: string;
   email: string;
   isAdult: boolean;
+  emailVerified: boolean;
 }
 
 export interface AccessGrant {
@@ -20,6 +21,10 @@ export interface SignupInput {
   password: string;
   adultAttested: boolean;
   tosVersion: string;
+}
+
+export interface VerificationPendingResult {
+  status: 'verification_pending';
 }
 
 export class AuthApiError extends Error {
