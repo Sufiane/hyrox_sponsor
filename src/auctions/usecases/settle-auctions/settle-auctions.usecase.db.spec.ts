@@ -1,7 +1,8 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import { InvalidValueError } from '../../../common/domain-error';
 import type { AuctionId, BidderId, BidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
-import { stripePaymentIntentId } from '../../../common/stripe-ids';
+import { stripePaymentIntentId, stripePaymentMethodId } from '../../../common/stripe-ids';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { SettleAuctionsUsecaseDb } from './settle-auctions.usecase.db';
 
@@ -15,15 +16,23 @@ function escrowRow(type: string, paymentIntentId: string, captureBefore: Date | 
   return { stripePaymentIntentId: paymentIntentId, type, amountCents: 5_000, captureBefore };
 }
 
-function bidRow(id: string, status: 'WON' | 'LOST', latest: object | null, card = true): object {
+function bidRow(
+  id: string,
+  status: 'WON' | 'LOST',
+  latest: object | null,
+  card = true,
+  pin: string | null = null,
+  customerId: string | null = 'cus_1',
+): object {
   return {
     id,
     bidderId: `bidder-${id}`,
     amountCents: 5_000,
     status,
+    closeChargePaymentMethodId: pin,
     bidder: card
-      ? { stripeCustomerId: 'cus_1', defaultPaymentMethodId: 'pm_1' }
-      : { stripeCustomerId: 'cus_1', defaultPaymentMethodId: null },
+      ? { stripeCustomerId: customerId, defaultPaymentMethodId: 'pm_1' }
+      : { stripeCustomerId: customerId, defaultPaymentMethodId: null },
     escrowTransactions: latest === null ? [] : [latest],
   };
 }
@@ -160,6 +169,7 @@ describe('SettleAuctionsUsecaseDb', () => {
                 bidderId: true,
                 amountCents: true,
                 status: true,
+                closeChargePaymentMethodId: true,
                 bidder: { select: { stripeCustomerId: true, defaultPaymentMethodId: true } },
                 escrowTransactions: {
                   orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -179,6 +189,7 @@ describe('SettleAuctionsUsecaseDb', () => {
           attempt: 2,
           winner: { bidId: 'bid-1', bidderId: 'bidder-bid-1', amountCents: 5_000 },
           card: { customerId: 'cus_1', paymentMethodId: 'pm_1' },
+          pinnedCard: null,
           hold: {
             paymentIntentId: 'pi_1',
             amountCents: 5_000,
@@ -230,7 +241,131 @@ describe('SettleAuctionsUsecaseDb', () => {
       });
 
       it('returns no winner and no card', async () => {
-        await expect(db.loadSettlement(auctionId)).resolves.toMatchObject({ winner: null, card: null, hold: null });
+        await expect(db.loadSettlement(auctionId)).resolves.toMatchObject({
+          winner: null,
+          card: null,
+          pinnedCard: null,
+          hold: null,
+        });
+      });
+    });
+
+    describe('when the winner is already pinned', () => {
+      beforeEach(() => {
+        prisma.auction.findUnique.mockResolvedValue({
+          id: 'auction-1',
+          settlementAttempts: 2,
+          raceEntry: { raceDate },
+          bids: [bidRow('bid-1', 'WON', null, true, 'pm_pinned')],
+        } as never);
+      });
+
+      it('returns the pinned card', async () => {
+        await expect(db.loadSettlement(auctionId)).resolves.toMatchObject({
+          pinnedCard: { customerId: 'cus_1', paymentMethodId: 'pm_pinned' },
+        });
+      });
+    });
+
+    describe('when the winner is pinned but has no customer', () => {
+      beforeEach(() => {
+        prisma.auction.findUnique.mockResolvedValue({
+          id: 'auction-1',
+          settlementAttempts: 2,
+          raceEntry: { raceDate },
+          bids: [bidRow('bid-1', 'WON', null, true, 'pm_pinned', null)],
+        } as never);
+      });
+
+      it('returns no pinned card', async () => {
+        await expect(db.loadSettlement(auctionId)).resolves.toMatchObject({ pinnedCard: null });
+      });
+    });
+
+    describe('when the winner has no saved card but is pinned', () => {
+      beforeEach(() => {
+        prisma.auction.findUnique.mockResolvedValue({
+          id: 'auction-1',
+          settlementAttempts: 2,
+          raceEntry: { raceDate },
+          bids: [bidRow('bid-1', 'WON', null, false, 'pm_pinned')],
+        } as never);
+      });
+
+      it('returns the pinned card without a live card', async () => {
+        await expect(db.loadSettlement(auctionId)).resolves.toMatchObject({
+          card: null,
+          pinnedCard: { customerId: 'cus_1', paymentMethodId: 'pm_pinned' },
+        });
+      });
+    });
+  });
+
+  describe('pinCloseChargeCard', () => {
+    const paymentMethodId = stripePaymentMethodId('pm_1');
+
+    describe('when the bid has no pin yet', () => {
+      beforeEach(() => {
+        prisma.bid.updateMany.mockResolvedValue({ count: 1 });
+      });
+
+      it('pins the given card with a null predicate', async () => {
+        await db.pinCloseChargeCard(bidId, paymentMethodId);
+
+        expect(prisma.bid.updateMany).toHaveBeenCalledWith({
+          where: { id: bidId, closeChargePaymentMethodId: null },
+          data: { closeChargePaymentMethodId: 'pm_1' },
+        });
+      });
+
+      it('returns the pinned id', async () => {
+        await expect(db.pinCloseChargeCard(bidId, paymentMethodId)).resolves.toBe('pm_1');
+      });
+    });
+
+    describe('when the bid already has a pin', () => {
+      beforeEach(() => {
+        prisma.bid.updateMany.mockResolvedValue({ count: 0 });
+        prisma.bid.findUnique.mockResolvedValue({ closeChargePaymentMethodId: 'pm_stored' } as never);
+      });
+
+      it('reads the stored pin', async () => {
+        await db.pinCloseChargeCard(bidId, paymentMethodId);
+
+        expect(prisma.bid.findUnique).toHaveBeenCalledWith({
+          where: { id: bidId },
+          select: { closeChargePaymentMethodId: true },
+        });
+      });
+
+      it('returns the stored pin instead of the input', async () => {
+        await expect(db.pinCloseChargeCard(bidId, paymentMethodId)).resolves.toBe('pm_stored');
+      });
+    });
+
+    describe('when the re-read finds nothing', () => {
+      beforeEach(() => {
+        prisma.bid.updateMany.mockResolvedValue({ count: 0 });
+        prisma.bid.findUnique.mockResolvedValue(null);
+      });
+
+      it('throws bid_not_found', async () => {
+        await expect(db.pinCloseChargeCard(bidId, paymentMethodId)).rejects.toThrow('bid_not_found');
+      });
+
+      it('throws InvalidValueError', async () => {
+        await expect(db.pinCloseChargeCard(bidId, paymentMethodId)).rejects.toBeInstanceOf(InvalidValueError);
+      });
+    });
+
+    describe('when the re-read still finds no pin', () => {
+      beforeEach(() => {
+        prisma.bid.updateMany.mockResolvedValue({ count: 0 });
+        prisma.bid.findUnique.mockResolvedValue({ closeChargePaymentMethodId: null } as never);
+      });
+
+      it('throws bid_not_found', async () => {
+        await expect(db.pinCloseChargeCard(bidId, paymentMethodId)).rejects.toThrow('bid_not_found');
       });
     });
   });

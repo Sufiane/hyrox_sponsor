@@ -27,6 +27,7 @@ const settlement = {
   attempt: 1,
   winner: failedBid,
   card: null,
+  pinnedCard: null,
   hold: null,
   staleHolds: [],
 } satisfies Settlement;
