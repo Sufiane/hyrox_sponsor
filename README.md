@@ -295,7 +295,7 @@ Athlete-only routes (JWT). The Stripe account is created lazily on the first lin
 
 | Route | Success | Notes |
 |---|---|---|
-| `POST /athletes/me/connect/onboarding-link` | 201 `{ url, expiresAt }` | 5/min; `READY` athletes still get a link; errors `athlete_not_found` (404), `athlete_banned` (403), `athlete_not_adult` (403), `connect_account_conflict` (409), `stripe_unavailable` (502) |
+| `POST /athletes/me/connect/onboarding-link` | 201 `{ url, expiresAt }` | 5/min; `READY` athletes still get a link; errors `athlete_not_found` (404), `athlete_banned` (403), `athlete_not_adult` (403), `email_not_verified` (403), `connect_account_conflict` (409), `stripe_unavailable` (502) |
 | `GET /athletes/me/connect/status` | 200 `{ status, requirementsDue }` | `status` is `NOT_STARTED`, `INCOMPLETE`, `RESTRICTED` or `READY`; `requirementsDue` is `string[] \| null` (Stripe requirement keys from the last `account.updated` sync; `null` = never synced, `[]` = nothing due); reads the database only, never calls Stripe; `athlete_not_found` (404) |
 
 ### Stripe events handled (HYR-49)

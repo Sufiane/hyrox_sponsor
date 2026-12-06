@@ -80,6 +80,12 @@ export class ConnectService {
       throw new ForbiddenError('athlete_not_adult');
     }
 
+    if (athlete.emailVerifiedAt == null) {
+      this.logger.warn(`Athlete ${athleteId} has not verified their email and cannot start Connect onboarding`);
+
+      throw new ForbiddenError('email_not_verified');
+    }
+
     return athlete;
   }
 
