@@ -44,11 +44,15 @@ describe.skipIf(!reachable)('approve then payout (postgres)', () => {
 
   beforeEach(async () => {
     await prisma.auction.updateMany({ where: { outcome: 'PROOF_APPROVED' }, data: { outcome: 'AWAITING_PROOF' } });
+    await prisma.athlete.updateMany({ data: { stripeConnectAccountId: null } });
     stripe = mockDeep<StripeGateway>();
     notifier = mockDeep<Notifier>();
     notifier.send.mockResolvedValue(undefined);
     stripe.findTransferForAuction.mockResolvedValue(null);
-    stripe.createTransfer.mockResolvedValue({ outcome: 'transferred', transferId: stripeTransferId('tr_payout_1') });
+    stripe.createTransfer.mockImplementation(async (input) => ({
+      outcome: 'transferred',
+      transferId: stripeTransferId(`tr_${input.auctionId}`),
+    }));
     const db = new PayoutAuctionsUsecaseDb(prisma);
     payout = new PayoutAuctionsUsecase(db, stripe, new PayoutNotifier(notifier));
     const athlete = await createAthlete(prisma);
@@ -127,7 +131,7 @@ describe.skipIf(!reachable)('approve then payout (postgres)', () => {
 
       expect(auction.outcome).toBe('COMPLETED');
       expect(auction.commissionCents).toBe(COMMISSION_CENTS);
-      expect(auction.stripeTransferId).toBe('tr_payout_1');
+      expect(auction.stripeTransferId).toBe(`tr_${auctionId}`);
       expect(auction.paidOutAt).not.toBeNull();
       expect(athlete.lifetimeSponsorshipCents).toBe(GROSS_CENTS);
     });
