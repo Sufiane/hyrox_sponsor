@@ -8,6 +8,7 @@ import type { AuctionId } from '../common/ids';
 import { CloseAuctionsUsecase } from './usecases/close-auctions/close-auctions.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
+import { PayoutAuctionsUsecase } from './usecases/payout-auctions/payout-auctions.usecase';
 import { ResolvePaymentActionsUsecase } from './usecases/resolve-payment-actions/resolve-payment-actions.usecase';
 import { SettleAuctionsUsecase } from './usecases/settle-auctions/settle-auctions.usecase';
 
@@ -18,6 +19,7 @@ describe('AuctionService', () => {
   let close: DeepMockProxy<CloseAuctionsUsecase>;
   let settle: DeepMockProxy<SettleAuctionsUsecase>;
   let resolve: DeepMockProxy<ResolvePaymentActionsUsecase>;
+  let payout: DeepMockProxy<PayoutAuctionsUsecase>;
   let service: AuctionService;
 
   beforeEach(async () => {
@@ -27,6 +29,7 @@ describe('AuctionService', () => {
     close = mockDeep<CloseAuctionsUsecase>();
     settle = mockDeep<SettleAuctionsUsecase>();
     resolve = mockDeep<ResolvePaymentActionsUsecase>();
+    payout = mockDeep<PayoutAuctionsUsecase>();
     const moduleRef = await Test.createTestingModule({
       providers: [
         AuctionService,
@@ -36,6 +39,7 @@ describe('AuctionService', () => {
         { provide: CloseAuctionsUsecase, useValue: close },
         { provide: SettleAuctionsUsecase, useValue: settle },
         { provide: ResolvePaymentActionsUsecase, useValue: resolve },
+        { provide: PayoutAuctionsUsecase, useValue: payout },
       ],
     }).compile();
     service = moduleRef.get(AuctionService);
@@ -95,6 +99,7 @@ describe('AuctionService', () => {
       close.execute.mockResolvedValue({ won: 1, noSale: 2 });
       settle.execute.mockResolvedValue({ paid: 1, paymentFailed: 1, handedOver: 2, deferred: 1 });
       resolve.execute.mockResolvedValue({ recovered: 4, expired: 5, handedOver: 1, deferred: 6 });
+      payout.execute.mockResolvedValue({ paidOut: 7, deferred: 8 });
     });
 
     afterEach(() => {
@@ -117,6 +122,8 @@ describe('AuctionService', () => {
           recovered: 4,
           actionExpired: 5,
           recoveryDeferred: 6,
+          paidOut: 7,
+          payoutDeferred: 8,
         });
       });
 
@@ -128,6 +135,7 @@ describe('AuctionService', () => {
         expect(close.execute).toHaveBeenCalledWith(now);
         expect(settle.execute).toHaveBeenCalledWith(now);
         expect(resolve.execute).toHaveBeenCalledWith(now);
+        expect(payout.execute).toHaveBeenCalledWith(now);
       });
 
       it('runs settle after close', async () => {
@@ -222,6 +230,24 @@ describe('AuctionService', () => {
         await service.runLifecycleTick(now);
 
         expect(settle.execute).toHaveBeenCalledWith(now);
+      });
+    });
+
+    describe('when the payout phase rejects', () => {
+      beforeEach(() => {
+        payout.execute.mockRejectedValue(new Error('boom'));
+      });
+
+      it('reports zero payouts and keeps the other counts', async () => {
+        const result = await service.runLifecycleTick(now);
+
+        expect(result).toMatchObject({ paidOut: 0, payoutDeferred: 0, paid: 1, recovered: 4 });
+      });
+
+      it('logs the failure', async () => {
+        await service.runLifecycleTick(now);
+
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('payout'));
       });
     });
 
