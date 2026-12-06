@@ -6,7 +6,10 @@ export type NotificationKind =
   | 'settlement_failed_bidder'
   | 'settlement_failed_athlete'
   | 'settlement_fallback_paid_bidder'
-  | 'settlement_fallback_failed_bidder';
+  | 'settlement_fallback_failed_bidder'
+  | 'athlete_email_verification'
+  | 'athlete_signup_duplicate_notice'
+  | 'payout_sent_athlete';
 
 export type OutboundMessage = {
   kind: NotificationKind;

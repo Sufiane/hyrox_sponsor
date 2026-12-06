@@ -304,6 +304,20 @@ Handlers register themselves in `StripeEventHandlerRegistry` (exported by `Strip
 |---|---|---|---|
 | `account.updated` | Connect | `ConnectAccountUpdatedHandler` | Looks up the athlete by `event.account`, retrieves the account from Stripe, and stores `stripeConnectDetailsSubmitted`, `stripeConnectPayoutsEnabled`, `stripeConnectRequirementsDue` and `stripeConnectSyncedAt`. Unknown account: warn and 200. Retrieve failure: 500, claim released, Stripe retries. Writes only when the stored sync time is null or older than the time this delivery started, so concurrent or out-of-order deliveries cannot overwrite newer state. |
 
+## Email (HYR-14)
+
+Outbound mail goes through the `Notifier` port (`src/notifications/`). `MAIL_PROVIDER=log` (default) uses `LoggingNotifierAdapter` (logs kind and masked recipient, never the full address). `MAIL_PROVIDER=resend` uses `ResendNotifierAdapter`, which POSTs to `https://api.resend.com/emails` with `Authorization: Bearer <key>`, `Idempotency-Key` and a 10 s timeout, and throws `mail_send_failed` on a non-2xx response or network error without logging the recipient email or the API key.
+
+| Variable | Format |
+|---|---|
+| `MAIL_PROVIDER` | `log` or `resend` (default `log`) |
+| `MAIL_FROM` | Required when `MAIL_PROVIDER=resend` (email or `Name <email>`) |
+| `MAIL_RESEND_API_KEY` | Required when `MAIL_PROVIDER=resend` (`re_...`) |
+| `WEB_BASE_URL` | URL without a trailing slash (for example `http://localhost:5173`); used to build email links |
+| `EMAIL_VERIFICATION_TTL_SECONDS` | Integer, minimum 60, default `86400` (24 h) |
+
+`NotificationKind` includes `athlete_email_verification`, `athlete_signup_duplicate_notice` and `payout_sent_athlete` in addition to the settlement kinds.
+
 ## Branded types
 
 Domain scalars (entity ids, `NormalizedEmail`, `Cents`, Stripe ids, `TrustScore`, `IanaTimezone`) are branded types living in `src/common`, which never imports `@prisma/client`. Validating constructors (`cents()`, `trustScore()`, `ianaTimezone()`, `normalizeEmail()`) build them. Only `*.db.ts` files and these constructors cast to a brand; services never do.
