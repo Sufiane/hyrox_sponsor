@@ -24,11 +24,11 @@ export class OpenAuctionsUsecaseDb {
         openAt: { lte: now },
         closeAt: { gt: now },
         raceEntry: OPENABLE_ENTRY,
+        ...(after === null ? {} : { id: { gt: after } }),
       },
       select: { id: true, raceEntryId: true, zone: true, raceEntry: { select: { athleteId: true } } },
       orderBy: { id: 'asc' },
       take: limit,
-      ...(after === null ? {} : { cursor: { id: after }, skip: 1 }),
     });
 
     return auctions.map((auction) => ({

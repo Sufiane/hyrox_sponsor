@@ -49,7 +49,15 @@ describe('OpenAuctionsUsecaseDb', () => {
       await db.findDue(now, 'auction-0' as AuctionId, 100);
 
       expect(prisma.auction.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ cursor: { id: 'auction-0' }, skip: 1 }),
+        expect.objectContaining({
+          where: {
+            status: 'SCHEDULED',
+            openAt: { lte: now },
+            closeAt: { gt: now },
+            raceEntry: openableEntry,
+            id: { gt: 'auction-0' },
+          },
+        }),
       );
     });
 

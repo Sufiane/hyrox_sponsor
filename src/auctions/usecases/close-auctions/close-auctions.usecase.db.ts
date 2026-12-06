@@ -14,11 +14,14 @@ export class CloseAuctionsUsecaseDb {
 
   async findDue(now: Date, after: AuctionId | null, limit: number): Promise<DueToClose[]> {
     const auctions = await this.prisma.auction.findMany({
-      where: { status: { in: [...CLOSABLE_STATUSES] }, closeAt: { lte: now } },
+      where: {
+        status: { in: [...CLOSABLE_STATUSES] },
+        closeAt: { lte: now },
+        ...(after === null ? {} : { id: { gt: after } }),
+      },
       select: { id: true },
       orderBy: { id: 'asc' },
       take: limit,
-      ...(after === null ? {} : { cursor: { id: after }, skip: 1 }),
     });
 
     return auctions.map((auction) => ({ auctionId: auction.id as AuctionId }));

@@ -32,11 +32,11 @@ export class MaterializeAuctionsUsecaseDb {
         auctions: { none: {} },
         raceDate: { gt: now },
         athlete: { isBanned: false },
+        ...(after === null ? {} : { id: { gt: after } }),
       },
       select: { id: true, athleteId: true, raceLocalDate: true, race: { select: { timezone: true } } },
       orderBy: { id: 'asc' },
       take: limit,
-      ...(after === null ? {} : { cursor: { id: after }, skip: 1 }),
     });
 
     return entries.map((entry) => ({
