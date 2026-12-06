@@ -1,5 +1,6 @@
 import type { SignupInput, VerificationPendingResult } from '../auth/auth-types.ts';
 import type { BackendAuth, BackendAuthPayload, BackendAuthResult } from './backend-auth.ts';
+import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH } from './refresh-cookie.ts';
 import { clearRefreshToken, readRefreshToken, writeRefreshToken } from './refresh-cookie.ts';
 import type { CookieJar, RefreshCookieConfig } from './refresh-cookie.ts';
 
@@ -93,7 +94,7 @@ export function createSessionHandlers(deps: SessionHandlersDeps): SessionHandler
       return failure(result.status, result.code);
     }
 
-    writeRefreshToken(jar, result.value.refreshToken, cookieConfig);
+    writeRefreshToken(jar, REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH, result.value.refreshToken, cookieConfig);
 
     return Response.json(
       {
@@ -156,7 +157,7 @@ export function createSessionHandlers(deps: SessionHandlersDeps): SessionHandler
     },
 
     async refresh(jar, clientIp): Promise<Response> {
-      const token = readRefreshToken(jar);
+      const token = readRefreshToken(jar, REFRESH_COOKIE_NAME);
 
       if (token == null) {
         return failure(401, 'invalid_refresh_token');
@@ -166,13 +167,13 @@ export function createSessionHandlers(deps: SessionHandlersDeps): SessionHandler
 
       if (!result.ok) {
         if (result.status === 401) {
-          clearRefreshToken(jar);
+          clearRefreshToken(jar, REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH);
         }
 
         return failure(result.status, result.code);
       }
 
-      writeRefreshToken(jar, result.value.refreshToken, cookieConfig);
+      writeRefreshToken(jar, REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH, result.value.refreshToken, cookieConfig);
 
       return Response.json({
         accessToken: result.value.accessToken,
@@ -181,13 +182,13 @@ export function createSessionHandlers(deps: SessionHandlersDeps): SessionHandler
     },
 
     async logout(jar, clientIp): Promise<Response> {
-      const token = readRefreshToken(jar);
+      const token = readRefreshToken(jar, REFRESH_COOKIE_NAME);
 
       if (token != null) {
         await deps.backend.logout(token, clientIp);
       }
 
-      clearRefreshToken(jar);
+      clearRefreshToken(jar, REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH);
 
       return new Response(null, { status: 204 });
     },
