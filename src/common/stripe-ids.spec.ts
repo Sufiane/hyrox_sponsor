@@ -6,6 +6,7 @@ import {
   stripePaymentIntentId,
   stripePaymentMethodId,
   stripeSetupIntentId,
+  stripeTransferId,
 } from './stripe-ids';
 
 const cases = [
@@ -38,6 +39,12 @@ const cases = [
     build: stripePaymentMethodId,
     prefix: 'pm_',
     code: 'stripe_payment_method_id_invalid',
+  },
+  {
+    name: 'stripeTransferId',
+    build: stripeTransferId,
+    prefix: 'tr_',
+    code: 'stripe_transfer_id_invalid',
   },
 ];
 

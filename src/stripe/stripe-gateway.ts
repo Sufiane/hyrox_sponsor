@@ -7,6 +7,7 @@ import type {
   StripePaymentIntentId,
   StripePaymentMethodId,
   StripeSetupIntentId,
+  StripeTransferId,
 } from '../common/stripe-ids';
 
 export type WebhookChannel = 'platform' | 'connect';
@@ -117,6 +118,20 @@ export type RecoveryIntent = {
   paymentMethodId: StripePaymentMethodId | null;
 };
 
+export type CreateTransferInput = {
+  auctionId: AuctionId;
+  bidId: BidId;
+  athleteId: AthleteId;
+  paymentIntentId: StripePaymentIntentId;
+  destinationAccountId: StripeConnectAccountId;
+  grossAmountCents: Cents;
+  commissionCents: Cents;
+  payoutCents: Cents;
+};
+
+export type TransferCreation =
+  { outcome: 'transferred'; transferId: StripeTransferId } | { outcome: 'destination_not_ready'; reason: string };
+
 export abstract class StripeGateway {
   abstract createExpressAccount(input: CreateExpressAccountInput): Promise<ConnectAccountSnapshot>;
   abstract createOnboardingLink(accountId: StripeConnectAccountId): Promise<OnboardingLink>;
@@ -130,5 +145,7 @@ export abstract class StripeGateway {
   abstract captureHold(paymentIntentId: StripePaymentIntentId, amountCents: Cents): Promise<HoldCapture>;
   abstract chargeSavedCard(input: ChargeSavedCardInput): Promise<CardCharge>;
   abstract retrieveRecoveryIntent(paymentIntentId: StripePaymentIntentId): Promise<RecoveryIntent>;
+  abstract createTransfer(input: CreateTransferInput): Promise<TransferCreation>;
+  abstract findTransferForAuction(auctionId: AuctionId): Promise<StripeTransferId | null>;
   abstract constructWebhookEvent(rawBody: Buffer, signature: string, channel: WebhookChannel): StripeEvent;
 }
