@@ -1,5 +1,5 @@
 import { InvalidValueError } from './domain-error';
-import { addCents, ceilPercentOfCents, cents, percentOfCents } from './money';
+import { addCents, ceilPercentOfCents, cents, percentOfCents, roundPercentOfCents } from './money';
 
 describe('cents', () => {
   describe('when the value is a non-negative integer', () => {
@@ -125,6 +125,44 @@ describe('ceilPercentOfCents', () => {
   describe('when the percent is not finite', () => {
     it('throws percent_invalid', () => {
       expect(() => ceilPercentOfCents(cents(100), Number.NaN)).toThrow(new InvalidValueError('percent_invalid'));
+    });
+  });
+});
+
+describe('roundPercentOfCents', () => {
+  describe('when the percentage is exact', () => {
+    it('returns it unchanged', () => {
+      expect(roundPercentOfCents(cents(10_000), 15)).toBe(1_500);
+    });
+  });
+
+  describe('when the percentage has a fractional cent below half', () => {
+    it('rounds down', () => {
+      expect(roundPercentOfCents(cents(1_001), 15)).toBe(150);
+    });
+  });
+
+  describe('when the percentage has a fractional cent at or above half', () => {
+    it('rounds up', () => {
+      expect(roundPercentOfCents(cents(11_025), 15)).toBe(1_654);
+    });
+  });
+
+  describe('when the amount is zero', () => {
+    it('returns zero', () => {
+      expect(roundPercentOfCents(cents(0), 15)).toBe(0);
+    });
+  });
+
+  describe('when the percent is negative', () => {
+    it('throws percent_invalid', () => {
+      expect(() => roundPercentOfCents(cents(100), -1)).toThrow(new InvalidValueError('percent_invalid'));
+    });
+  });
+
+  describe('when the percent is not finite', () => {
+    it('throws percent_invalid', () => {
+      expect(() => roundPercentOfCents(cents(100), Number.NaN)).toThrow(new InvalidValueError('percent_invalid'));
     });
   });
 });

@@ -11,6 +11,7 @@ import {
   stripePaymentIntentId,
   stripePaymentMethodId,
   stripeSetupIntentId,
+  stripeTransferId,
 } from '../common/stripe-ids';
 import type { EnvironmentVariables } from '../config/env.validation';
 import { StripeMisconfiguredError, StripeRejectedError, StripeUnavailableError } from '../common/stripe-errors';
@@ -29,6 +30,8 @@ const mocks = vi.hoisted(() => ({
   paymentIntentsCancel: vi.fn(),
   paymentIntentsRetrieve: vi.fn(),
   paymentIntentsCapture: vi.fn(),
+  transfersCreate: vi.fn(),
+  transfersList: vi.fn(),
   constructEvent: vi.fn(),
 }));
 
@@ -45,6 +48,7 @@ vi.mock('stripe', () => ({
       retrieve: mocks.paymentIntentsRetrieve,
       capture: mocks.paymentIntentsCapture,
     };
+    transfers = { create: mocks.transfersCreate, list: mocks.transfersList };
     webhooks = { constructEvent: mocks.constructEvent };
 
     constructor(...args: unknown[]) {
@@ -1597,6 +1601,287 @@ describe('StripeAdapter', () => {
 
       it('throws stripe_unavailable', async () => {
         await expect(adapter.chargeSavedCard(input)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+  });
+
+  describe('when creating a transfer', () => {
+    const input = {
+      auctionId: auctionId('auction-1'),
+      bidId: 'bid-1' as BidId,
+      athleteId: ATHLETE,
+      paymentIntentId: stripePaymentIntentId('pi_1'),
+      destinationAccountId: stripeConnectAccountId('acct_123'),
+      grossAmountCents: cents(10_000),
+      commissionCents: cents(1_500),
+      payoutCents: cents(8_500),
+    };
+
+    describe('when the payment intent succeeded with a charge id', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded', latest_charge: 'ch_1' });
+        mocks.transfersCreate.mockResolvedValue({ id: 'tr_1' });
+      });
+
+      it('retrieves the payment intent', async () => {
+        await adapter.createTransfer(input);
+
+        expect(mocks.paymentIntentsRetrieve).toHaveBeenCalledWith('pi_1');
+      });
+
+      it('creates the transfer with the charge as source transaction and the payout idempotency key', async () => {
+        await adapter.createTransfer(input);
+
+        expect(mocks.transfersCreate).toHaveBeenCalledWith(
+          {
+            amount: 8_500,
+            currency: 'usd',
+            destination: 'acct_123',
+            source_transaction: 'ch_1',
+            transfer_group: 'auction:auction-1',
+            metadata: {
+              auctionId: 'auction-1',
+              bidId: 'bid-1',
+              athleteId: 'athlete-1',
+              grossAmountCents: '10000',
+              commissionCents: '1500',
+            },
+          },
+          { idempotencyKey: 'auction-payout:auction-1' },
+        );
+      });
+
+      it('returns the branded transfer id', async () => {
+        await expect(adapter.createTransfer(input)).resolves.toEqual({
+          outcome: 'transferred',
+          transferId: stripeTransferId('tr_1'),
+        });
+      });
+    });
+
+    describe('when the charge comes back expanded', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({
+          id: 'pi_1',
+          status: 'succeeded',
+          latest_charge: { id: 'ch_2' },
+        });
+        mocks.transfersCreate.mockResolvedValue({ id: 'tr_1' });
+      });
+
+      it('uses the expanded charge id as the source transaction', async () => {
+        await adapter.createTransfer(input);
+
+        expect(mocks.transfersCreate).toHaveBeenCalledWith(
+          expect.objectContaining({ source_transaction: 'ch_2' }),
+          expect.anything(),
+        );
+      });
+    });
+
+    describe('when stripe returns a malformed transfer id', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded', latest_charge: 'ch_1' });
+        mocks.transfersCreate.mockResolvedValue({ id: 'xyz_1' });
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.createTransfer(input)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+
+    describe('when the payment intent did not succeed', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'requires_capture', latest_charge: null });
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.createTransfer(input)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+
+      it('does not create a transfer', async () => {
+        await adapter.createTransfer(input).catch(() => undefined);
+
+        expect(mocks.transfersCreate).not.toHaveBeenCalled();
+      });
+
+      it('logs the intent id and status', async () => {
+        await adapter.createTransfer(input).catch(() => undefined);
+
+        expect(logError).toHaveBeenCalledWith(expect.stringContaining('pi_1'));
+        expect(logError).toHaveBeenCalledWith(expect.stringContaining('requires_capture'));
+      });
+    });
+
+    describe('when the payment intent has no charge', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded', latest_charge: null });
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.createTransfer(input)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+
+      it('does not create a transfer', async () => {
+        await adapter.createTransfer(input).catch(() => undefined);
+
+        expect(mocks.transfersCreate).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when stripe rejects the destination', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded', latest_charge: 'ch_1' });
+        mocks.transfersCreate.mockRejectedValue(
+          stripeFailureWith('StripeInvalidRequestError', { code: 'account_invalid', param: 'destination' }),
+        );
+      });
+
+      it('reports destination_not_ready with the code', async () => {
+        await expect(adapter.createTransfer(input)).resolves.toEqual({
+          outcome: 'destination_not_ready',
+          reason: 'account_invalid',
+        });
+      });
+
+      it('logs a warning naming the auction', async () => {
+        await adapter.createTransfer(input);
+
+        expect(logWarn).toHaveBeenCalledWith(expect.stringContaining('auction-1'));
+      });
+    });
+
+    describe.each([
+      ['insufficient capabilities', 'insufficient_capabilities_for_transfer'],
+      ['transfers not allowed', 'transfers_not_allowed'],
+    ])('when stripe reports %s', (_label, code) => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded', latest_charge: 'ch_1' });
+        mocks.transfersCreate.mockRejectedValue(stripeFailureWith('StripeInvalidRequestError', { code }));
+      });
+
+      it('reports destination_not_ready', async () => {
+        await expect(adapter.createTransfer(input)).resolves.toEqual({
+          outcome: 'destination_not_ready',
+          reason: code,
+        });
+      });
+    });
+
+    describe('when stripe rejects the destination without a code', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded', latest_charge: 'ch_1' });
+        mocks.transfersCreate.mockRejectedValue(
+          stripeFailureWith('StripeInvalidRequestError', { param: 'destination' }),
+        );
+      });
+
+      it('reports destination_not_ready with a fallback reason', async () => {
+        await expect(adapter.createTransfer(input)).resolves.toEqual({
+          outcome: 'destination_not_ready',
+          reason: 'destination_not_ready',
+        });
+      });
+    });
+
+    describe('when stripe rejects the transfer for another reason', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded', latest_charge: 'ch_1' });
+        mocks.transfersCreate.mockRejectedValue(
+          stripeFailureWith('StripeInvalidRequestError', { code: 'resource_missing', param: 'amount' }),
+        );
+      });
+
+      it('maps to stripe_request_rejected', async () => {
+        await expect(adapter.createTransfer(input)).rejects.toBeInstanceOf(StripeRejectedError);
+      });
+    });
+
+    describe('when stripe is unreachable', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded', latest_charge: 'ch_1' });
+        mocks.transfersCreate.mockRejectedValue(stripeFailure('StripeConnectionError'));
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.createTransfer(input)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+
+    describe('when the api key is rejected', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded', latest_charge: 'ch_1' });
+        mocks.transfersCreate.mockRejectedValue(stripeFailure('StripeAuthenticationError'));
+      });
+
+      it('maps to stripe_misconfigured', async () => {
+        await expect(adapter.createTransfer(input)).rejects.toBeInstanceOf(StripeMisconfiguredError);
+      });
+    });
+
+    describe('when the payment intent lookup fails', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockRejectedValue(stripeFailure('StripeConnectionError'));
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.createTransfer(input)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+
+      it('does not create a transfer', async () => {
+        await adapter.createTransfer(input).catch(() => undefined);
+
+        expect(mocks.transfersCreate).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('when finding a transfer for an auction', () => {
+    const AUCTION = auctionId('auction-1');
+
+    describe('when a transfer exists', () => {
+      beforeEach(() => {
+        mocks.transfersList.mockResolvedValue({ data: [{ id: 'tr_1' }] });
+      });
+
+      it('lists by transfer group', async () => {
+        await adapter.findTransferForAuction(AUCTION);
+
+        expect(mocks.transfersList).toHaveBeenCalledWith({ transfer_group: 'auction:auction-1', limit: 1 });
+      });
+
+      it('returns the branded transfer id', async () => {
+        await expect(adapter.findTransferForAuction(AUCTION)).resolves.toBe(stripeTransferId('tr_1'));
+      });
+    });
+
+    describe('when no transfer exists', () => {
+      beforeEach(() => {
+        mocks.transfersList.mockResolvedValue({ data: [] });
+      });
+
+      it('returns null', async () => {
+        await expect(adapter.findTransferForAuction(AUCTION)).resolves.toBeNull();
+      });
+    });
+
+    describe('when stripe returns a malformed transfer id', () => {
+      beforeEach(() => {
+        mocks.transfersList.mockResolvedValue({ data: [{ id: 'xyz_1' }] });
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.findTransferForAuction(AUCTION)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+
+    describe('when stripe is unreachable', () => {
+      beforeEach(() => {
+        mocks.transfersList.mockRejectedValue(stripeFailure('StripeConnectionError'));
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.findTransferForAuction(AUCTION)).rejects.toBeInstanceOf(StripeUnavailableError);
       });
     });
   });

@@ -36,3 +36,9 @@ export function ceilPercentOfCents(amount: Cents, percent: number): Cents {
 
   return cents(Math.ceil((amount * percent) / 100));
 }
+
+export function roundPercentOfCents(amount: Cents, percent: number): Cents {
+  assertValidPercent(percent);
+
+  return cents(Math.round((amount * percent) / 100));
+}
