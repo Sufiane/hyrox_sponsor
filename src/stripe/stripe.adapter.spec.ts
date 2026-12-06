@@ -32,6 +32,8 @@ const mocks = vi.hoisted(() => ({
   paymentIntentsCapture: vi.fn(),
   transfersCreate: vi.fn(),
   transfersList: vi.fn(),
+  refundsCreate: vi.fn(),
+  refundsList: vi.fn(),
   constructEvent: vi.fn(),
 }));
 
@@ -49,6 +51,7 @@ vi.mock('stripe', () => ({
       capture: mocks.paymentIntentsCapture,
     };
     transfers = { create: mocks.transfersCreate, list: mocks.transfersList };
+    refunds = { create: mocks.refundsCreate, list: mocks.refundsList };
     webhooks = { constructEvent: mocks.constructEvent };
 
     constructor(...args: unknown[]) {
@@ -1902,6 +1905,99 @@ describe('StripeAdapter', () => {
 
       expect(logError).toHaveBeenCalledWith(expect.stringContaining('secret detail acct_999'));
       expect(logError).toHaveBeenCalledWith(expect.stringContaining('req_1'));
+    });
+  });
+
+  describe('when creating a refund', () => {
+    const PI = stripePaymentIntentId('pi_1');
+
+    describe('when stripe succeeds', () => {
+      beforeEach(() => {
+        mocks.refundsCreate.mockResolvedValue({ id: 're_1', payment_intent: 'pi_1', amount: 1500 });
+      });
+
+      it('sends the payment intent, amount and idempotency key through verbatim', async () => {
+        await adapter.createRefund({
+          paymentIntentId: PI,
+          amountCents: cents(1500),
+          idempotencyKey: 'dispute-refund:d-1',
+        });
+
+        expect(mocks.refundsCreate).toHaveBeenCalledWith(
+          { payment_intent: 'pi_1', amount: 1500 },
+          { idempotencyKey: 'dispute-refund:d-1' },
+        );
+      });
+
+      it('logs the refund id', async () => {
+        await adapter.createRefund({
+          paymentIntentId: PI,
+          amountCents: cents(1500),
+          idempotencyKey: 'dispute-refund:d-1',
+        });
+
+        expect(logLog).toHaveBeenCalledWith(expect.stringContaining('re_1'));
+      });
+    });
+
+    describe('when stripe rejects with a card error', () => {
+      beforeEach(() => {
+        mocks.refundsCreate.mockRejectedValue(stripeFailure('StripeCardError'));
+      });
+
+      it('maps to stripe_request_rejected', async () => {
+        await expect(
+          adapter.createRefund({ paymentIntentId: PI, amountCents: cents(1500), idempotencyKey: 'dispute-refund:d-1' }),
+        ).rejects.toBeInstanceOf(StripeRejectedError);
+      });
+    });
+
+    describe('when stripe fails with a network error', () => {
+      beforeEach(() => {
+        mocks.refundsCreate.mockRejectedValue(stripeFailure('StripeAPIError'));
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(
+          adapter.createRefund({ paymentIntentId: PI, amountCents: cents(1500), idempotencyKey: 'dispute-refund:d-1' }),
+        ).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+  });
+
+  describe('when listing refunds for a payment intent', () => {
+    const PI = stripePaymentIntentId('pi_1');
+
+    describe('when a refund exists', () => {
+      beforeEach(() => {
+        mocks.refundsList.mockResolvedValue({ data: [{ id: 're_1' }] });
+      });
+
+      it('returns true and queries by payment intent', async () => {
+        await expect(adapter.hasRefund(PI)).resolves.toBe(true);
+
+        expect(mocks.refundsList).toHaveBeenCalledWith({ payment_intent: 'pi_1', limit: 1 });
+      });
+    });
+
+    describe('when no refund exists', () => {
+      beforeEach(() => {
+        mocks.refundsList.mockResolvedValue({ data: [] });
+      });
+
+      it('returns false', async () => {
+        await expect(adapter.hasRefund(PI)).resolves.toBe(false);
+      });
+    });
+
+    describe('when stripe fails with a network error', () => {
+      beforeEach(() => {
+        mocks.refundsList.mockRejectedValue(stripeFailure('StripeAPIError'));
+      });
+
+      it('maps to stripe_unavailable', async () => {
+        await expect(adapter.hasRefund(PI)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
     });
   });
 });

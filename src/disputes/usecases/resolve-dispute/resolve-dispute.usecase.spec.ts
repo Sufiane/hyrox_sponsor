@@ -1,0 +1,319 @@
+import { Logger } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { type MockInstance } from 'vitest';
+import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import { ConflictError, InvalidValueError, NotFoundError } from '../../../common/domain-error';
+import type { AuctionId, BidId, DisputeId } from '../../../common/ids';
+import { cents, type Cents } from '../../../common/money';
+import { stripePaymentIntentId, stripeTransferId } from '../../../common/stripe-ids';
+import { StripeGateway } from '../../../stripe/stripe-gateway';
+import type { ResolveDisputeInput } from './resolve-dispute-input';
+import { ResolveDisputeUsecase } from './resolve-dispute.usecase';
+import { ResolveDisputeUsecaseDb, type ResolveContext } from './resolve-dispute.usecase.db';
+
+const disputeIdValue = 'dispute-1' as DisputeId;
+const auctionIdValue = 'auction-1' as AuctionId;
+const bidIdValue = 'bid-1' as BidId;
+const capturedAmount: Cents = cents(15_000);
+const base: ResolveDisputeInput = { disputeId: disputeIdValue, decision: 'REFUND', resolutionNotes: null };
+
+function context(overrides: Partial<ResolveContext> = {}): ResolveContext {
+  return {
+    disputeId: disputeIdValue,
+    status: 'OPEN',
+    auctionId: auctionIdValue,
+    outcome: 'DISPUTED',
+    transferId: null,
+    wonBid: { bidId: bidIdValue, amountCents: capturedAmount },
+    captured: { paymentIntentId: stripePaymentIntentId('pi_123'), amountCents: capturedAmount },
+    hasRefunded: false,
+    proofStatus: null,
+    ...overrides,
+  };
+}
+
+describe('ResolveDisputeUsecase', () => {
+  let db: DeepMockProxy<ResolveDisputeUsecaseDb>;
+  let stripe: DeepMockProxy<StripeGateway>;
+  let usecase: ResolveDisputeUsecase;
+  let warn: MockInstance;
+  let error: MockInstance;
+
+  beforeEach(async () => {
+    warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    db = mockDeep<ResolveDisputeUsecaseDb>();
+    stripe = mockDeep<StripeGateway>();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        ResolveDisputeUsecase,
+        { provide: ResolveDisputeUsecaseDb, useValue: db },
+        { provide: StripeGateway, useValue: stripe },
+      ],
+    }).compile();
+    usecase = moduleRef.get(ResolveDisputeUsecase);
+    db.findResolveContext.mockResolvedValue(context());
+    stripe.createRefund.mockResolvedValue(undefined);
+    stripe.hasRefund.mockResolvedValue(false);
+    db.refund.mockResolvedValue({ resolved: true });
+    db.uphold.mockResolvedValue({ resolved: true });
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
+  describe('when the dispute does not exist', () => {
+    it('throws dispute_not_found and never touches stripe or the db write', async () => {
+      db.findResolveContext.mockResolvedValue(null);
+
+      await expect(usecase.execute(base)).rejects.toThrow(new NotFoundError('dispute_not_found'));
+      expect(stripe.createRefund).not.toHaveBeenCalled();
+      expect(db.refund).not.toHaveBeenCalled();
+      expect(db.uphold).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalled();
+    });
+  });
+
+  describe('when the dispute is already resolved', () => {
+    it.each(['RESOLVED_REFUND', 'RESOLVED_UPHELD'] as const)(
+      'throws dispute_already_resolved for %s',
+      async (status) => {
+        db.findResolveContext.mockResolvedValue(context({ status }));
+
+        await expect(usecase.execute(base)).rejects.toThrow(new ConflictError('dispute_already_resolved'));
+        expect(stripe.createRefund).not.toHaveBeenCalled();
+        expect(db.refund).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('when the auction outcome is not DISPUTED', () => {
+    it('throws dispute_not_actionable with an error log', async () => {
+      db.findResolveContext.mockResolvedValue(context({ outcome: 'REFUNDED' }));
+
+      await expect(usecase.execute(base)).rejects.toThrow(new ConflictError('dispute_not_actionable'));
+      expect(stripe.createRefund).not.toHaveBeenCalled();
+      expect(db.refund).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalled();
+    });
+  });
+
+  describe('when the decision is REFUND and the captured amount matches the won bid', () => {
+    it('calls stripe before the db write with the exact idempotency key', async () => {
+      await expect(usecase.execute(base)).resolves.toBeUndefined();
+
+      expect(stripe.createRefund).toHaveBeenCalledWith({
+        paymentIntentId: stripePaymentIntentId('pi_123'),
+        amountCents: 15_000,
+        idempotencyKey: 'dispute-refund:dispute-1',
+      });
+
+      const [stripeArgs] = stripe.createRefund.mock.calls[0];
+      const [refundArgs] = db.refund.mock.calls[0];
+
+      expect(refundArgs).toMatchObject({
+        disputeId: disputeIdValue,
+        auctionId: auctionIdValue,
+        bidId: bidIdValue,
+        paymentIntentId: stripePaymentIntentId('pi_123'),
+        amountCents: 15_000,
+        resolutionNotes: null,
+      });
+      expect(refundArgs.at).toBeInstanceOf(Date);
+
+      const stripeOrder = stripe.createRefund.mock.invocationCallOrder[0];
+      const refundOrder = db.refund.mock.invocationCallOrder[0];
+
+      expect(stripeOrder).toBeLessThan(refundOrder);
+      expect(stripeArgs).toBeDefined();
+    });
+
+    it('trims the resolution notes before the db write', async () => {
+      await usecase.execute({
+        disputeId: disputeIdValue,
+        decision: 'REFUND',
+        resolutionNotes: '  refunded the bidder  ',
+      });
+
+      const [refundArgs] = db.refund.mock.calls[0];
+
+      expect(refundArgs.resolutionNotes).toBe('refunded the bidder');
+    });
+
+    it('normalizes a blank resolution note to null', async () => {
+      await usecase.execute({ disputeId: disputeIdValue, decision: 'REFUND', resolutionNotes: '   ' });
+
+      const [refundArgs] = db.refund.mock.calls[0];
+
+      expect(refundArgs.resolutionNotes).toBeNull();
+    });
+
+    describe('when the db resolve misses', () => {
+      it('re-reads the context and reports the terminal state', async () => {
+        db.refund.mockResolvedValue({ resolved: false });
+        db.findResolveContext
+          .mockResolvedValueOnce(context())
+          .mockResolvedValueOnce(context({ status: 'RESOLVED_REFUND' }));
+
+        await expect(usecase.execute(base)).rejects.toThrow(new ConflictError('dispute_already_resolved'));
+      });
+    });
+  });
+
+  describe('when the stripe refund fails', () => {
+    it('propagates the error with zero db writes', async () => {
+      stripe.createRefund.mockRejectedValue(new Error('stripe unavailable'));
+
+      await expect(usecase.execute(base)).rejects.toThrow('stripe unavailable');
+      expect(db.refund).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the captured amount does not match the won bid', () => {
+    it('throws captured_amount_mismatch without calling stripe', async () => {
+      db.findResolveContext.mockResolvedValue(
+        context({ captured: { paymentIntentId: stripePaymentIntentId('pi_123'), amountCents: cents(10_000) } }),
+      );
+
+      await expect(usecase.execute(base)).rejects.toThrow(new InvalidValueError('captured_amount_mismatch'));
+      expect(stripe.createRefund).not.toHaveBeenCalled();
+      expect(db.refund).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalled();
+    });
+  });
+
+  describe('when the captured escrow row is missing', () => {
+    it('throws captured_amount_mismatch without calling stripe', async () => {
+      db.findResolveContext.mockResolvedValue(context({ captured: null }));
+
+      await expect(usecase.execute(base)).rejects.toThrow(new InvalidValueError('captured_amount_mismatch'));
+      expect(stripe.createRefund).not.toHaveBeenCalled();
+      expect(db.refund).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalled();
+    });
+  });
+
+  describe('when the won bid is missing', () => {
+    it('throws captured_amount_mismatch without calling stripe', async () => {
+      db.findResolveContext.mockResolvedValue(context({ wonBid: null }));
+
+      await expect(usecase.execute(base)).rejects.toThrow(new InvalidValueError('captured_amount_mismatch'));
+      expect(stripe.createRefund).not.toHaveBeenCalled();
+      expect(db.refund).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when a stripe transfer already exists', () => {
+    it('throws dispute_refund_blocked without calling stripe', async () => {
+      db.findResolveContext.mockResolvedValue(context({ transferId: stripeTransferId('tr_123') }));
+
+      await expect(usecase.execute(base)).rejects.toThrow(new ConflictError('dispute_refund_blocked'));
+      expect(stripe.createRefund).not.toHaveBeenCalled();
+      expect(db.refund).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalled();
+    });
+  });
+
+  describe('when the decision is UPHOLD and the proof is approved', () => {
+    it('restores the auction to PROOF_APPROVED without touching stripe', async () => {
+      db.findResolveContext.mockResolvedValue(context({ proofStatus: 'APPROVED' }));
+
+      await expect(
+        usecase.execute({ disputeId: disputeIdValue, decision: 'UPHOLD', resolutionNotes: 'proof checks out' }),
+      ).resolves.toBeUndefined();
+
+      const [upholdArgs] = db.uphold.mock.calls[0];
+
+      expect(upholdArgs).toMatchObject({
+        disputeId: disputeIdValue,
+        auctionId: auctionIdValue,
+        outcome: 'PROOF_APPROVED',
+        resolutionNotes: 'proof checks out',
+      });
+      expect(upholdArgs.at).toBeInstanceOf(Date);
+      expect(stripe.createRefund).not.toHaveBeenCalled();
+      expect(db.refund).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the decision is UPHOLD and the proof is not approved', () => {
+    it.each(['PENDING', 'REJECTED', null] as const)(
+      'restores the auction to AWAITING_PROOF for proof %s',
+      async (proofStatus) => {
+        db.findResolveContext.mockResolvedValue(context({ proofStatus }));
+
+        await usecase.execute({ disputeId: disputeIdValue, decision: 'UPHOLD', resolutionNotes: null });
+
+        const [upholdArgs] = db.uphold.mock.calls[0];
+
+        expect(upholdArgs.outcome).toBe('AWAITING_PROOF');
+        expect(stripe.createRefund).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('when the uphold db call misses', () => {
+    it('re-reads the context and reports the terminal state', async () => {
+      db.uphold.mockResolvedValue({ resolved: false });
+      db.findResolveContext
+        .mockResolvedValueOnce(context())
+        .mockResolvedValueOnce(context({ status: 'RESOLVED_UPHELD' }));
+
+      await expect(
+        usecase.execute({ disputeId: disputeIdValue, decision: 'UPHOLD', resolutionNotes: null }),
+      ).rejects.toThrow(new ConflictError('dispute_already_resolved'));
+    });
+  });
+
+  describe('when a refunded ledger row already exists', () => {
+    it('throws dispute_refund_blocked without calling stripe or the db', async () => {
+      db.findResolveContext.mockResolvedValue(context({ hasRefunded: true }));
+
+      await expect(
+        usecase.execute({ disputeId: disputeIdValue, decision: 'UPHOLD', resolutionNotes: null }),
+      ).rejects.toThrow(new ConflictError('dispute_refund_blocked'));
+      expect(stripe.hasRefund).not.toHaveBeenCalled();
+      expect(db.uphold).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalled();
+    });
+  });
+
+  describe('when a stripe refund already exists', () => {
+    it('throws dispute_refund_blocked without calling the db', async () => {
+      stripe.hasRefund.mockResolvedValue(true);
+
+      await expect(
+        usecase.execute({ disputeId: disputeIdValue, decision: 'UPHOLD', resolutionNotes: null }),
+      ).rejects.toThrow(new ConflictError('dispute_refund_blocked'));
+      expect(stripe.hasRefund).toHaveBeenCalledWith(stripePaymentIntentId('pi_123'));
+      expect(db.uphold).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalled();
+    });
+  });
+
+  describe('when the uphold tx reports a refund race', () => {
+    it('throws dispute_refund_blocked', async () => {
+      db.uphold.mockResolvedValue({ resolved: false, blocked: true });
+
+      await expect(
+        usecase.execute({ disputeId: disputeIdValue, decision: 'UPHOLD', resolutionNotes: null }),
+      ).rejects.toThrow(new ConflictError('dispute_refund_blocked'));
+      expect(error).toHaveBeenCalled();
+    });
+  });
+
+  describe('when the addressed dispute was already upheld and the auction was re-disputed', () => {
+    it('throws dispute_already_resolved for the terminal dispute id', async () => {
+      db.findResolveContext.mockResolvedValue(context({ status: 'RESOLVED_UPHELD', outcome: 'DISPUTED' }));
+
+      await expect(
+        usecase.execute({ disputeId: disputeIdValue, decision: 'REFUND', resolutionNotes: null }),
+      ).rejects.toThrow(new ConflictError('dispute_already_resolved'));
+      expect(stripe.createRefund).not.toHaveBeenCalled();
+      expect(db.refund).not.toHaveBeenCalled();
+    });
+  });
+});

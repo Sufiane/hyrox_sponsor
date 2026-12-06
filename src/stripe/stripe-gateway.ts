@@ -132,6 +132,12 @@ export type CreateTransferInput = {
 export type TransferCreation =
   { outcome: 'transferred'; transferId: StripeTransferId } | { outcome: 'destination_not_ready'; reason: string };
 
+export type CreateRefundInput = {
+  paymentIntentId: StripePaymentIntentId;
+  amountCents: Cents;
+  idempotencyKey: string;
+};
+
 export abstract class StripeGateway {
   abstract createExpressAccount(input: CreateExpressAccountInput): Promise<ConnectAccountSnapshot>;
   abstract createOnboardingLink(accountId: StripeConnectAccountId): Promise<OnboardingLink>;
@@ -146,6 +152,8 @@ export abstract class StripeGateway {
   abstract chargeSavedCard(input: ChargeSavedCardInput): Promise<CardCharge>;
   abstract retrieveRecoveryIntent(paymentIntentId: StripePaymentIntentId): Promise<RecoveryIntent>;
   abstract createTransfer(input: CreateTransferInput): Promise<TransferCreation>;
+  abstract createRefund(input: CreateRefundInput): Promise<void>;
+  abstract hasRefund(paymentIntentId: StripePaymentIntentId): Promise<boolean>;
   abstract findTransferForAuction(auctionId: AuctionId): Promise<StripeTransferId | null>;
   abstract constructWebhookEvent(rawBody: Buffer, signature: string, channel: WebhookChannel): StripeEvent;
 }

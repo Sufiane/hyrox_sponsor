@@ -9,6 +9,7 @@ export type BidderId = Brand<string, 'BidderId'>;
 export type RaceEntryId = Brand<string, 'RaceEntryId'>;
 export type RaceResultId = Brand<string, 'RaceResultId'>;
 export type SponsorshipProofId = Brand<string, 'SponsorshipProofId'>;
+export type DisputeId = Brand<string, 'DisputeId'>;
 export type StaffId = Brand<string, 'StaffId'>;
 export type StaffRefreshTokenId = Brand<string, 'StaffRefreshTokenId'>;
 
@@ -42,6 +43,10 @@ export function raceEntryId(value: string): RaceEntryId {
 
 export function sponsorshipProofId(value: string): SponsorshipProofId {
   return validatedId(value, 'sponsorship_proof_id_invalid') as SponsorshipProofId;
+}
+
+export function disputeId(value: string): DisputeId {
+  return validatedId(value, 'dispute_id_invalid') as DisputeId;
 }
 
 export function staffId(value: string): StaffId {
