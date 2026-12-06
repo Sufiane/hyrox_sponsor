@@ -16,6 +16,11 @@ export type AthleteRow = Athlete & {
 };
 export type AthleteWithCredentials = AthleteRow & { passwordHash: PasswordHash };
 
+export type UpsertPendingRegistrationResult = {
+  outcome: 'created' | 'pending_updated' | 'already_verified';
+  athlete: AthleteWithCredentials;
+};
+
 @Injectable()
 export class AthleteDb {
   constructor(private readonly prisma: PrismaService) {}
@@ -51,6 +56,44 @@ export class AthleteDb {
 
       throw error;
     }
+  }
+
+  async upsertPendingRegistration(data: {
+    name: string;
+    email: NormalizedEmail;
+    passwordHash: PasswordHash;
+    adultAttestedAt: Date;
+    tosAcceptedAt: Date;
+    tosVersion: TosVersion;
+  }): Promise<UpsertPendingRegistrationResult> {
+    try {
+      const athlete = await this.prisma.athlete.create({ data: { ...data, isAdult: true } });
+
+      return { outcome: 'created', athlete: this.toRow(athlete) as AthleteWithCredentials };
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === UNIQUE_VIOLATION)) {
+        throw error;
+      }
+    }
+
+    const updated = await this.prisma.athlete.updateMany({
+      where: { email: data.email, emailVerifiedAt: null },
+      data: {
+        name: data.name,
+        passwordHash: data.passwordHash,
+        adultAttestedAt: data.adultAttestedAt,
+        tosAcceptedAt: data.tosAcceptedAt,
+        tosVersion: data.tosVersion,
+      },
+    });
+
+    const athlete = await this.prisma.athlete.findUnique({ where: { email: data.email } });
+
+    if (updated.count === 1) {
+      return { outcome: 'pending_updated', athlete: this.toRow(athlete) as AthleteWithCredentials };
+    }
+
+    return { outcome: 'already_verified', athlete: this.toRow(athlete) as AthleteWithCredentials };
   }
 
   async setStripeConnectAccountIdIfUnset(id: AthleteId, accountId: StripeConnectAccountId): Promise<AthleteRow | null> {

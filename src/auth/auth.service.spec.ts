@@ -182,7 +182,13 @@ describe('AuthService', () => {
 
       it('returns the public athlete and a token pair', async () => {
         expect(await service.signup(input)).toEqual({
-          athlete: { id: 'athlete-1', name: 'Jamie Lee', email: 'jamie@example.com', isAdult: true },
+          athlete: {
+            id: 'athlete-1',
+            name: 'Jamie Lee',
+            email: 'jamie@example.com',
+            isAdult: true,
+            emailVerified: false,
+          },
           accessToken: 'access-jwt',
           refreshToken: 'new-refresh-token',
           expiresIn: 900,
@@ -277,7 +283,13 @@ describe('AuthService', () => {
 
       it('returns the public athlete and a token pair', async () => {
         expect(await service.login(input)).toEqual({
-          athlete: { id: 'athlete-1', name: 'Jamie Lee', email: 'jamie@example.com', isAdult: true },
+          athlete: {
+            id: 'athlete-1',
+            name: 'Jamie Lee',
+            email: 'jamie@example.com',
+            isAdult: true,
+            emailVerified: false,
+          },
           accessToken: 'access-jwt',
           refreshToken: 'new-refresh-token',
           expiresIn: 900,
