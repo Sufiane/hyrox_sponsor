@@ -47,7 +47,15 @@ describe('MaterializeAuctionsUsecaseDb', () => {
       await db.findCandidates(now, 'entry-0' as RaceEntryId, 100);
 
       expect(prisma.raceEntry.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ cursor: { id: 'entry-0' }, skip: 1 }),
+        expect.objectContaining({
+          where: {
+            verificationStatus: 'VERIFIED',
+            auctions: { none: {} },
+            raceDate: { gt: now },
+            athlete: { isBanned: false },
+            id: { gt: 'entry-0' },
+          },
+        }),
       );
     });
 
