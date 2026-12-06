@@ -22,6 +22,7 @@ function athleteRow(overrides: Partial<AthleteRow> = {}): AthleteRow {
     email: 'jamie@example.com',
     isAdult: true,
     isBanned: false,
+    emailVerifiedAt: new Date(),
     stripeConnectAccountId: null,
     stripeConnectDetailsSubmitted: false,
     stripeConnectPayoutsEnabled: false,
@@ -85,6 +86,16 @@ describe('ConnectService', () => {
 
         await expect(service.createOnboardingLink(athleteId)).rejects.toThrow(new ForbiddenError('athlete_not_adult'));
         expect(gateway.createExpressAccount).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the athlete email is not verified', () => {
+      it('throws email_not_verified and makes zero gateway calls', async () => {
+        athletes.findById.mockResolvedValue(athleteRow({ emailVerifiedAt: null }));
+
+        await expect(service.createOnboardingLink(athleteId)).rejects.toThrow(new ForbiddenError('email_not_verified'));
+        expect(gateway.createExpressAccount).not.toHaveBeenCalled();
+        expect(gateway.createOnboardingLink).not.toHaveBeenCalled();
       });
     });
 

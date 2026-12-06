@@ -80,7 +80,11 @@ describe.skipIf(!reachable)('ConnectService (postgres)', () => {
 
   describe('when link requests for one athlete run concurrently', () => {
     it('stores exactly one account id and links every request to it', async () => {
-      const athlete = await createAthlete(prisma, { isAdult: true, adultAttestedAt: new Date() });
+      const athlete = await createAthlete(prisma, {
+        isAdult: true,
+        adultAttestedAt: new Date(),
+        emailVerifiedAt: new Date(),
+      });
       const athleteId = athlete.id as AthleteId;
 
       await Promise.all(Array.from({ length: CONCURRENT_REQUESTS }, () => service.createOnboardingLink(athleteId)));
