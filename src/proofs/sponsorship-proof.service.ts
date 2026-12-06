@@ -92,8 +92,4 @@ export class SponsorshipProofService {
   reviewProof(input: ReviewProofInput): Promise<void> {
     return this.reviewProofUsecase.execute(input);
   }
-
-  findExpirable(now: Date, after: AuctionId | null, take: number): Promise<AuctionId[]> {
-    return this.db.findExpirable(now, after, take);
-  }
 }

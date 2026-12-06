@@ -4,6 +4,7 @@ import { instantAtLocalMidnight } from '../common/zoned-time';
 export const OPEN_DAYS_BEFORE_RACE = 12;
 export const CLOSE_DAYS_BEFORE_RACE = 5;
 export const PROOF_WINDOW_HOURS = 48;
+export const PROOF_REJECTION_GRACE_HOURS = 24;
 
 const MILLIS_PER_HOUR = 3_600_000;
 const MILLIS_PER_DAY = 86_400_000;
@@ -23,4 +24,10 @@ export function auctionWindow(raceLocalDate: Date, timezone: IanaTimezone): Auct
 
 export function proofDeadline(raceDate: Date): Date {
   return new Date(raceDate.getTime() + PROOF_WINDOW_HOURS * MILLIS_PER_HOUR);
+}
+
+export function proofDeadlineAfterRejection(currentDeadlineAt: Date, reviewedAt: Date): Date {
+  const extended = new Date(reviewedAt.getTime() + PROOF_REJECTION_GRACE_HOURS * MILLIS_PER_HOUR);
+
+  return extended.getTime() > currentDeadlineAt.getTime() ? extended : currentDeadlineAt;
 }

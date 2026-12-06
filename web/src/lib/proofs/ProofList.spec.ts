@@ -10,10 +10,13 @@ const PAST = '2026-12-04T12:00:00.000Z';
 function item(overrides: Partial<OwnProof> = {}): OwnProof {
   return {
     auctionId: 'a1',
+    outcome: 'AWAITING_PROOF',
     zone: 'LEFT_PEC',
     raceName: 'Hyrox London',
     raceDate: '2026-12-01T09:00:00.000Z',
     proofDeadlineAt: FUTURE,
+    processingFeeCents: null,
+    refundCents: null,
     proof: null,
     ...overrides,
   };
@@ -85,6 +88,46 @@ describe('ProofList', () => {
       renderList([item({ proof: submission('APPROVED') })]);
 
       expect(screen.getByText('Approved')).toBeInTheDocument();
+      expect(screen.queryByLabelText(/photo or video/i)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when the auction expired without a proof', () => {
+    beforeEach(() =>
+      renderList([
+        item({
+          outcome: 'FORFEITED_FEE',
+          proofDeadlineAt: PAST,
+          processingFeeCents: 59,
+          refundCents: 941,
+        }),
+      ]),
+    );
+
+    it('shows the refunded badge with the retained fee', () => {
+      expect(screen.getByText(/Refunded — \$0\.59 processing fee retained/)).toBeInTheDocument();
+      expect(screen.queryByText('Proof needed')).not.toBeInTheDocument();
+    });
+
+    it('shows no upload form', () => {
+      expect(screen.queryByLabelText(/photo or video/i)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when the auction expired without fee data', () => {
+    beforeEach(() =>
+      renderList([
+        item({
+          outcome: 'FORFEITED_FEE',
+          proofDeadlineAt: PAST,
+          processingFeeCents: null,
+          refundCents: null,
+        }),
+      ]),
+    );
+
+    it('shows the refunded badge without an amount and no form', () => {
+      expect(screen.getByText('Refunded')).toBeInTheDocument();
       expect(screen.queryByLabelText(/photo or video/i)).not.toBeInTheDocument();
     });
   });

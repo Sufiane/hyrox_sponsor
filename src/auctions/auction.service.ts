@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { AuctionId } from '../common/ids';
 import { AuctionDb } from './auction.db';
 import { CloseAuctionsUsecase, type CloseTotals } from './usecases/close-auctions/close-auctions.usecase';
+import { ExpireProofsUsecase, type ExpiryTotals } from './usecases/expire-proofs/expire-proofs.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
 import { PayoutAuctionsUsecase, type PayoutTotals } from './usecases/payout-auctions/payout-auctions.usecase';
@@ -25,12 +26,16 @@ export type LifecycleTickResult = {
   recoveryDeferred: number;
   paidOut: number;
   payoutDeferred: number;
+  remindersSent: number;
+  forfeited: number;
+  expiryDeferred: number;
 };
 
 const NO_CLOSES: CloseTotals = { won: 0, noSale: 0 };
 const NO_SETTLEMENTS: SettleTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0 };
 const NO_RESOLUTIONS: ResolveTotals = { recovered: 0, expired: 0, handedOver: 0, deferred: 0 };
 const NO_PAYOUTS: PayoutTotals = { paidOut: 0, deferred: 0 };
+const NO_EXPIRY: ExpiryTotals = { remindersSent: 0, forfeited: 0, deferred: 0 };
 
 type AuctionRecord = NonNullable<Awaited<ReturnType<AuctionDb['findById']>>>;
 
@@ -46,6 +51,7 @@ export class AuctionService {
     private readonly settleAuctions: SettleAuctionsUsecase,
     private readonly resolvePaymentActions: ResolvePaymentActionsUsecase,
     private readonly payoutAuctions: PayoutAuctionsUsecase,
+    private readonly expireProofs: ExpireProofsUsecase,
   ) {}
 
   async getById(id: AuctionId): Promise<AuctionRecord> {
@@ -61,11 +67,12 @@ export class AuctionService {
   }
 
   async runLifecycleTick(now: Date): Promise<LifecycleTickResult> {
-    const [creation, ending, resolution, payouts] = await Promise.all([
+    const [creation, ending, resolution, payouts, expiry] = await Promise.all([
       this.materializeThenOpen(now),
       this.closeThenSettle(now),
       this.guarded('resolve', () => this.resolvePaymentActions.execute(now), NO_RESOLUTIONS),
       this.guarded('payout', () => this.payoutAuctions.execute(now), NO_PAYOUTS),
+      this.guarded('expiry', () => this.expireProofs.execute(now), NO_EXPIRY),
     ]);
 
     return {
@@ -82,6 +89,9 @@ export class AuctionService {
       recoveryDeferred: resolution.deferred,
       paidOut: payouts.paidOut,
       payoutDeferred: payouts.deferred,
+      remindersSent: expiry.remindersSent,
+      forfeited: expiry.forfeited,
+      expiryDeferred: expiry.deferred,
     };
   }
 

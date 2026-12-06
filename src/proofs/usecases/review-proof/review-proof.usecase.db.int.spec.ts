@@ -40,6 +40,20 @@ describe.skipIf(!reachable)('ReviewProofUsecaseDb (postgres)', () => {
     return { auctionId: auction.id as AuctionId, mediaKey };
   }
 
+  async function pendingProofWithDeadline(proofDeadlineAt: Date): Promise<{
+    auctionId: AuctionId;
+    mediaKey: SponsorshipProofKey;
+  }> {
+    const auction = await createAuction(database.prisma, { outcome: 'AWAITING_PROOF', proofDeadlineAt });
+    const mediaKey = sponsorshipProofKey(`sponsorship-proofs/${auction.id}/0b8f6f3e-6a8c-4a6e-9a43-2f3b1d0b9c11.jpg`);
+
+    await database.prisma.sponsorshipProof.create({
+      data: { auctionId: auction.id, mediaKey, mediaKind: 'PHOTO', contentType: 'image/jpeg', sizeBytes: 10 },
+    });
+
+    return { auctionId: auction.id as AuctionId, mediaKey };
+  }
+
   describe('approve', () => {
     describe('when the proof is pending and the auction awaits proof', () => {
       it('approves the proof and moves the auction to PROOF_APPROVED', async () => {
@@ -118,6 +132,40 @@ describe.skipIf(!reachable)('ReviewProofUsecaseDb (postgres)', () => {
         expect(count).toBe(1);
         expect(proof).toMatchObject({ reviewStatus: 'REJECTED', rejectionReason: 'blurry' });
         expect(auction.outcome).toBe('AWAITING_PROOF');
+      });
+    });
+
+    describe('when reviewedAt plus 24 hours is later than the deadline', () => {
+      it('moves the deadline to reviewedAt plus 24 hours in the same transaction', async () => {
+        const reviewedAt = new Date('2026-10-03T12:00:00Z');
+        const deadline = new Date('2026-10-01T12:00:00Z');
+        const { auctionId, mediaKey } = await pendingProofWithDeadline(deadline);
+
+        await expect(
+          db.reject({ auctionId, reviewedMediaKey: mediaKey, reviewerId, reason: 'blurry', at: reviewedAt }),
+        ).resolves.toBe(1);
+
+        const proof = await database.prisma.sponsorshipProof.findUniqueOrThrow({ where: { auctionId } });
+        const auction = await database.prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(proof.reviewStatus).toBe('REJECTED');
+        expect(auction.proofDeadlineAt?.toISOString()).toBe('2026-10-04T12:00:00.000Z');
+      });
+    });
+
+    describe('when the deadline is already later', () => {
+      it('never shortens the deadline', async () => {
+        const reviewedAt = new Date('2026-10-03T12:00:00Z');
+        const deadline = new Date('2026-10-10T12:00:00Z');
+        const { auctionId, mediaKey } = await pendingProofWithDeadline(deadline);
+
+        await expect(
+          db.reject({ auctionId, reviewedMediaKey: mediaKey, reviewerId, reason: 'blurry', at: reviewedAt }),
+        ).resolves.toBe(1);
+
+        const auction = await database.prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(auction.proofDeadlineAt?.toISOString()).toBe('2026-10-10T12:00:00.000Z');
       });
     });
 

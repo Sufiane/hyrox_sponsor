@@ -171,6 +171,10 @@ In the same tick a payout step (HYR-14) pays out `PROOF_APPROVED` auctions: it t
 
 Monitoring (HYR-25): alert on `PAYMENT_PENDING` auctions closed more than 1 h ago, on `settlement_attempts >= 3`, and on `Auction <id> settlement deferred` error logs. Also alert on `outcome = 'PROOF_APPROVED'` with `updatedAt` more than 24 h old, on `payout_attempts >= 3`, and on `Auction <id> payout deferred` / `payout blocked` error logs. The tick log line includes `paid`, `paymentFailed`, `settlementDeferred`, `paidOut` and `payoutDeferred`.
 
+In the same tick an expiry step (HYR-15) handles `AWAITING_PROOF` auctions: it reminds the athlete once 12 h before `proofDeadlineAt` (`proof_deadline_reminder_athlete`, claimed via `proof_reminder_sent_at`), and past the deadline with no accepted proof it refunds the bidder through a partial Stripe refund (idempotency key `trial-refund:<pi>`, fee `min(gross, round(2.9% * gross) + 30c)` retained), writes `FORFEITED_FEE` + `processingFeeCents` + one `REFUNDED` escrow row + one `Strike` (`proof_missed_deadline`), and emails both parties (`proof_expired_refund_bidder` / `proof_expired_refund_athlete`). `PENDING` proofs are never expired. A staff rejection extends the deadline by 24 h from the review time (never shorter, `PROOF_REJECTION_GRACE_HOURS`), so the athlete can resubmit. Transient errors leave the auction `AWAITING_PROOF` under a 5-minute lease (`expiry_claimed_at`, `expiry_attempts`) and it is retried after the lease lapses. `GET /athlete/proofs` includes `FORFEITED_FEE` auctions with `outcome`, `processingFeeCents` and `refundCents`.
+
+Monitoring (HYR-25): alert on `expiry_attempts >= 3`, on `Auction <id> expiry deferred` error logs, and on `AWAITING_PROOF` auctions past the deadline with a `PENDING` proof (refund blocked). The tick log line also includes `remindersSent`, `forfeited` and `expiryDeferred`.
+
 - Set `AUCTION_SCHEDULER_ENABLED=false` on replicas or local workspaces that should not tick (default `true`). If it is disabled everywhere, auctions silently stall; each tick that changes something logs its counts.
 - Spec: `docs/specs/2026-10-09-auction-scheduling-design.md`.
 
