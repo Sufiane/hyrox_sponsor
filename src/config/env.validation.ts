@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { Transform, Type, plainToInstance } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -23,6 +24,8 @@ const DEFAULT_PORT = 3000;
 const MAX_PORT = 65_535;
 const DEFAULT_TRUST_PROXY_HOPS = 0;
 const MAX_TRUST_PROXY_HOPS = 10;
+const DEFAULT_EMAIL_VERIFICATION_TTL_SECONDS = 86_400;
+const MIN_EMAIL_VERIFICATION_TTL_SECONDS = 60;
 
 export class EnvironmentVariables {
   @IsString()
@@ -151,6 +154,27 @@ export class EnvironmentVariables {
   })
   @IsBoolean()
   AUCTION_SCHEDULER_ENABLED: boolean = true;
+
+  @IsIn(['log', 'resend'])
+  MAIL_PROVIDER: 'log' | 'resend' = 'log';
+
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  MAIL_FROM?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^re_.+/)
+  MAIL_RESEND_API_KEY?: string;
+
+  @IsUrl({ require_tld: false })
+  WEB_BASE_URL!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(MIN_EMAIL_VERIFICATION_TTL_SECONDS)
+  EMAIL_VERIFICATION_TTL_SECONDS: number = DEFAULT_EMAIL_VERIFICATION_TTL_SECONDS;
 }
 
 export function validateEnv(raw: Record<string, unknown>): EnvironmentVariables {
@@ -179,6 +203,24 @@ export function validateEnv(raw: Record<string, unknown>): EnvironmentVariables 
 
   if (env.STRIPE_PLATFORM_WEBHOOK_SECRET === env.STRIPE_CONNECT_WEBHOOK_SECRET) {
     new Logger('Env').error('stripe_webhook_secrets_must_differ');
+
+    throw new Error('env_invalid');
+  }
+
+  if (env.WEB_BASE_URL.endsWith('/')) {
+    new Logger('Env').error('Invalid environment variables: WEB_BASE_URL');
+
+    throw new Error('env_invalid');
+  }
+
+  if (env.MAIL_PROVIDER === 'resend' && env.MAIL_FROM == null) {
+    new Logger('Env').error('Invalid environment variables: MAIL_FROM');
+
+    throw new Error('env_invalid');
+  }
+
+  if (env.MAIL_PROVIDER === 'resend' && env.MAIL_RESEND_API_KEY == null) {
+    new Logger('Env').error('Invalid environment variables: MAIL_RESEND_API_KEY');
 
     throw new Error('env_invalid');
   }

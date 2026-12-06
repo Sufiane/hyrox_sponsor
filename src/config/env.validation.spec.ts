@@ -24,6 +24,7 @@ const validEnv = {
   STAFF_JWT_SECRET: staffSecret,
   BIDDER_JWT_SECRET: bidderSecret,
   DATABASE_URL: databaseUrl,
+  WEB_BASE_URL: 'http://localhost:5173',
   ...storageEnv,
   ...stripeEnv,
 };
@@ -366,6 +367,151 @@ describe('validateEnv AUCTION_SCHEDULER_ENABLED', () => {
   describe('when set to anything else', () => {
     it('rejects the env', () => {
       expect(() => validateEnv({ ...validEnv, AUCTION_SCHEDULER_ENABLED: 'yes' })).toThrow('env_invalid');
+    });
+  });
+});
+
+describe('validateEnv MAIL_PROVIDER', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('when MAIL_PROVIDER is log', () => {
+    it('defaults to log when unset', () => {
+      expect(validateEnv(validEnv).MAIL_PROVIDER).toBe('log');
+    });
+
+    it('accepts an explicit log provider', () => {
+      expect(validateEnv({ ...validEnv, MAIL_PROVIDER: 'log' }).MAIL_PROVIDER).toBe('log');
+    });
+  });
+
+  describe('when MAIL_PROVIDER is resend without MAIL_FROM', () => {
+    it('throws env_invalid', () => {
+      const raw: Record<string, unknown> = { ...validEnv, MAIL_PROVIDER: 'resend', MAIL_RESEND_API_KEY: 're_test_key' };
+
+      delete raw.MAIL_FROM;
+
+      expect(() => validateEnv(raw)).toThrow('env_invalid');
+    });
+  });
+
+  describe('when MAIL_PROVIDER is resend without MAIL_RESEND_API_KEY', () => {
+    it('throws env_invalid', () => {
+      const raw: Record<string, unknown> = {
+        ...validEnv,
+        MAIL_PROVIDER: 'resend',
+        MAIL_FROM: 'Hyrox <no-reply@example.com>',
+      };
+
+      delete raw.MAIL_RESEND_API_KEY;
+
+      expect(() => validateEnv(raw)).toThrow('env_invalid');
+    });
+
+    it('does not log the missing-key value', () => {
+      const error = vi.spyOn(Logger.prototype, 'error');
+
+      expect(() =>
+        validateEnv({ ...validEnv, MAIL_PROVIDER: 'resend', MAIL_FROM: 'Hyrox <no-reply@example.com>' }),
+      ).toThrow('env_invalid');
+      expect(JSON.stringify(error.mock.calls)).not.toContain('re_test_key');
+    });
+  });
+
+  describe('when MAIL_PROVIDER is resend with MAIL_FROM and MAIL_RESEND_API_KEY', () => {
+    it('accepts the env', () => {
+      const env = validateEnv({
+        ...validEnv,
+        MAIL_PROVIDER: 'resend',
+        MAIL_FROM: 'Hyrox <no-reply@example.com>',
+        MAIL_RESEND_API_KEY: 're_test_key',
+      });
+
+      expect(env.MAIL_PROVIDER).toBe('resend');
+      expect(env.MAIL_FROM).toBe('Hyrox <no-reply@example.com>');
+    });
+  });
+
+  describe('when MAIL_PROVIDER is not log or resend', () => {
+    it('throws env_invalid', () => {
+      expect(() => validateEnv({ ...validEnv, MAIL_PROVIDER: 'ses' })).toThrow('env_invalid');
+    });
+  });
+
+  describe('when MAIL_RESEND_API_KEY is malformed', () => {
+    it('throws env_invalid', () => {
+      expect(() => validateEnv({ ...validEnv, MAIL_RESEND_API_KEY: 'not-a-key' })).toThrow('env_invalid');
+    });
+  });
+});
+
+describe('validateEnv WEB_BASE_URL', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('when WEB_BASE_URL is missing or invalid', () => {
+    it('throws env_invalid when missing', () => {
+      const raw: Record<string, unknown> = { ...validEnv };
+
+      delete raw.WEB_BASE_URL;
+
+      expect(() => validateEnv(raw)).toThrow('env_invalid');
+    });
+
+    it.each(['', 'not a url'])('throws env_invalid for %j', (url) => {
+      expect(() => validateEnv({ ...validEnv, WEB_BASE_URL: url })).toThrow('env_invalid');
+    });
+  });
+
+  describe('when WEB_BASE_URL has a trailing slash', () => {
+    it('throws env_invalid', () => {
+      expect(() => validateEnv({ ...validEnv, WEB_BASE_URL: 'http://localhost:5173/' })).toThrow('env_invalid');
+    });
+  });
+
+  describe('when WEB_BASE_URL is a valid URL without a trailing slash', () => {
+    it('returns it', () => {
+      expect(validateEnv(validEnv).WEB_BASE_URL).toBe('http://localhost:5173');
+    });
+  });
+});
+
+describe('validateEnv EMAIL_VERIFICATION_TTL_SECONDS', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('when EMAIL_VERIFICATION_TTL_SECONDS is unset', () => {
+    it('defaults to 86400', () => {
+      expect(validateEnv(validEnv).EMAIL_VERIFICATION_TTL_SECONDS).toBe(86_400);
+    });
+  });
+
+  describe('when EMAIL_VERIFICATION_TTL_SECONDS is set', () => {
+    it('parses it', () => {
+      expect(validateEnv({ ...validEnv, EMAIL_VERIFICATION_TTL_SECONDS: '3600' }).EMAIL_VERIFICATION_TTL_SECONDS).toBe(
+        3600,
+      );
+    });
+  });
+
+  describe('when EMAIL_VERIFICATION_TTL_SECONDS is below the minimum', () => {
+    it('throws env_invalid', () => {
+      expect(() => validateEnv({ ...validEnv, EMAIL_VERIFICATION_TTL_SECONDS: '59' })).toThrow('env_invalid');
     });
   });
 });
