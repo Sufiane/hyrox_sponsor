@@ -26,7 +26,13 @@ function bearer(token: string): { headers: { authorization: string }; staffId?: 
 describe('token isolation between athlete and staff guards', () => {
   const staffId = 'staff-1' as StaffId;
   const athleteId = 'athlete-1' as AthleteId;
-  const athleteConfig: AuthConfig = { jwtSecret: 'a'.repeat(32), accessTtlSeconds: 900, refreshTtlSeconds: 3600 };
+  const athleteConfig: AuthConfig = {
+    jwtSecret: 'a'.repeat(32),
+    accessTtlSeconds: 900,
+    refreshTtlSeconds: 3600,
+    webBaseUrl: 'http://localhost:5173',
+    emailVerificationTtlSeconds: 86_400,
+  };
   const staffSecret = 'b'.repeat(32);
   const staffConfig: StaffAuthConfig = { accessTtlSeconds: 900, refreshTtlSeconds: 3600 };
   let athleteTokens: TokenService;

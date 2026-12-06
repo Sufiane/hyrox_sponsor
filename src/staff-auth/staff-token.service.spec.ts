@@ -83,7 +83,13 @@ describe('StaffTokenService', () => {
 
     describe('when the token comes from the athlete TokenService', () => {
       it('throws invalid_token', async () => {
-        const athleteConfig: AuthConfig = { jwtSecret: 'a'.repeat(32), accessTtlSeconds: 900, refreshTtlSeconds: 3600 };
+        const athleteConfig: AuthConfig = {
+          jwtSecret: 'a'.repeat(32),
+          accessTtlSeconds: 900,
+          refreshTtlSeconds: 3600,
+          webBaseUrl: 'http://localhost:5173',
+          emailVerificationTtlSeconds: 86_400,
+        };
         const athleteTokens = new TokenService(new JwtService({ secret: athleteConfig.jwtSecret }), athleteConfig);
         const token = await athleteTokens.signAccessToken('athlete-1' as AthleteId);
 
@@ -146,7 +152,13 @@ describe('StaffTokenService', () => {
 
   describe('when a staff token is verified by the athlete TokenService', () => {
     it('throws invalid_token', async () => {
-      const athleteConfig: AuthConfig = { jwtSecret: 'a'.repeat(32), accessTtlSeconds: 900, refreshTtlSeconds: 3600 };
+      const athleteConfig: AuthConfig = {
+        jwtSecret: 'a'.repeat(32),
+        accessTtlSeconds: 900,
+        refreshTtlSeconds: 3600,
+        webBaseUrl: 'http://localhost:5173',
+        emailVerificationTtlSeconds: 86_400,
+      };
       const athleteTokens = new TokenService(new JwtService({ secret: athleteConfig.jwtSecret }), athleteConfig);
       const token = await service.signAccessToken(staffId);
 

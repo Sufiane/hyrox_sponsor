@@ -46,15 +46,17 @@ Athlete email + password (argon2id), short-lived access JWT, rotating hashed ref
 
 | Route | Auth | Success |
 |---|---|---|
-| `POST /auth/signup` | none | 201 `{ athlete, accessToken, refreshToken, expiresIn }` (requires `adultAttested: true`) |
-| `POST /auth/login` | none | 200 same shape |
-| `POST /auth/refresh` | refresh token in body | 200 `{ accessToken, refreshToken, expiresIn }` (rotates) |
+| `POST /auth/signup` | none | 202 `{ status: 'verification_pending' }` (requires `adultAttested: true`; non-enumerating: same response for new and existing emails) |
+| `POST /auth/verify-email` | none | 204 (uses `Cache-Control: no-store`) |
+| `POST /auth/verification-email/resend` | none | 202 `{ status: 'verification_pending' }` (non-enumerating, 60 second resend cooldown) |
+| `POST /auth/login` | none | 200 `{ athlete, accessToken, refreshToken, expiresIn }` (403 `email_not_verified` until the email is verified) |
+| `POST /auth/refresh` | refresh token in body | 200 `{ accessToken, refreshToken, expiresIn }` (rotates; 403 `email_not_verified` when unverified) |
 | `POST /auth/logout` | refresh token in body | 204 |
-| `GET /auth/me` | `Authorization: Bearer <access jwt>` | 200 `{ id, name, email, isAdult }` |
+| `GET /auth/me` | `Authorization: Bearer <access jwt>` | 200 `{ id, name, email, isAdult, emailVerified }` |
 
-Env: `JWT_SECRET` (min 32 chars, the app refuses to boot otherwise), `JWT_ACCESS_TTL_SECONDS` (default 900), `REFRESH_TOKEN_TTL_SECONDS` (default 2592000), `CORS_ORIGINS` (comma-separated allowlist, default none), `DATABASE_URL` (required, postgres URL), `PORT` (default 3000), `TRUST_PROXY_HOPS` (integer 0 to 10, default 0; number of proxies between the client IP the BFF resolved and Nest, counting the BFF itself; never `true`). All validated at boot.
+Env: `JWT_SECRET` (min 32 chars, the app refuses to boot otherwise), `JWT_ACCESS_TTL_SECONDS` (default 900), `REFRESH_TOKEN_TTL_SECONDS` (default 2592000), `CORS_ORIGINS` (comma-separated allowlist, default none), `DATABASE_URL` (required, postgres URL), `PORT` (default 3000), `TRUST_PROXY_HOPS` (integer 0 to 10, default 0; number of proxies between the client IP the BFF resolved and Nest, counting the BFF itself; never `true`), `WEB_BASE_URL` (URL without a trailing slash; base for email verification links), `EMAIL_VERIFICATION_TTL_SECONDS` (integer, minimum 60, default `86400`). All validated at boot.
 
-Known tradeoffs: no email verification; `400 email_already_registered` reveals registered emails; `trust proxy` stays off until `TRUST_PROXY_HOPS` is set, so behind a proxy the throttler keys on the proxy IP (see production notes under Web auth).
+Known tradeoffs: `trust proxy` stays off until `TRUST_PROXY_HOPS` is set, so behind a proxy the throttler keys on the proxy IP (see production notes under Web auth).
 
 ## Staff accounts (HYR-29)
 

@@ -3,7 +3,7 @@ import type { AthleteId } from '../common/ids';
 import type { NormalizedEmail } from '../common/email';
 import type { PasswordHash } from '../common/password-hash';
 import { CURRENT_TOS_VERSION, type TosVersion } from '../common/tos-version';
-import { AthleteDb, type AthleteWithCredentials } from './athlete.db';
+import { AthleteDb, type AthleteWithCredentials, type UpsertPendingRegistrationResult } from './athlete.db';
 
 export type AthleteRecord = NonNullable<Awaited<ReturnType<AthleteDb['findById']>>>;
 
@@ -53,17 +53,18 @@ export class AthleteService {
     return CURRENT_TOS_VERSION;
   }
 
-  async register(input: {
+  async registerPending(input: {
     name: string;
     email: NormalizedEmail;
     passwordHash: PasswordHash;
     adultAttested: boolean | undefined;
     tosVersion: TosVersion;
-  }): Promise<AthleteRecord> {
+  }): Promise<UpsertPendingRegistrationResult> {
     this.assertAdultAttested(input.adultAttested);
 
     const now = new Date();
-    const athlete = await this.db.create({
+
+    return this.db.upsertPendingRegistration({
       name: input.name,
       email: input.email,
       passwordHash: input.passwordHash,
@@ -71,13 +72,5 @@ export class AthleteService {
       tosAcceptedAt: now,
       tosVersion: input.tosVersion,
     });
-
-    if (!athlete) {
-      this.logger.warn('Signup rejected: email already registered');
-
-      throw new BadRequestException('email_already_registered');
-    }
-
-    return athlete;
   }
 }

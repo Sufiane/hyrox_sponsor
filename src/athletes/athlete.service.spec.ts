@@ -149,54 +149,49 @@ describe('AthleteService', () => {
     });
   });
 
-  describe('register', () => {
+  describe('registerPending', () => {
     const input = {
       name: 'Jamie Lee',
       email: 'jamie@example.com' as NormalizedEmail,
       passwordHash: '$argon2id$x' as PasswordHash,
       tosVersion: CURRENT_TOS_VERSION,
     };
-    let warn: MockInstance;
-
-    beforeEach(() => {
-      warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    });
 
     afterEach(() => {
-      warn.mockRestore();
       vi.useRealTimers();
     });
 
     describe('when adultAttested is not true', () => {
       it.each([false, undefined])('rejects %s with adult_attestation_required', async (adultAttested) => {
-        await expect(service.register({ ...input, adultAttested })).rejects.toThrow('adult_attestation_required');
+        await expect(service.registerPending({ ...input, adultAttested })).rejects.toThrow(
+          'adult_attestation_required',
+        );
       });
 
       it('throws BadRequestException', async () => {
-        await expect(service.register({ ...input, adultAttested: false })).rejects.toThrow(BadRequestException);
+        await expect(service.registerPending({ ...input, adultAttested: false })).rejects.toThrow(BadRequestException);
       });
 
       it('does not touch the database', async () => {
-        await service.register({ ...input, adultAttested: false }).catch(() => undefined);
+        await service.registerPending({ ...input, adultAttested: false }).catch(() => undefined);
 
-        expect(db.create).not.toHaveBeenCalled();
+        expect(db.upsertPendingRegistration).not.toHaveBeenCalled();
       });
     });
 
-    describe('when attested and the email is free', () => {
+    describe('when attested', () => {
       const now = new Date('2026-10-01T12:00:00Z');
-      const created = { id: 'athlete-1', isAdult: true };
 
       beforeEach(() => {
         vi.useFakeTimers();
         vi.setSystemTime(now);
-        db.create.mockResolvedValue(created as never);
+        db.upsertPendingRegistration.mockResolvedValue({ outcome: 'created', athlete: { id: 'athlete-1' } } as never);
       });
 
-      it('creates the athlete with server-side attestation and acceptance timestamps', async () => {
-        await service.register({ ...input, adultAttested: true });
+      it('passes server-side attestation and acceptance timestamps', async () => {
+        await service.registerPending({ ...input, adultAttested: true });
 
-        expect(db.create).toHaveBeenCalledWith({
+        expect(db.upsertPendingRegistration).toHaveBeenCalledWith({
           name: input.name,
           email: input.email,
           passwordHash: input.passwordHash,
@@ -206,28 +201,11 @@ describe('AthleteService', () => {
         });
       });
 
-      it('returns the created athlete', async () => {
-        expect(await service.register({ ...input, adultAttested: true })).toEqual(created);
-      });
-    });
-
-    describe('when the email is already registered', () => {
-      beforeEach(() => {
-        db.create.mockResolvedValue(null);
-      });
-
-      it('throws BadRequestException', async () => {
-        await expect(service.register({ ...input, adultAttested: true })).rejects.toThrow(BadRequestException);
-      });
-
-      it('throws the email_already_registered code', async () => {
-        await expect(service.register({ ...input, adultAttested: true })).rejects.toThrow('email_already_registered');
-      });
-
-      it('does not log the email', async () => {
-        await service.register({ ...input, adultAttested: true }).catch(() => undefined);
-
-        expect(JSON.stringify(warn.mock.calls)).not.toContain(input.email);
+      it('returns the upsert result', async () => {
+        expect(await service.registerPending({ ...input, adultAttested: true })).toEqual({
+          outcome: 'created',
+          athlete: { id: 'athlete-1' },
+        });
       });
     });
   });

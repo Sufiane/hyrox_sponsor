@@ -4,10 +4,13 @@ import { JwtService } from '@nestjs/jwt';
 import { AuthConfig } from './auth.config';
 import type { AthleteId } from '../common/ids';
 import { refreshTokenHash, type RefreshTokenHash } from '../common/refresh-token-hash';
+import { emailVerificationTokenHash, type EmailVerificationTokenHash } from '../common/email-verification-token-hash';
 
 const REFRESH_TOKEN_BYTES = 32;
+const EMAIL_VERIFICATION_TOKEN_BYTES = 32;
 
 export type CreatedRefreshToken = { token: string; hash: RefreshTokenHash; expiresAt: Date };
+export type CreatedEmailVerificationToken = { token: string; hash: EmailVerificationTokenHash };
 
 @Injectable()
 export class TokenService {
@@ -54,5 +57,15 @@ export class TokenService {
 
   hashRefreshToken(token: string): RefreshTokenHash {
     return refreshTokenHash(createHash('sha256').update(token).digest('hex'));
+  }
+
+  createEmailVerificationToken(): CreatedEmailVerificationToken {
+    const token = randomBytes(EMAIL_VERIFICATION_TOKEN_BYTES).toString('base64url');
+
+    return { token, hash: this.hashEmailVerificationToken(token) };
+  }
+
+  hashEmailVerificationToken(token: string): EmailVerificationTokenHash {
+    return emailVerificationTokenHash(createHash('sha256').update(token).digest('hex'));
   }
 }

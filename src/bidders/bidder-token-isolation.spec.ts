@@ -29,7 +29,13 @@ describe('token isolation between athlete, staff and bidder tokens', () => {
   const athleteId = 'athlete-1' as AthleteId;
   const staffId = 'staff-1' as StaffId;
   const bidderId = 'bidder-1' as BidderId;
-  const athleteConfig: AuthConfig = { jwtSecret: 'a'.repeat(32), accessTtlSeconds: 900, refreshTtlSeconds: 3600 };
+  const athleteConfig: AuthConfig = {
+    jwtSecret: 'a'.repeat(32),
+    accessTtlSeconds: 900,
+    refreshTtlSeconds: 3600,
+    webBaseUrl: 'http://localhost:5173',
+    emailVerificationTtlSeconds: 86_400,
+  };
   const staffConfig: StaffAuthConfig = { accessTtlSeconds: 900, refreshTtlSeconds: 3600 };
   const bidderConfig: BidderTokenConfig = { ttlSeconds: 900 };
   let athleteTokens: TokenService;

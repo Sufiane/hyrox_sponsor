@@ -9,6 +9,8 @@ const config: AuthConfig = {
   jwtSecret: 's'.repeat(32),
   accessTtlSeconds: 900,
   refreshTtlSeconds: 3600,
+  webBaseUrl: 'http://localhost:5173',
+  emailVerificationTtlSeconds: 86_400,
 };
 const athleteId = 'athlete-1' as AthleteId;
 
@@ -119,6 +121,32 @@ describe('TokenService', () => {
   describe('accessTtlSeconds', () => {
     it('returns the configured ttl', () => {
       expect(service.accessTtlSeconds).toBe(900);
+    });
+  });
+
+  describe('createEmailVerificationToken', () => {
+    it('produces a different token each call', () => {
+      expect(service.createEmailVerificationToken().token).not.toBe(service.createEmailVerificationToken().token);
+    });
+
+    it('returns the hash of the token', () => {
+      const created = service.createEmailVerificationToken();
+
+      expect(created.hash).toBe(service.hashEmailVerificationToken(created.token));
+    });
+
+    it('returns a 64 hex char hash', () => {
+      expect(service.createEmailVerificationToken().hash).toMatch(/^[0-9a-f]{64}$/);
+    });
+  });
+
+  describe('hashEmailVerificationToken', () => {
+    it('is deterministic', () => {
+      expect(service.hashEmailVerificationToken('abc')).toBe(service.hashEmailVerificationToken('abc'));
+    });
+
+    it('returns 64 hex chars', () => {
+      expect(service.hashEmailVerificationToken('abc')).toMatch(/^[0-9a-f]{64}$/);
     });
   });
 });
