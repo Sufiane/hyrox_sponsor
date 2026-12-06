@@ -3,9 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { AthletesModule } from '../athletes/athletes.module';
 import type { EnvironmentVariables } from '../config/env.validation';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { AuthConfig } from './auth.config';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { EmailVerificationTokenDb } from './email-verification-token.db';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { PasswordHasher } from './password-hasher';
 import { RefreshTokenDb } from './refresh-token.db';
@@ -14,6 +16,7 @@ import { TokenService } from './token.service';
 @Module({
   imports: [
     AthletesModule,
+    NotificationsModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<EnvironmentVariables, true>): { secret: string } => ({
@@ -22,7 +25,15 @@ import { TokenService } from './token.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthConfig, AuthService, TokenService, PasswordHasher, RefreshTokenDb, JwtAuthGuard],
+  providers: [
+    AuthConfig,
+    AuthService,
+    TokenService,
+    PasswordHasher,
+    RefreshTokenDb,
+    EmailVerificationTokenDb,
+    JwtAuthGuard,
+  ],
   exports: [JwtAuthGuard, TokenService, PasswordHasher],
 })
 export class AuthModule {}

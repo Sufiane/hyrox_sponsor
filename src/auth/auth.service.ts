@@ -1,14 +1,21 @@
-import { ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { AthleteService } from '../athletes/athlete.service';
 import { toPublicAthlete, type PublicAthlete } from '../athletes/public-athlete';
 import { normalizeEmail } from '../common/email';
 import type { AthleteId } from '../common/ids';
+import { Notifier } from '../notifications/notifier';
+import { AuthConfig } from './auth.config';
+import { duplicateSignupNoticeMessage, emailVerificationMessage } from './auth-verification-messages';
+import { EmailVerificationTokenDb } from './email-verification-token.db';
 import { PasswordHasher } from './password-hasher';
 import { RefreshTokenDb } from './refresh-token.db';
 import { TokenService } from './token.service';
 
+const RESEND_COOLDOWN_MILLISECONDS = 60_000;
+
 export type AuthTokens = { accessToken: string; refreshToken: string; expiresIn: number };
 export type AuthResult = AuthTokens & { athlete: PublicAthlete };
+export type VerificationPendingResult = { status: 'verification_pending' };
 
 @Injectable()
 export class AuthService {
@@ -19,6 +26,9 @@ export class AuthService {
     private readonly refreshTokenDb: RefreshTokenDb,
     private readonly tokenService: TokenService,
     private readonly hasher: PasswordHasher,
+    private readonly config: AuthConfig,
+    private readonly tokenDb: EmailVerificationTokenDb,
+    private readonly notifier: Notifier,
   ) {}
 
   async signup(input: {
@@ -27,21 +37,69 @@ export class AuthService {
     password: string;
     adultAttested?: boolean;
     tosVersion?: string;
-  }): Promise<AuthResult> {
+  }): Promise<VerificationPendingResult> {
     this.athleteService.assertAdultAttested(input.adultAttested);
     const tosVersion = this.athleteService.assertTosAccepted(input.tosVersion);
+    const email = normalizeEmail(input.email);
 
     const passwordHash = await this.hasher.hash(input.password);
-    const athlete = await this.athleteService.register({
+    const result = await this.athleteService.registerPending({
       name: input.name,
-      email: normalizeEmail(input.email),
+      email,
       passwordHash,
       adultAttested: input.adultAttested,
       tosVersion,
     });
-    const tokens = await this.issueTokens(athlete.id);
 
-    return { ...tokens, athlete: toPublicAthlete(athlete) };
+    if (result.outcome === 'created' || result.outcome === 'pending_updated') {
+      await this.issueVerificationEmail(result.athlete.id, email, result.athlete.name);
+
+      return { status: 'verification_pending' };
+    }
+
+    const minuteBucket = Math.floor(Date.now() / 60_000);
+
+    await this.notifier.send(
+      duplicateSignupNoticeMessage({
+        to: email,
+        loginUrl: `${this.config.webBaseUrl}/login`,
+        keySuffix: `${result.athlete.id}:${minuteBucket}`,
+      }),
+    );
+
+    return { status: 'verification_pending' };
+  }
+
+  async verifyEmail(rawToken: string): Promise<void> {
+    const tokenHash = this.tokenService.hashEmailVerificationToken(rawToken);
+    const outcome = await this.tokenDb.consumeAndVerifyAthlete(tokenHash, new Date());
+
+    if (outcome === 'invalid') {
+      this.logger.warn('Verify email rejected: verification token invalid');
+
+      throw new BadRequestException('verification_token_invalid');
+    }
+
+    if (outcome === 'athlete_banned') {
+      this.logger.warn('Verify email refused: athlete is banned');
+
+      throw new ForbiddenException('athlete_banned');
+    }
+  }
+
+  async resendVerificationEmail(rawEmail: string): Promise<VerificationPendingResult> {
+    const email = normalizeEmail(rawEmail);
+    const athlete = await this.athleteService.findByEmail(email);
+
+    if (athlete != null && athlete.emailVerifiedAt == null && !athlete.isBanned) {
+      const latest = await this.tokenDb.findLatestCreatedAt(athlete.id);
+
+      if (latest == null || Date.now() - latest.getTime() >= RESEND_COOLDOWN_MILLISECONDS) {
+        await this.issueVerificationEmail(athlete.id, email, athlete.name);
+      }
+    }
+
+    return { status: 'verification_pending' };
   }
 
   async login(input: { email: string; password: string }): Promise<AuthResult> {
@@ -67,6 +125,12 @@ export class AuthService {
       this.logger.warn(`Login refused: athlete ${athlete.id} is banned`);
 
       throw new ForbiddenException('athlete_banned');
+    }
+
+    if (athlete.emailVerifiedAt == null) {
+      this.logger.warn(`Login refused: athlete ${athlete.id} email not verified`);
+
+      throw new ForbiddenException('email_not_verified');
     }
 
     const tokens = await this.issueTokens(athlete.id);
@@ -108,6 +172,12 @@ export class AuthService {
       throw new ForbiddenException('athlete_banned');
     }
 
+    if (athlete.emailVerifiedAt == null) {
+      this.logger.warn(`Refresh refused: athlete ${row.athleteId} email not verified`);
+
+      throw new ForbiddenException('email_not_verified');
+    }
+
     return this.issueTokens(row.athleteId);
   }
 
@@ -129,5 +199,29 @@ export class AuthService {
     await this.refreshTokenDb.create({ athleteId, tokenHash: refresh.hash, expiresAt: refresh.expiresAt });
 
     return { accessToken, refreshToken: refresh.token, expiresIn: this.tokenService.accessTtlSeconds };
+  }
+
+  private async issueVerificationEmail(
+    athleteId: AthleteId,
+    email: ReturnType<typeof normalizeEmail>,
+    athleteName: string,
+  ): Promise<void> {
+    const now = new Date();
+    const created = this.tokenService.createEmailVerificationToken();
+    const issued = await this.tokenDb.issueToken({
+      athleteId,
+      tokenHash: created.hash,
+      expiresAt: new Date(now.getTime() + this.config.emailVerificationTtlSeconds * 1000),
+      now,
+    });
+
+    await this.notifier.send(
+      emailVerificationMessage({
+        to: email,
+        athleteName,
+        verifyUrl: `${this.config.webBaseUrl}/verify-email?token=${created.token}`,
+        tokenId: issued.id,
+      }),
+    );
   }
 }
