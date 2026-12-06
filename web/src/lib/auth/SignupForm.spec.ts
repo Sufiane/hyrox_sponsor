@@ -1,4 +1,3 @@
-import type { Mock } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import { TOS_VERSION } from '@hyrox-sponsor/shared/tos-version';
 import userEvent from '@testing-library/user-event';
@@ -9,14 +8,12 @@ import type { FakeSession } from './test-session.ts';
 
 describe('SignupForm', () => {
   let session: FakeSession;
-  let onsuccess: Mock<() => void>;
   let user: ReturnType<typeof userEvent.setup>;
 
   beforeEach(() => {
     session = createFakeSession();
-    onsuccess = vi.fn<() => void>();
     user = userEvent.setup();
-    render(SignupForm, { session, onsuccess });
+    render(SignupForm, { session });
   });
 
   async function fill(confirm: string, attest: boolean, tos = true): Promise<void> {
@@ -37,7 +34,7 @@ describe('SignupForm', () => {
   }
 
   describe('when everything is valid', () => {
-    it('signs up without the confirm password and calls onsuccess', async () => {
+    it('signs up without the confirm password and shows the confirmation', async () => {
       await fill('longenough1', true);
 
       expect(session.signup).toHaveBeenCalledWith({
@@ -47,7 +44,30 @@ describe('SignupForm', () => {
         adultAttested: true,
         tosVersion: TOS_VERSION,
       });
-      expect(onsuccess).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText('Check your email for a verification link.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull();
+    });
+  });
+
+  describe('when the confirmation is shown', () => {
+    it('resends the verification email to the entered address', async () => {
+      await fill('longenough1', true);
+      await screen.findByText('Check your email for a verification link.');
+
+      await user.click(screen.getByRole('button', { name: 'Resend verification email' }));
+
+      expect(session.resendVerification).toHaveBeenCalledWith('ada@example.com');
+      expect(await screen.findByText('Verification email sent. Check your inbox.')).toBeInTheDocument();
+    });
+
+    it('disables the resend button for 60 seconds after resending', async () => {
+      await fill('longenough1', true);
+      await screen.findByText('Check your email for a verification link.');
+
+      await user.click(screen.getByRole('button', { name: 'Resend verification email' }));
+
+      expect(await screen.findByText(/Resend in 60s/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Resend in 60s/ })).toBeDisabled();
     });
   });
 

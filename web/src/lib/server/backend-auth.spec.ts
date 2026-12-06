@@ -27,7 +27,7 @@ describe('createBackendAuth', () => {
       it('posts credentials and returns the payload', async () => {
         const payload = {
           ...TOKENS,
-          athlete: { id: '1', name: 'A', email: 'a@b.co', isAdult: true },
+          athlete: { id: '1', name: 'A', email: 'a@b.co', isAdult: true, emailVerified: true },
         };
         fetchImpl.mockResolvedValue(jsonResponse(payload, 200));
 
@@ -68,9 +68,9 @@ describe('createBackendAuth', () => {
   });
 
   describe('signup', () => {
-    describe('when the backend answers 201', () => {
-      it('returns the payload', async () => {
-        fetchImpl.mockResolvedValue(jsonResponse(TOKENS, 201));
+    describe('when the backend answers 202', () => {
+      it('returns the verification pending payload', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ status: 'verification_pending' }, 202));
 
         const result = await backend().signup(
           {
@@ -83,8 +83,85 @@ describe('createBackendAuth', () => {
           null,
         );
 
-        expect(result).toEqual({ ok: true, value: TOKENS });
+        expect(result).toEqual({ ok: true, value: { status: 'verification_pending' } });
         expect(fetchImpl.mock.calls[0][0]).toBe(`${BASE_URL}/auth/signup`);
+      });
+    });
+
+    describe('when the backend answers 403', () => {
+      it('returns the status and code', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'email_not_verified' }, 403));
+
+        await expect(
+          backend().signup(
+            {
+              name: 'A',
+              email: 'a@b.co',
+              password: 'longenough1',
+              adultAttested: true,
+              tosVersion: TOS_VERSION,
+            },
+            null,
+          ),
+        ).resolves.toEqual({ ok: false, status: 403, code: 'email_not_verified' });
+      });
+    });
+  });
+
+  describe('verifyEmail', () => {
+    describe('when the backend answers 204', () => {
+      it('returns ok without a payload', async () => {
+        fetchImpl.mockResolvedValue(new Response(null, { status: 204 }));
+
+        const result = await backend().verifyEmail('raw-token', null);
+
+        expect(result).toEqual({ ok: true, value: undefined });
+        expect(fetchImpl).toHaveBeenCalledWith(`${BASE_URL}/auth/verify-email`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: 'raw-token' }),
+        });
+      });
+    });
+
+    describe('when the backend answers 400', () => {
+      it('returns the status and code', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'verification_token_invalid' }, 400));
+
+        await expect(backend().verifyEmail('stale', null)).resolves.toEqual({
+          ok: false,
+          status: 400,
+          code: 'verification_token_invalid',
+        });
+      });
+    });
+
+    describe('when the network rejects', () => {
+      it('returns a 502 request_failed', async () => {
+        fetchImpl.mockRejectedValue(new Error('down'));
+
+        await expect(backend().verifyEmail('raw-token', null)).resolves.toEqual({
+          ok: false,
+          status: 502,
+          code: 'request_failed',
+        });
+      });
+    });
+  });
+
+  describe('resendVerification', () => {
+    describe('when the backend answers 202', () => {
+      it('returns the verification pending payload', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ status: 'verification_pending' }, 202));
+
+        const result = await backend().resendVerification('a@b.co', null);
+
+        expect(result).toEqual({ ok: true, value: { status: 'verification_pending' } });
+        expect(fetchImpl).toHaveBeenCalledWith(`${BASE_URL}/auth/verification-email/resend`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'a@b.co' }),
+        });
       });
     });
   });
@@ -142,6 +219,10 @@ describe('createBackendAuth', () => {
           return api.login('a@b.co', 'pw', clientIp);
         case 'signup':
           return api.signup(SIGNUP_INPUT, clientIp);
+        case 'verifyEmail':
+          return api.verifyEmail('raw-token', clientIp);
+        case 'resendVerification':
+          return api.resendVerification('a@b.co', clientIp);
         case 'refresh':
           return api.refresh('old', clientIp);
         default:
@@ -154,24 +235,30 @@ describe('createBackendAuth', () => {
     });
 
     describe('when a client IP is given', () => {
-      it.each(['login', 'signup', 'refresh', 'logout'])('sends it on %s', async (method) => {
-        await callWith(method, '203.0.113.7');
+      it.each(['login', 'signup', 'verifyEmail', 'resendVerification', 'refresh', 'logout'])(
+        'sends it on %s',
+        async (method) => {
+          await callWith(method, '203.0.113.7');
 
-        expect(fetchImpl.mock.calls[0][1].headers).toEqual({
-          'Content-Type': 'application/json',
-          'X-Forwarded-For': '203.0.113.7',
-        });
-      });
+          expect(fetchImpl.mock.calls[0][1].headers).toEqual({
+            'Content-Type': 'application/json',
+            'X-Forwarded-For': '203.0.113.7',
+          });
+        },
+      );
     });
 
     describe('when the client IP is null', () => {
-      it.each(['login', 'signup', 'refresh', 'logout'])('omits the header on %s', async (method) => {
-        await callWith(method, null);
+      it.each(['login', 'signup', 'verifyEmail', 'resendVerification', 'refresh', 'logout'])(
+        'omits the header on %s',
+        async (method) => {
+          await callWith(method, null);
 
-        expect(fetchImpl.mock.calls[0][1].headers).toEqual({
-          'Content-Type': 'application/json',
-        });
-      });
+          expect(fetchImpl.mock.calls[0][1].headers).toEqual({
+            'Content-Type': 'application/json',
+          });
+        },
+      );
     });
   });
 });

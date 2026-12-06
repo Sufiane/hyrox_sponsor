@@ -3,7 +3,7 @@ import type { BackendAuth } from './backend-auth.ts';
 import { createFakeJar } from './fake-jar.ts';
 import { createSessionHandlers } from './session-handlers.ts';
 
-const ATHLETE = { id: '1', name: 'A', email: 'a@b.co', isAdult: true };
+const ATHLETE = { id: '1', name: 'A', email: 'a@b.co', isAdult: true, emailVerified: true };
 const AUTH_PAYLOAD = {
   accessToken: 'access',
   refreshToken: 'secret-refresh',
@@ -27,7 +27,14 @@ function jsonRequest(body: unknown): Request {
 }
 
 function createBackend(): { [Key in keyof BackendAuth]: ReturnType<typeof vi.fn> } {
-  return { login: vi.fn(), signup: vi.fn(), refresh: vi.fn(), logout: vi.fn() };
+  return {
+    login: vi.fn(),
+    signup: vi.fn(),
+    verifyEmail: vi.fn(),
+    resendVerification: vi.fn(),
+    refresh: vi.fn(),
+    logout: vi.fn(),
+  };
 }
 
 describe('createSessionHandlers', () => {
@@ -105,9 +112,9 @@ describe('createSessionHandlers', () => {
       });
     });
 
-    describe('when the backend creates the account', () => {
-      it('sets the cookie and answers 201 without the refresh token', async () => {
-        backend.signup.mockResolvedValue({ ok: true, value: AUTH_PAYLOAD });
+    describe('when the backend accepts the signup', () => {
+      it('answers 202 verification_pending without a cookie', async () => {
+        backend.signup.mockResolvedValue({ ok: true, value: { status: 'verification_pending' } });
         const jar = createFakeJar();
 
         const response = await handlers.signup(
@@ -123,9 +130,9 @@ describe('createSessionHandlers', () => {
           null,
         );
 
-        expect(response.status).toBe(201);
-        expect(jar.sets[0].value).toBe('secret-refresh');
-        expect(JSON.stringify(await response.json())).not.toContain('secret-refresh');
+        expect(response.status).toBe(202);
+        expect(await response.json()).toEqual({ status: 'verification_pending' });
+        expect(jar.sets).toEqual([]);
         expect(backend.signup).toHaveBeenCalledWith(
           {
             name: 'A',
@@ -151,6 +158,81 @@ describe('createSessionHandlers', () => {
 
         expect(response.status).toBe(400);
         expect(await response.json()).toMatchObject({ message: 'email_already_registered' });
+      });
+    });
+  });
+
+  describe('verifyEmail', () => {
+    describe('when the backend verifies the token', () => {
+      it('answers 204 with no-store', async () => {
+        backend.verifyEmail.mockResolvedValue({ ok: true, value: undefined });
+
+        const response = await handlers.verifyEmail(jsonRequest({ token: 'raw-token' }), null);
+
+        expect(response.status).toBe(204);
+        expect(response.headers.get('Cache-Control')).toBe('no-store');
+        expect(await response.text()).toBe('');
+        expect(backend.verifyEmail).toHaveBeenCalledWith('raw-token', null);
+      });
+    });
+
+    describe('when the backend rejects the token', () => {
+      it('passes status and code through', async () => {
+        backend.verifyEmail.mockResolvedValue({
+          ok: false,
+          status: 400,
+          code: 'verification_token_invalid',
+        });
+
+        const response = await handlers.verifyEmail(jsonRequest({ token: 'stale' }), null);
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ message: 'verification_token_invalid' });
+      });
+    });
+
+    describe('when the token is not a string', () => {
+      it('answers 400 validation_failed without calling the backend', async () => {
+        const response = await handlers.verifyEmail(jsonRequest({ token: 7 }), null);
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ message: 'validation_failed' });
+        expect(backend.verifyEmail).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('resendVerification', () => {
+    describe('when the backend accepts the request', () => {
+      it('answers 202 verification_pending', async () => {
+        backend.resendVerification.mockResolvedValue({ ok: true, value: { status: 'verification_pending' } });
+
+        const response = await handlers.resendVerification(jsonRequest({ email: 'a@b.co' }), null);
+
+        expect(response.status).toBe(202);
+        expect(await response.json()).toEqual({ status: 'verification_pending' });
+        expect(backend.resendVerification).toHaveBeenCalledWith('a@b.co', null);
+      });
+    });
+
+    describe('when the backend rejects the request', () => {
+      it('passes status and code through', async () => {
+        backend.resendVerification.mockResolvedValue({ ok: false, status: 429, code: 'rate_limited' });
+
+        const response = await handlers.resendVerification(jsonRequest({ email: 'a@b.co' }), null);
+
+        expect(response.status).toBe(429);
+        expect(await response.json()).toMatchObject({ message: 'rate_limited' });
+      });
+    });
+
+    describe('when the email is not a string', () => {
+      it('answers 400 validation_failed without calling the backend', async () => {
+        const response = await handlers.resendVerification(jsonRequest({ email: 1 }), null);
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ message: 'validation_failed' });
+        expect(backend.resendVerification).not.toHaveBeenCalled();
       });
     });
   });
@@ -257,6 +339,22 @@ describe('createSessionHandlers', () => {
         await handlers.signup(jsonRequest(SIGNUP_BODY), createFakeJar(), CLIENT_IP);
 
         expect(backend.signup).toHaveBeenCalledWith(expect.any(Object), CLIENT_IP);
+      });
+
+      it('passes it to the backend on verifyEmail', async () => {
+        backend.verifyEmail.mockResolvedValue({ ok: true, value: undefined });
+
+        await handlers.verifyEmail(jsonRequest({ token: 'raw-token' }), CLIENT_IP);
+
+        expect(backend.verifyEmail).toHaveBeenCalledWith('raw-token', CLIENT_IP);
+      });
+
+      it('passes it to the backend on resendVerification', async () => {
+        backend.resendVerification.mockResolvedValue({ ok: false, status: 429, code: 'rate_limited' });
+
+        await handlers.resendVerification(jsonRequest({ email: 'a@b.co' }), CLIENT_IP);
+
+        expect(backend.resendVerification).toHaveBeenCalledWith('a@b.co', CLIENT_IP);
       });
 
       it('passes it to the backend on refresh', async () => {

@@ -2,7 +2,7 @@ import { TOS_VERSION } from '@hyrox-sponsor/shared/tos-version';
 import { createAuthApi } from './auth-api.ts';
 import { AuthApiError } from './auth-types.ts';
 
-const ATHLETE = { id: '1', name: 'A', email: 'a@b.co', isAdult: true };
+const ATHLETE = { id: '1', name: 'A', email: 'a@b.co', isAdult: true, emailVerified: true };
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
@@ -57,22 +57,66 @@ describe('createAuthApi', () => {
   });
 
   describe('signup', () => {
-    it('sends the attestation', async () => {
-      fetchImpl.mockResolvedValue(jsonResponse({ accessToken: 'a', expiresIn: 900, athlete: ATHLETE }, 201));
-      const input = {
-        name: 'A',
-        email: 'a@b.co',
-        password: 'longenough1',
-        adultAttested: true,
-        tosVersion: TOS_VERSION,
-      };
+    describe('when the BFF answers 202', () => {
+      it('sends the attestation and returns verification pending', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ status: 'verification_pending' }, 202));
+        const input = {
+          name: 'A',
+          email: 'a@b.co',
+          password: 'longenough1',
+          adultAttested: true,
+          tosVersion: TOS_VERSION,
+        };
 
-      await api.signup(input);
+        await expect(api.signup(input)).resolves.toEqual({ status: 'verification_pending' });
+        expect(fetchImpl).toHaveBeenCalledWith(
+          '/session/signup',
+          expect.objectContaining({ body: JSON.stringify(input) }),
+        );
+      });
+    });
+  });
 
-      expect(fetchImpl).toHaveBeenCalledWith(
-        '/session/signup',
-        expect.objectContaining({ body: JSON.stringify(input) }),
-      );
+  describe('verifyEmail', () => {
+    describe('when the BFF answers 204', () => {
+      it('posts the token and resolves undefined', async () => {
+        fetchImpl.mockResolvedValue(new Response(null, { status: 204 }));
+
+        await expect(api.verifyEmail('raw-token')).resolves.toBeUndefined();
+        expect(fetchImpl).toHaveBeenCalledWith('/session/verify-email', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: 'raw-token' }),
+        });
+      });
+    });
+
+    describe('when the BFF answers 400', () => {
+      it('throws verification_token_invalid', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'verification_token_invalid' }, 400));
+
+        await expect(api.verifyEmail('stale')).rejects.toMatchObject({
+          status: 400,
+          code: 'verification_token_invalid',
+        });
+      });
+    });
+  });
+
+  describe('resendVerification', () => {
+    describe('when the BFF answers 202', () => {
+      it('posts the email and returns verification pending', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ status: 'verification_pending' }, 202));
+
+        await expect(api.resendVerification('a@b.co')).resolves.toEqual({ status: 'verification_pending' });
+        expect(fetchImpl).toHaveBeenCalledWith('/session/resend-verification', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'a@b.co' }),
+        });
+      });
     });
   });
 

@@ -47,6 +47,45 @@ describe('LoginForm', () => {
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect.');
       expect(onsuccess).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'Resend verification email' })).toBeNull();
+    });
+  });
+
+  describe('when the email is not verified', () => {
+    it('shows the message and a resend button', async () => {
+      session.login.mockRejectedValue(new AuthApiError(403, 'email_not_verified'));
+
+      await fillAndSubmit('a@b.co', 'secret');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Please verify your email before signing in.');
+      expect(screen.getByRole('button', { name: 'Resend verification email' })).toBeInTheDocument();
+      expect(onsuccess).not.toHaveBeenCalled();
+    });
+
+    it('resends the verification email to the entered address', async () => {
+      const user = userEvent.setup();
+      session.login.mockRejectedValue(new AuthApiError(403, 'email_not_verified'));
+
+      await fillAndSubmit('a@b.co', 'secret');
+      await screen.findByRole('button', { name: 'Resend verification email' });
+
+      await user.click(screen.getByRole('button', { name: 'Resend verification email' }));
+
+      expect(session.resendVerification).toHaveBeenCalledWith('a@b.co');
+      expect(await screen.findByText('Verification email sent. Check your inbox.')).toBeInTheDocument();
+    });
+
+    it('shows the error when resending fails', async () => {
+      const user = userEvent.setup();
+      session.login.mockRejectedValue(new AuthApiError(403, 'email_not_verified'));
+      session.resendVerification.mockRejectedValue(new AuthApiError(429, 'rate_limited'));
+
+      await fillAndSubmit('a@b.co', 'secret');
+      await screen.findByRole('button', { name: 'Resend verification email' });
+
+      await user.click(screen.getByRole('button', { name: 'Resend verification email' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Wait a minute and try again.');
     });
   });
 
