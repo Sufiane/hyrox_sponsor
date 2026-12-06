@@ -35,6 +35,7 @@
     <PayoutsPanel
       {api}
       {redirect}
+      emailVerified={session.athlete?.emailVerified ?? true}
       onrefreshattempted={stripRefreshParam}
       returned={page.url.searchParams.get('return') === '1'}
       refreshed={page.url.searchParams.get('refresh') === '1'}

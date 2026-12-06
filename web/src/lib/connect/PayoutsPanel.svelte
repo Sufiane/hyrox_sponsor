@@ -7,6 +7,7 @@
   interface Props {
     api: ConnectApi;
     redirect: (url: string) => void;
+    emailVerified?: boolean;
     returned?: boolean;
     refreshed?: boolean;
     pollIntervalMs?: number;
@@ -30,6 +31,7 @@
   let {
     api,
     redirect,
+    emailVerified = true,
     returned = false,
     refreshed = false,
     pollIntervalMs = 2_000,
@@ -129,6 +131,12 @@
   }
 
   async function startOnboarding(): Promise<void> {
+    if (!emailVerified) {
+      errorMessage = connectErrorMessage('email_not_verified');
+
+      return;
+    }
+
     requesting = true;
     errorMessage = null;
 
@@ -215,7 +223,9 @@
     </div>
   {/if}
 
-  {#if errorMessage != null}
+  {#if !emailVerified}
+    <p role="alert" class="text-sm text-red-700">{connectErrorMessage('email_not_verified')}</p>
+  {:else if errorMessage != null}
     <p role="alert" class="text-sm text-red-700">{errorMessage}</p>
   {/if}
 
@@ -234,7 +244,7 @@
       <button
         type="button"
         class="rounded bg-blue-700 px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
-        disabled={busy}
+        disabled={busy || !emailVerified}
         onclick={startOnboarding}
       >
         {ACTIONS[status]}

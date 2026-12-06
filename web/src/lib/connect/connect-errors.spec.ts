@@ -13,6 +13,7 @@ describe('connectErrorMessage', () => {
     'invalid_token',
     'request_failed',
     'invalid_onboarding_link',
+    'email_not_verified',
   ])('has a specific message for %s', (code) => {
     expect(connectErrorMessage(code)).not.toBe(connectErrorMessage('unknown_code'));
   });
