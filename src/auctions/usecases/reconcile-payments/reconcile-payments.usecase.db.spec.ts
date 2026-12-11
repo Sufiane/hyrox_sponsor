@@ -49,7 +49,24 @@ describe('ReconcilePaymentsUsecaseDb', () => {
           auctionOutcome: 'PENDING',
           capturedIntentId: 'pi_charge',
           types: ['AUTHORIZED', 'VOIDED'],
-          amountCents: 5_000,
+          authorizedCents: 5_000,
+        });
+      });
+    });
+
+    describe('when the authorized row is not the oldest', () => {
+      beforeEach(() => {
+        const bid = { id: 'bid-1', status: 'OUTBID', auction: { outcome: 'PENDING' }, escrowTransactions: [] };
+
+        prisma.escrowTransaction.findMany.mockResolvedValue([
+          { type: 'CAPTURED', amountCents: 4_000, bid },
+          { type: 'AUTHORIZED', amountCents: 5_000, bid },
+        ] as never);
+      });
+
+      it('takes the amount from the authorized row', async () => {
+        await expect(db.findByIntent(stripePaymentIntentId('pi_1'))).resolves.toMatchObject({
+          authorizedCents: 5_000,
         });
       });
     });
