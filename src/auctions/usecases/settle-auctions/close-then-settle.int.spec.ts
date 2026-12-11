@@ -1,4 +1,5 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import { cents } from '../../../common/money';
 import { StripeUnavailableError } from '../../../common/stripe-errors';
 import { Notifier } from '../../../notifications/notifier';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
@@ -50,6 +51,7 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
   beforeEach(async () => {
     await prisma.auction.updateMany({ where: { outcome: 'PAYMENT_PENDING' }, data: { outcome: 'AWAITING_PROOF' } });
     stripe = mockDeep<StripeGateway>();
+    stripe.findCloseCharges.mockResolvedValue([]);
     notifier = mockDeep<Notifier>();
     notifier.send.mockResolvedValue(undefined);
     close = new CloseAuctionsUsecase(new CloseAuctionsUsecaseDb(prisma));
@@ -371,6 +373,47 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
       expect(chargedCards).toEqual(['pm_1', 'pm_1']);
       expect(captured).toHaveLength(1);
       expect(pinned.closeChargePaymentMethodId).toBe('pm_1');
+    });
+  });
+
+  describe('when a fresh charge is processing and later succeeds', () => {
+    beforeEach(() => {
+      stripe.captureHold.mockResolvedValue({ outcome: 'hold_unavailable', reason: 'charge_expired_for_capture' });
+      stripe.cancelHold.mockResolvedValue(undefined);
+      stripe.chargeSavedCard.mockResolvedValue({
+        outcome: 'processing',
+        paymentIntentId: stripePaymentIntentId(`pi_slow_${auctionId}`),
+      });
+    });
+
+    it('waits, then adopts the same intent without charging again', async () => {
+      await runTick(close, settle);
+
+      const pending = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+      expect(pending.outcome).toBe('PAYMENT_PENDING');
+
+      stripe.findCloseCharges.mockResolvedValue([
+        {
+          id: stripePaymentIntentId(`pi_slow_${auctionId}`),
+          status: 'succeeded',
+          amountCents: cents(5_000),
+          refundedCents: cents(0),
+          disputed: false,
+        },
+      ]);
+      await prisma.auction.update({
+        where: { id: auctionId },
+        data: { settlementClaimedAt: new Date(Date.now() - TEN_MINUTES_MILLIS) },
+      });
+      await runTick(close, settle);
+
+      const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+      const captured = await prisma.escrowTransaction.findMany({ where: { bid: { auctionId }, type: 'CAPTURED' } });
+
+      expect(auction.outcome).toBe('AWAITING_PROOF');
+      expect(captured.map((row) => row.stripePaymentIntentId)).toEqual([`pi_slow_${auctionId}`]);
+      expect(stripe.chargeSavedCard).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -2,8 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 import { InvalidValueError, type DomainError } from '../common/domain-error';
-import type { AuctionId } from '../common/ids';
-import type { Cents } from '../common/money';
+import type { AuctionId, BidId } from '../common/ids';
+import { cents, type Cents } from '../common/money';
 import {
   stripeConnectAccountId,
   stripeCustomerId,
@@ -33,6 +33,8 @@ import {
   type CreateTransferInput,
   type HoldAuthorization,
   type HoldCapture,
+  type IntentSnapshot,
+  type IntentStatus,
   type OnboardingLink,
   type PaymentMethodSnapshot,
   type RecoveryIntent,
@@ -74,6 +76,15 @@ const RECOVERY_INTENT_STATUSES: ReadonlyMap<string, RecoveryIntentStatus> = new 
 ]);
 const AUTHENTICATION_REQUIRED = 'authentication_required';
 const CLOSE_CHARGE_PURPOSE = 'auction_close_charge';
+const INTENT_PAGE_SIZE = 100;
+const INTENT_STATUSES: ReadonlyMap<string, IntentStatus> = new Map([
+  ['succeeded', 'succeeded'],
+  ['processing', 'processing'],
+  ['requires_capture', 'requires_capture'],
+  ['canceled', 'canceled'],
+  ['requires_action', 'requires_action'],
+  ['requires_payment_method', 'requires_payment_method'],
+]);
 const TRANSFER_CURRENCY = 'usd';
 const DESTINATION_PARAM = 'destination';
 const DESTINATION_NOT_READY_CODES: ReadonlySet<string> = new Set([
@@ -345,12 +356,44 @@ export class StripeAdapter implements StripeGateway {
       return { outcome: 'authentication_required', paymentIntentId };
     }
 
+    if (intent.status === 'processing') {
+      this.logger.warn(`Stripe close charge ${paymentIntentId} is still processing`);
+
+      return { outcome: 'processing', paymentIntentId };
+    }
+
     this.logger.warn(`Stripe close charge ${paymentIntentId} ended in status ${intent.status}, canceling it`);
     await this.cancelHold(paymentIntentId).catch((error: unknown) => {
       this.logger.error(`Stripe close charge ${paymentIntentId} could not be canceled: ${this.describe(error)}`);
     });
 
     return { outcome: 'declined', paymentIntentId, reason: intent.status };
+  }
+
+  async findCloseCharges(customerId: StripeCustomerId, ofBid: BidId): Promise<IntentSnapshot[]> {
+    const found: Stripe.PaymentIntent[] = [];
+    let after: string | null = null;
+
+    do {
+      const params: Stripe.PaymentIntentListParams = {
+        customer: customerId,
+        limit: INTENT_PAGE_SIZE,
+        expand: ['data.latest_charge'],
+        ...(after === null ? {} : { starting_after: after }),
+      };
+      const page: Stripe.ApiList<Stripe.PaymentIntent> = await this.call('findCloseCharges', () =>
+        this.client.paymentIntents.list(params),
+      );
+
+      found.push(
+        ...page.data.filter(
+          (intent) => intent.metadata.purpose === CLOSE_CHARGE_PURPOSE && intent.metadata.bidId === ofBid,
+        ),
+      );
+      after = page.has_more ? (page.data.at(-1)?.id ?? null) : null;
+    } while (after !== null);
+
+    return found.map((intent) => this.toIntentSnapshot(intent));
   }
 
   async retrieveRecoveryIntent(paymentIntentId: StripePaymentIntentId): Promise<RecoveryIntent> {
@@ -531,6 +574,19 @@ export class StripeAdapter implements StripeGateway {
       transfersActive: account.capabilities?.transfers === 'active',
       requirementsDue: account.requirements?.currently_due ?? [],
       disabledReason: account.requirements?.disabled_reason ?? null,
+    };
+  }
+
+  private toIntentSnapshot(intent: Stripe.PaymentIntent): IntentSnapshot {
+    const charge = intent.latest_charge;
+    const expanded = charge == null || typeof charge === 'string' ? null : charge;
+
+    return {
+      id: this.brandReturnedId('payment intent', intent.id, stripePaymentIntentId),
+      status: INTENT_STATUSES.get(intent.status) ?? 'other',
+      amountCents: cents(intent.amount),
+      refundedCents: cents(expanded?.amount_refunded ?? 0),
+      disputed: charge != null && expanded?.disputed !== false,
     };
   }
 

@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   paymentIntentsCancel: vi.fn(),
   paymentIntentsRetrieve: vi.fn(),
   paymentIntentsCapture: vi.fn(),
+  paymentIntentsList: vi.fn(),
   transfersCreate: vi.fn(),
   transfersList: vi.fn(),
   refundsCreate: vi.fn(),
@@ -49,6 +50,7 @@ vi.mock('stripe', () => ({
       cancel: mocks.paymentIntentsCancel,
       retrieve: mocks.paymentIntentsRetrieve,
       capture: mocks.paymentIntentsCapture,
+      list: mocks.paymentIntentsList,
     };
     transfers = { create: mocks.transfersCreate, list: mocks.transfersList };
     refunds = { create: mocks.refundsCreate, list: mocks.refundsList };
@@ -104,6 +106,17 @@ function rawSetupIntent(overrides: Record<string, unknown> = {}): Record<string,
     customer: 'cus_123',
     payment_method: 'pm_123',
     payment_method_types: ['card'],
+    ...overrides,
+  };
+}
+
+function rawCharge(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'pi_close',
+    status: 'succeeded',
+    amount: 5_000,
+    latest_charge: { amount_refunded: 0, disputed: false },
+    metadata: { bidId: 'bid-1', purpose: 'auction_close_charge' },
     ...overrides,
   };
 }
@@ -1446,9 +1459,28 @@ describe('StripeAdapter', () => {
       });
     });
 
-    describe('when the call returns another unfinished status', () => {
+    describe('when the call returns processing', () => {
       beforeEach(() => {
         mocks.paymentIntentsCreate.mockResolvedValue({ id: 'pi_2', status: 'processing' });
+      });
+
+      it('reports the charge as processing', async () => {
+        await expect(adapter.chargeSavedCard(input)).resolves.toEqual({
+          outcome: 'processing',
+          paymentIntentId: stripePaymentIntentId('pi_2'),
+        });
+      });
+
+      it('does not cancel the intent', async () => {
+        await adapter.chargeSavedCard(input);
+
+        expect(mocks.paymentIntentsCancel).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the call returns another unfinished status', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockResolvedValue({ id: 'pi_2', status: 'requires_confirmation' });
         mocks.paymentIntentsCancel.mockResolvedValue({ id: 'pi_2', status: 'canceled' });
       });
 
@@ -1462,7 +1494,7 @@ describe('StripeAdapter', () => {
         await expect(adapter.chargeSavedCard(input)).resolves.toEqual({
           outcome: 'declined',
           paymentIntentId: stripePaymentIntentId('pi_2'),
-          reason: 'processing',
+          reason: 'requires_confirmation',
         });
       });
 
@@ -1604,6 +1636,154 @@ describe('StripeAdapter', () => {
 
       it('throws stripe_unavailable', async () => {
         await expect(adapter.chargeSavedCard(input)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+  });
+
+  describe('when finding the close charges of a bid', () => {
+    const customer = stripeCustomerId('cus_1');
+    const ofBid = bidId('bid-1');
+
+    describe('when the customer has other intents over two pages', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList
+          .mockResolvedValueOnce({
+            data: [
+              rawCharge({ id: 'pi_other_bid', metadata: { bidId: 'bid-2', purpose: 'auction_close_charge' } }),
+              rawCharge({ id: 'pi_hold', metadata: { attemptId: 'attempt-1' } }),
+            ],
+            has_more: true,
+          })
+          .mockResolvedValueOnce({ data: [rawCharge()], has_more: false });
+      });
+
+      it('returns only the close charges of the bid', async () => {
+        await expect(adapter.findCloseCharges(customer, ofBid)).resolves.toEqual([
+          { id: 'pi_close', status: 'succeeded', amountCents: 5_000, refundedCents: 0, disputed: false },
+        ]);
+      });
+
+      it('lists the customer intents with their latest charge', async () => {
+        await adapter.findCloseCharges(customer, ofBid);
+
+        expect(mocks.paymentIntentsList).toHaveBeenNthCalledWith(1, {
+          customer: 'cus_1',
+          limit: 100,
+          expand: ['data.latest_charge'],
+        });
+      });
+
+      it('pages by the last intent id', async () => {
+        await adapter.findCloseCharges(customer, ofBid);
+
+        expect(mocks.paymentIntentsList).toHaveBeenNthCalledWith(2, {
+          customer: 'cus_1',
+          limit: 100,
+          expand: ['data.latest_charge'],
+          starting_after: 'pi_hold',
+        });
+      });
+    });
+
+    describe('when a charge was refunded', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockResolvedValue({
+          data: [rawCharge({ latest_charge: { amount_refunded: 700, disputed: false } })],
+          has_more: false,
+        });
+      });
+
+      it('reports the refunded amount', async () => {
+        await expect(adapter.findCloseCharges(customer, ofBid)).resolves.toMatchObject([{ refundedCents: 700 }]);
+      });
+    });
+
+    describe('when a charge was disputed', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockResolvedValue({
+          data: [rawCharge({ latest_charge: { amount_refunded: 0, disputed: true } })],
+          has_more: false,
+        });
+      });
+
+      it('reports it as disputed', async () => {
+        await expect(adapter.findCloseCharges(customer, ofBid)).resolves.toMatchObject([{ disputed: true }]);
+      });
+    });
+
+    describe('when the latest charge carries no dispute flag', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockResolvedValue({
+          data: [rawCharge({ latest_charge: { amount_refunded: 0 } })],
+          has_more: false,
+        });
+      });
+
+      it('reports it as disputed', async () => {
+        await expect(adapter.findCloseCharges(customer, ofBid)).resolves.toMatchObject([{ disputed: true }]);
+      });
+    });
+
+    describe('when the latest charge was not expanded', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockResolvedValue({
+          data: [rawCharge({ latest_charge: 'ch_1' })],
+          has_more: false,
+        });
+      });
+
+      it('reports it as disputed', async () => {
+        await expect(adapter.findCloseCharges(customer, ofBid)).resolves.toMatchObject([{ disputed: true }]);
+      });
+    });
+
+    describe('when a charge has no latest charge', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockResolvedValue({
+          data: [rawCharge({ status: 'processing', latest_charge: null })],
+          has_more: false,
+        });
+      });
+
+      it('reports nothing refunded', async () => {
+        await expect(adapter.findCloseCharges(customer, ofBid)).resolves.toMatchObject([
+          { status: 'processing', refundedCents: 0, disputed: false },
+        ]);
+      });
+    });
+
+    describe('when a charge has a status settlement does not handle', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockResolvedValue({
+          data: [rawCharge({ status: 'requires_confirmation' })],
+          has_more: false,
+        });
+      });
+
+      it('reports it as other', async () => {
+        await expect(adapter.findCloseCharges(customer, ofBid)).resolves.toMatchObject([{ status: 'other' }]);
+      });
+    });
+
+    describe('when stripe fails', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockRejectedValue(stripeFailure('StripeConnectionError'));
+      });
+
+      it('throws stripe_unavailable', async () => {
+        await expect(adapter.findCloseCharges(customer, ofBid)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+
+    describe('when a later page fails', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList
+          .mockResolvedValueOnce({ data: [rawCharge()], has_more: true })
+          .mockRejectedValueOnce(stripeFailure('StripeConnectionError'));
+      });
+
+      it('throws instead of returning a partial list', async () => {
+        await expect(adapter.findCloseCharges(customer, ofBid)).rejects.toBeInstanceOf(StripeUnavailableError);
       });
     });
   });
