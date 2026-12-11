@@ -1,11 +1,17 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { AuctionId } from '../common/ids';
+import type { StripePaymentIntentId } from '../common/stripe-ids';
 import { AuctionDb } from './auction.db';
 import { CloseAuctionsUsecase, type CloseTotals } from './usecases/close-auctions/close-auctions.usecase';
 import { ExpireProofsUsecase, type ExpiryTotals } from './usecases/expire-proofs/expire-proofs.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
 import { PayoutAuctionsUsecase, type PayoutTotals } from './usecases/payout-auctions/payout-auctions.usecase';
+import {
+  ReconcilePaymentsUsecase,
+  type ReconcileTotals,
+} from './usecases/reconcile-payments/reconcile-payments.usecase';
+import type { ReconciliationResult } from './usecases/reconcile-payments/reconcile-intent';
 import {
   ResolvePaymentActionsUsecase,
   type ResolveTotals,
@@ -52,6 +58,7 @@ export class AuctionService {
     private readonly resolvePaymentActions: ResolvePaymentActionsUsecase,
     private readonly payoutAuctions: PayoutAuctionsUsecase,
     private readonly expireProofs: ExpireProofsUsecase,
+    private readonly reconcilePaymentsUsecase: ReconcilePaymentsUsecase,
   ) {}
 
   async getById(id: AuctionId): Promise<AuctionRecord> {
@@ -93,6 +100,14 @@ export class AuctionService {
       forfeited: expiry.forfeited,
       expiryDeferred: expiry.deferred,
     };
+  }
+
+  reconcilePayments(now: Date): Promise<ReconcileTotals> {
+    return this.reconcilePaymentsUsecase.execute(now);
+  }
+
+  reconcilePaymentIntent(paymentIntentId: StripePaymentIntentId): Promise<ReconciliationResult> {
+    return this.reconcilePaymentsUsecase.executeFor(paymentIntentId);
   }
 
   private async closeThenSettle(now: Date): Promise<{ closed: CloseTotals; settled: SettleTotals }> {

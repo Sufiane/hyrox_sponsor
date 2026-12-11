@@ -515,3 +515,25 @@ describe('validateEnv EMAIL_VERIFICATION_TTL_SECONDS', () => {
     });
   });
 });
+
+describe('validateEnv PAYMENT_RECONCILIATION_ENABLED', () => {
+  describe('when unset', () => {
+    it('defaults to true', () => {
+      expect(validateEnv(validEnv).PAYMENT_RECONCILIATION_ENABLED).toBe(true);
+    });
+  });
+
+  describe('when set to the string false', () => {
+    it('parses to false', () => {
+      expect(validateEnv({ ...validEnv, PAYMENT_RECONCILIATION_ENABLED: 'false' }).PAYMENT_RECONCILIATION_ENABLED).toBe(
+        false,
+      );
+    });
+  });
+
+  describe('when set to anything else', () => {
+    it('rejects the env', () => {
+      expect(() => validateEnv({ ...validEnv, PAYMENT_RECONCILIATION_ENABLED: 'yes' })).toThrow('env_invalid');
+    });
+  });
+});

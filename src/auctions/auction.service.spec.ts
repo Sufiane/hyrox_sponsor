@@ -5,11 +5,13 @@ import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { AuctionService } from './auction.service';
 import { AuctionDb } from './auction.db';
 import type { AuctionId } from '../common/ids';
+import { stripePaymentIntentId } from '../common/stripe-ids';
 import { CloseAuctionsUsecase } from './usecases/close-auctions/close-auctions.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
 import { ExpireProofsUsecase } from './usecases/expire-proofs/expire-proofs.usecase';
 import { PayoutAuctionsUsecase } from './usecases/payout-auctions/payout-auctions.usecase';
+import { ReconcilePaymentsUsecase } from './usecases/reconcile-payments/reconcile-payments.usecase';
 import { ResolvePaymentActionsUsecase } from './usecases/resolve-payment-actions/resolve-payment-actions.usecase';
 import { SettleAuctionsUsecase } from './usecases/settle-auctions/settle-auctions.usecase';
 
@@ -22,6 +24,7 @@ describe('AuctionService', () => {
   let resolve: DeepMockProxy<ResolvePaymentActionsUsecase>;
   let payout: DeepMockProxy<PayoutAuctionsUsecase>;
   let expire: DeepMockProxy<ExpireProofsUsecase>;
+  let reconcile: DeepMockProxy<ReconcilePaymentsUsecase>;
   let service: AuctionService;
 
   beforeEach(async () => {
@@ -33,6 +36,7 @@ describe('AuctionService', () => {
     resolve = mockDeep<ResolvePaymentActionsUsecase>();
     payout = mockDeep<PayoutAuctionsUsecase>();
     expire = mockDeep<ExpireProofsUsecase>();
+    reconcile = mockDeep<ReconcilePaymentsUsecase>();
     const moduleRef = await Test.createTestingModule({
       providers: [
         AuctionService,
@@ -44,6 +48,7 @@ describe('AuctionService', () => {
         { provide: ResolvePaymentActionsUsecase, useValue: resolve },
         { provide: PayoutAuctionsUsecase, useValue: payout },
         { provide: ExpireProofsUsecase, useValue: expire },
+        { provide: ReconcilePaymentsUsecase, useValue: reconcile },
       ],
     }).compile();
     service = moduleRef.get(AuctionService);
@@ -300,6 +305,27 @@ describe('AuctionService', () => {
 
         expect(error).toHaveBeenCalledWith(expect.stringContaining('settle'));
       });
+    });
+  });
+
+  describe('reconcilePayments', () => {
+    it('delegates to the usecase', async () => {
+      const totals = { scanned: 2, canceled: 1, released: 0, voided: 0, flagged: 0, failed: 0 };
+      reconcile.execute.mockResolvedValue(totals);
+      const at = new Date('2026-11-09T06:00:00Z');
+
+      await expect(service.reconcilePayments(at)).resolves.toBe(totals);
+      expect(reconcile.execute).toHaveBeenCalledWith(at);
+    });
+  });
+
+  describe('reconcilePaymentIntent', () => {
+    it('delegates to the usecase', async () => {
+      const paymentIntentId = stripePaymentIntentId('pi_1');
+      reconcile.executeFor.mockResolvedValue('voided');
+
+      await expect(service.reconcilePaymentIntent(paymentIntentId)).resolves.toBe('voided');
+      expect(reconcile.executeFor).toHaveBeenCalledWith(paymentIntentId);
     });
   });
 });

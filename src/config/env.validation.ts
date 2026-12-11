@@ -27,6 +27,18 @@ const MAX_TRUST_PROXY_HOPS = 10;
 const DEFAULT_EMAIL_VERIFICATION_TTL_SECONDS = 86_400;
 const MIN_EMAIL_VERIFICATION_TTL_SECONDS = 60;
 
+function toBoolean({ value }: { value: unknown }): unknown {
+  if (value === 'true') {
+    return true;
+  }
+
+  if (value === 'false') {
+    return false;
+  }
+
+  return value;
+}
+
 export class EnvironmentVariables {
   @IsString()
   @Matches(/^postgres(ql)?:\/\//)
@@ -141,19 +153,13 @@ export class EnvironmentVariables {
   @IsUrl({ require_tld: false })
   STRIPE_CONNECT_REFRESH_URL!: string;
 
-  @Transform(({ value }: { value: unknown }) => {
-    if (value === 'true') {
-      return true;
-    }
-
-    if (value === 'false') {
-      return false;
-    }
-
-    return value;
-  })
+  @Transform(toBoolean)
   @IsBoolean()
   AUCTION_SCHEDULER_ENABLED: boolean = true;
+
+  @Transform(toBoolean)
+  @IsBoolean()
+  PAYMENT_RECONCILIATION_ENABLED: boolean = true;
 
   @IsIn(['log', 'resend'])
   MAIL_PROVIDER: 'log' | 'resend' = 'log';

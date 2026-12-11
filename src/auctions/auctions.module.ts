@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
 import { AuctionDb } from './auction.db';
 import { AuctionSchedulerTask } from './auction-scheduler.task';
+import { PaymentReconciliationTask } from './payment-reconciliation.task';
 import { AuctionService } from './auction.service';
 import { CloseAuctionsModule } from './usecases/close-auctions/close-auctions.module';
 import { ExpireProofsModule } from './usecases/expire-proofs/expire-proofs.module';
 import { MaterializeAuctionsModule } from './usecases/materialize-auctions/materialize-auctions.module';
 import { OpenAuctionsModule } from './usecases/open-auctions/open-auctions.module';
 import { PayoutAuctionsModule } from './usecases/payout-auctions/payout-auctions.module';
+import { ReconcilePaymentsModule } from './usecases/reconcile-payments/reconcile-payments.module';
 import { ResolvePaymentActionsModule } from './usecases/resolve-payment-actions/resolve-payment-actions.module';
 import { SettleAuctionsModule } from './usecases/settle-auctions/settle-auctions.module';
 
@@ -19,8 +21,9 @@ import { SettleAuctionsModule } from './usecases/settle-auctions/settle-auctions
     ResolvePaymentActionsModule,
     PayoutAuctionsModule,
     ExpireProofsModule,
+    ReconcilePaymentsModule,
   ],
-  providers: [AuctionService, AuctionDb, AuctionSchedulerTask],
+  providers: [AuctionService, AuctionDb, AuctionSchedulerTask, PaymentReconciliationTask],
   exports: [AuctionService],
 })
 export class AuctionsModule {}
