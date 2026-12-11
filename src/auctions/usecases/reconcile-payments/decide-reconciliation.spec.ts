@@ -24,7 +24,7 @@ function ledger(overrides: Partial<IntentLedger> = {}): IntentLedger {
   return {
     bidId: bidId('bid-1'),
     bidStatus: 'OUTBID',
-    auctionOutcome: 'PENDING',
+    auctionOutcome: 'OTHER',
     capturedIntentId: null,
     types: ['AUTHORIZED'],
     authorizedCents: cents(5_000),
@@ -138,7 +138,7 @@ describe('decideReconciliation', () => {
 
     describe('when the bid failed to pay', () => {
       it('flags a stray charge', () => {
-        const bid = ledger({ bidStatus: 'PAYMENT_FAILED', auctionOutcome: 'PAYMENT_FAILED' });
+        const bid = ledger({ bidStatus: 'PAYMENT_FAILED', auctionOutcome: 'OTHER' });
 
         expect(decideReconciliation(facts({ intent: succeeded, bid }))).toEqual({ kind: 'flag', code: 'stray_charge' });
       });
@@ -163,7 +163,7 @@ describe('decideReconciliation', () => {
 
   describe('when a charge is processing for a failed payer', () => {
     it('flags it', () => {
-      const bid = ledger({ bidStatus: 'PAYMENT_FAILED', auctionOutcome: 'PAYMENT_FAILED' });
+      const bid = ledger({ bidStatus: 'PAYMENT_FAILED', auctionOutcome: 'OTHER' });
 
       expect(decideReconciliation(facts({ intent: intent('processing', charge), bid }))).toEqual({
         kind: 'flag',

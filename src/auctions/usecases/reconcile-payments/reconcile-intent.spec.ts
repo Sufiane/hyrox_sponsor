@@ -27,7 +27,7 @@ function ledger(overrides: Partial<IntentLedger> = {}): IntentLedger {
   return {
     bidId: bidId('bid-1'),
     bidStatus: 'OUTBID',
-    auctionOutcome: 'PENDING',
+    auctionOutcome: 'OTHER',
     capturedIntentId: null,
     types: ['AUTHORIZED'],
     authorizedCents: cents(5_000),
@@ -39,7 +39,7 @@ function bidFacts(overrides: Partial<BidFacts> = {}): BidFacts {
   return {
     bidId: bidId('bid-1'),
     bidStatus: 'WON',
-    auctionOutcome: 'PAYMENT_FAILED',
+    auctionOutcome: 'OTHER',
     capturedIntentId: null,
     ...overrides,
   };
@@ -130,7 +130,7 @@ describe('IntentReconciler', () => {
 
   describe('when a stray charge is found', () => {
     beforeEach(() => {
-      db.findByIntent.mockResolvedValue(ledger({ bidStatus: 'PAYMENT_FAILED', auctionOutcome: 'PAYMENT_FAILED' }));
+      db.findByIntent.mockResolvedValue(ledger({ bidStatus: 'PAYMENT_FAILED', auctionOutcome: 'OTHER' }));
     });
 
     it('logs it at error and changes nothing', async () => {

@@ -29,24 +29,29 @@ describe('ReconcilePaymentsUsecaseDb', () => {
 
     describe('when rows exist', () => {
       beforeEach(() => {
-        const bid = {
+        prisma.escrowTransaction.findMany.mockResolvedValue([
+          { type: 'AUTHORIZED', amountCents: 5_000, bidId: 'bid-1' },
+          { type: 'VOIDED', amountCents: 5_000, bidId: 'bid-1' },
+        ] as never);
+        prisma.bid.findUnique.mockResolvedValue({
           id: 'bid-1',
           status: 'OUTBID',
-          auction: { outcome: 'PENDING' },
+          auction: { outcome: 'PAYMENT_PENDING' },
           escrowTransactions: [{ stripePaymentIntentId: 'pi_charge' }],
-        };
+        } as never);
+      });
 
-        prisma.escrowTransaction.findMany.mockResolvedValue([
-          { type: 'AUTHORIZED', amountCents: 5_000, bid },
-          { type: 'VOIDED', amountCents: 5_000, bid },
-        ] as never);
+      it('reads the bid facts from the bid itself', async () => {
+        await db.findByIntent(stripePaymentIntentId('pi_1'));
+
+        expect(prisma.bid.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'bid-1' } }));
       });
 
       it('maps the ledger', async () => {
         await expect(db.findByIntent(stripePaymentIntentId('pi_1'))).resolves.toEqual({
           bidId: 'bid-1',
           bidStatus: 'OUTBID',
-          auctionOutcome: 'PENDING',
+          auctionOutcome: 'PAYMENT_PENDING',
           capturedIntentId: 'pi_charge',
           types: ['AUTHORIZED', 'VOIDED'],
           authorizedCents: 5_000,
@@ -54,14 +59,31 @@ describe('ReconcilePaymentsUsecaseDb', () => {
       });
     });
 
+    describe('when the bid is missing', () => {
+      beforeEach(() => {
+        prisma.escrowTransaction.findMany.mockResolvedValue([
+          { type: 'AUTHORIZED', amountCents: 5_000, bidId: 'bid-1' },
+        ] as never);
+        prisma.bid.findUnique.mockResolvedValue(null);
+      });
+
+      it('returns null', async () => {
+        await expect(db.findByIntent(stripePaymentIntentId('pi_1'))).resolves.toBeNull();
+      });
+    });
+
     describe('when the authorized row is not the oldest', () => {
       beforeEach(() => {
-        const bid = { id: 'bid-1', status: 'OUTBID', auction: { outcome: 'PENDING' }, escrowTransactions: [] };
-
         prisma.escrowTransaction.findMany.mockResolvedValue([
-          { type: 'CAPTURED', amountCents: 4_000, bid },
-          { type: 'AUTHORIZED', amountCents: 5_000, bid },
+          { type: 'CAPTURED', amountCents: 4_000, bidId: 'bid-1' },
+          { type: 'AUTHORIZED', amountCents: 5_000, bidId: 'bid-1' },
         ] as never);
+        prisma.bid.findUnique.mockResolvedValue({
+          id: 'bid-1',
+          status: 'OUTBID',
+          auction: { outcome: 'PENDING' },
+          escrowTransactions: [],
+        } as never);
       });
 
       it('takes the amount from the authorized row', async () => {
@@ -73,11 +95,26 @@ describe('ReconcilePaymentsUsecaseDb', () => {
   });
 
   describe('findBid', () => {
+    describe('when the auction outcome is not a payment state', () => {
+      beforeEach(() => {
+        prisma.bid.findUnique.mockResolvedValue({
+          id: 'bid-1',
+          status: 'WON',
+          auction: { outcome: 'PENDING' },
+          escrowTransactions: [],
+        } as never);
+      });
+
+      it('maps it to OTHER', async () => {
+        await expect(db.findBid(bidId('bid-1'))).resolves.toMatchObject({ auctionOutcome: 'OTHER' });
+      });
+    });
+
     describe('when the bid has no captured row', () => {
       beforeEach(() => {
         prisma.bid.findUnique.mockResolvedValue({
           id: 'bid-1',
-          status: 'WINNING',
+          status: 'LEADING',
           auction: { outcome: 'PENDING' },
           escrowTransactions: [],
         } as never);
@@ -86,8 +123,8 @@ describe('ReconcilePaymentsUsecaseDb', () => {
       it('finds it by id with no captured intent', async () => {
         await expect(db.findBid(bidId('bid-1'))).resolves.toEqual({
           bidId: 'bid-1',
-          bidStatus: 'WINNING',
-          auctionOutcome: 'PENDING',
+          bidStatus: 'LEADING',
+          auctionOutcome: 'OTHER',
           capturedIntentId: null,
         });
         expect(prisma.bid.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'bid-1' } }));
