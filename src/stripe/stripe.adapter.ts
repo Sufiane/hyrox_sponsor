@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 import { InvalidValueError, type DomainError } from '../common/domain-error';
-import type { AuctionId, BidId } from '../common/ids';
+import { auctionId as toAuctionId, bidderId, bidId, type AuctionId, type BidId } from '../common/ids';
 import { cents, type Cents } from '../common/money';
 import {
   stripeConnectAccountId,
@@ -33,8 +33,11 @@ import {
   type CreateTransferInput,
   type HoldAuthorization,
   type HoldCapture,
+  type IntentOrigin,
+  type IntentPage,
   type IntentSnapshot,
   type IntentStatus,
+  type ListIntentsInput,
   type OnboardingLink,
   type PaymentMethodSnapshot,
   type RecoveryIntent,
@@ -100,6 +103,36 @@ function isKnownSetupIntentStatus(status: string): status is SetupIntentStatus {
 
 function secondsToDate(epochSeconds: number): Date {
   return new Date(epochSeconds * MILLIS_PER_SECOND);
+}
+
+function toEpochSeconds(date: Date): number {
+  return Math.floor(date.getTime() / MILLIS_PER_SECOND);
+}
+
+function intentOrigin(intent: Stripe.PaymentIntent): IntentOrigin {
+  const metadata = intent.metadata ?? {};
+  let origin: IntentOrigin = { kind: 'unknown' };
+
+  try {
+    if (metadata.purpose === CLOSE_CHARGE_PURPOSE) {
+      origin = {
+        kind: 'close_charge',
+        auctionId: toAuctionId(metadata.auctionId ?? ''),
+        bidId: bidId(metadata.bidId ?? ''),
+        bidderId: bidderId(metadata.bidderId ?? ''),
+      };
+    } else if (metadata.attemptId !== undefined && intent.capture_method === 'manual') {
+      origin = {
+        kind: 'bid_hold',
+        auctionId: toAuctionId(metadata.auctionId ?? ''),
+        bidderId: bidderId(metadata.bidderId ?? ''),
+      };
+    }
+  } catch {
+    origin = { kind: 'unknown' };
+  }
+
+  return origin;
 }
 
 @Injectable()
@@ -396,6 +429,29 @@ export class StripeAdapter implements StripeGateway {
     return found.map((intent) => this.toIntentSnapshot(intent));
   }
 
+  async listIntents(input: ListIntentsInput): Promise<IntentPage> {
+    const params: Stripe.PaymentIntentListParams = {
+      created: { gte: toEpochSeconds(input.createdAfter), lte: toEpochSeconds(input.createdBefore) },
+      limit: INTENT_PAGE_SIZE,
+      expand: ['data.latest_charge'],
+      ...(input.after === null ? {} : { starting_after: input.after }),
+    };
+    const page: Stripe.ApiList<Stripe.PaymentIntent> = await this.call('listIntents', () =>
+      this.client.paymentIntents.list(params),
+    );
+    const intents = page.data.map((intent) => this.toIntentSnapshot(intent));
+
+    return { intents, nextCursor: page.has_more ? (intents.at(-1)?.id ?? null) : null };
+  }
+
+  async retrieveIntent(paymentIntentId: StripePaymentIntentId): Promise<IntentSnapshot> {
+    const intent = await this.call('retrieveIntent', () =>
+      this.client.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] }),
+    );
+
+    return this.toIntentSnapshot(intent);
+  }
+
   async retrieveRecoveryIntent(paymentIntentId: StripePaymentIntentId): Promise<RecoveryIntent> {
     const intent = await this.call('retrieveRecoveryIntent', () =>
       this.client.paymentIntents.retrieve(paymentIntentId),
@@ -587,6 +643,7 @@ export class StripeAdapter implements StripeGateway {
       amountCents: cents(intent.amount),
       refundedCents: cents(expanded?.amount_refunded ?? 0),
       disputed: charge != null && expanded?.disputed !== false,
+      origin: intentOrigin(intent),
     };
   }
 

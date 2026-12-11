@@ -119,13 +119,27 @@ export type IntentStatus =
   | 'requires_payment_method'
   | 'other';
 
+export type IntentOrigin =
+  | { kind: 'bid_hold'; auctionId: AuctionId; bidderId: BidderId }
+  | { kind: 'close_charge'; auctionId: AuctionId; bidId: BidId; bidderId: BidderId }
+  | { kind: 'unknown' };
+
 export type IntentSnapshot = {
   id: StripePaymentIntentId;
   status: IntentStatus;
   amountCents: Cents;
   refundedCents: Cents;
   disputed: boolean;
+  origin: IntentOrigin;
 };
+
+export type ListIntentsInput = {
+  createdAfter: Date;
+  createdBefore: Date;
+  after: StripePaymentIntentId | null;
+};
+
+export type IntentPage = { intents: IntentSnapshot[]; nextCursor: StripePaymentIntentId | null };
 
 export type RecoveryIntentStatus = 'succeeded' | 'processing' | 'confirmable' | 'canceled';
 
@@ -180,6 +194,8 @@ export abstract class StripeGateway {
   abstract captureHold(paymentIntentId: StripePaymentIntentId, amountCents: Cents): Promise<HoldCapture>;
   abstract chargeSavedCard(input: ChargeSavedCardInput): Promise<CardCharge>;
   abstract findCloseCharges(customerId: StripeCustomerId, bidId: BidId): Promise<IntentSnapshot[]>;
+  abstract listIntents(input: ListIntentsInput): Promise<IntentPage>;
+  abstract retrieveIntent(paymentIntentId: StripePaymentIntentId): Promise<IntentSnapshot>;
   abstract retrieveRecoveryIntent(paymentIntentId: StripePaymentIntentId): Promise<RecoveryIntent>;
   abstract createTransfer(input: CreateTransferInput): Promise<TransferCreation>;
   abstract createRefund(input: CreateRefundInput): Promise<void>;

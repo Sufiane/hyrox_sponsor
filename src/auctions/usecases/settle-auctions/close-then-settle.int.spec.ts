@@ -400,6 +400,7 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
           amountCents: cents(5_000),
           refundedCents: cents(0),
           disputed: false,
+          origin: { kind: 'unknown' },
         },
       ]);
       await prisma.auction.update({

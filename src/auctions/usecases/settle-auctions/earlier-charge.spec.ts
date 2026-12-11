@@ -12,6 +12,7 @@ function intent(id: string, status: IntentStatus, overrides: Partial<IntentSnaps
     amountCents: bidAmount,
     refundedCents: cents(0),
     disputed: false,
+    origin: { kind: 'unknown' },
     ...overrides,
   };
 }
