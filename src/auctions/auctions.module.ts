@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { AuctionDb } from './auction.db';
 import { AuctionSchedulerTask } from './auction-scheduler.task';
+import { PaymentIntentHandler } from './payment-intent.handler';
 import { PaymentReconciliationTask } from './payment-reconciliation.task';
 import { AuctionService } from './auction.service';
+import { StripeModule } from '../stripe/stripe.module';
 import { CloseAuctionsModule } from './usecases/close-auctions/close-auctions.module';
 import { ExpireProofsModule } from './usecases/expire-proofs/expire-proofs.module';
 import { MaterializeAuctionsModule } from './usecases/materialize-auctions/materialize-auctions.module';
@@ -22,8 +24,9 @@ import { SettleAuctionsModule } from './usecases/settle-auctions/settle-auctions
     PayoutAuctionsModule,
     ExpireProofsModule,
     ReconcilePaymentsModule,
+    StripeModule,
   ],
-  providers: [AuctionService, AuctionDb, AuctionSchedulerTask, PaymentReconciliationTask],
+  providers: [AuctionService, AuctionDb, AuctionSchedulerTask, PaymentReconciliationTask, PaymentIntentHandler],
   exports: [AuctionService],
 })
 export class AuctionsModule {}
