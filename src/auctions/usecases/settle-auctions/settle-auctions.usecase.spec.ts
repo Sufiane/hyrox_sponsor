@@ -43,7 +43,15 @@ function settlement(overrides: Partial<Settlement> = {}): Settlement {
 }
 
 function earlier(status: IntentStatus, overrides: Partial<IntentSnapshot> = {}): IntentSnapshot {
-  return { id: chargePi, status, amountCents: cents(5_000), refundedCents: cents(0), disputed: false, ...overrides };
+  return {
+    id: chargePi,
+    status,
+    amountCents: cents(5_000),
+    refundedCents: cents(0),
+    disputed: false,
+    origin: { kind: 'unknown' },
+    ...overrides,
+  };
 }
 
 describe('SettleAuctionsUsecase', () => {

@@ -116,7 +116,7 @@ function rawCharge(overrides: Record<string, unknown> = {}): Record<string, unkn
     status: 'succeeded',
     amount: 5_000,
     latest_charge: { amount_refunded: 0, disputed: false },
-    metadata: { bidId: 'bid-1', purpose: 'auction_close_charge' },
+    metadata: { auctionId: 'auction-1', bidId: 'bid-1', bidderId: 'bidder-1', purpose: 'auction_close_charge' },
     ...overrides,
   };
 }
@@ -1659,7 +1659,14 @@ describe('StripeAdapter', () => {
 
       it('returns only the close charges of the bid', async () => {
         await expect(adapter.findCloseCharges(customer, ofBid)).resolves.toEqual([
-          { id: 'pi_close', status: 'succeeded', amountCents: 5_000, refundedCents: 0, disputed: false },
+          {
+            id: 'pi_close',
+            status: 'succeeded',
+            amountCents: 5_000,
+            refundedCents: 0,
+            disputed: false,
+            origin: { kind: 'close_charge', auctionId: 'auction-1', bidId: 'bid-1', bidderId: 'bidder-1' },
+          },
         ]);
       });
 
@@ -1752,6 +1759,57 @@ describe('StripeAdapter', () => {
       });
     });
 
+    describe('intent origin', () => {
+      const cases: [string, Record<string, unknown>, unknown][] = [
+        [
+          'a hold with all its marks',
+          {
+            capture_method: 'manual',
+            metadata: { auctionId: 'auction-1', bidderId: 'bidder-1', attemptId: 'attempt-1' },
+          },
+          { kind: 'bid_hold', auctionId: 'auction-1', bidderId: 'bidder-1' },
+        ],
+        [
+          'a manual intent without an attempt id',
+          { capture_method: 'manual', metadata: { auctionId: 'auction-1', bidderId: 'bidder-1' } },
+          { kind: 'unknown' },
+        ],
+        [
+          'an automatic intent with an attempt id and no purpose',
+          {
+            capture_method: 'automatic',
+            metadata: { auctionId: 'auction-1', bidderId: 'bidder-1', attemptId: 'attempt-1' },
+          },
+          { kind: 'unknown' },
+        ],
+        [
+          'a close charge with an empty bid id',
+          { metadata: { auctionId: 'auction-1', bidId: '', bidderId: 'bidder-1', purpose: 'auction_close_charge' } },
+          { kind: 'unknown' },
+        ],
+        ['an intent without metadata', { metadata: {} }, { kind: 'unknown' }],
+      ];
+
+      describe.each(cases)('when it is %s', (_label, overrides, expected) => {
+        beforeEach(() => {
+          mocks.paymentIntentsList.mockResolvedValue({
+            data: [rawCharge({ metadata: {}, ...overrides })],
+            has_more: false,
+          });
+        });
+
+        it('reports the origin', async () => {
+          const page = await adapter.listIntents({
+            createdAfter: new Date('2026-11-01T00:00:00Z'),
+            createdBefore: new Date('2026-11-09T00:00:00Z'),
+            after: null,
+          });
+
+          expect(page.intents[0].origin).toEqual(expected);
+        });
+      });
+    });
+
     describe('when a charge has a status settlement does not handle', () => {
       beforeEach(() => {
         mocks.paymentIntentsList.mockResolvedValue({
@@ -1785,6 +1843,118 @@ describe('StripeAdapter', () => {
       it('throws instead of returning a partial list', async () => {
         await expect(adapter.findCloseCharges(customer, ofBid)).rejects.toBeInstanceOf(StripeUnavailableError);
       });
+    });
+  });
+
+  describe('when listing intents', () => {
+    const window = {
+      createdAfter: new Date('2026-11-01T00:00:00Z'),
+      createdBefore: new Date('2026-11-09T00:00:00Z'),
+      after: null,
+    };
+    const raw = rawCharge({
+      id: 'pi_1',
+      status: 'requires_capture',
+      capture_method: 'manual',
+      latest_charge: null,
+      metadata: { auctionId: 'auction-1', bidderId: 'bidder-1', attemptId: 'attempt-1' },
+    });
+
+    describe('when more pages exist', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockResolvedValue({ data: [raw], has_more: true });
+      });
+
+      it('asks for the created window with the charge expanded', async () => {
+        await adapter.listIntents(window);
+
+        expect(mocks.paymentIntentsList).toHaveBeenCalledWith({
+          created: { gte: 1_793_491_200, lte: 1_794_182_400 },
+          limit: 100,
+          expand: ['data.latest_charge'],
+        });
+      });
+
+      it('returns the hold and the next cursor', async () => {
+        await expect(adapter.listIntents(window)).resolves.toEqual({
+          intents: [
+            {
+              id: 'pi_1',
+              status: 'requires_capture',
+              amountCents: 5_000,
+              refundedCents: 0,
+              disputed: false,
+              origin: { kind: 'bid_hold', auctionId: 'auction-1', bidderId: 'bidder-1' },
+            },
+          ],
+          nextCursor: 'pi_1',
+        });
+      });
+    });
+
+    describe('when a cursor is given', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockResolvedValue({ data: [raw], has_more: false });
+      });
+
+      it('starts after it', async () => {
+        await adapter.listIntents({ ...window, after: stripePaymentIntentId('pi_0') });
+
+        expect(mocks.paymentIntentsList).toHaveBeenCalledWith(expect.objectContaining({ starting_after: 'pi_0' }));
+      });
+    });
+
+    describe('when it is the last page', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockResolvedValue({ data: [{ ...raw, metadata: {} }], has_more: false });
+      });
+
+      it('has no next cursor and an unknown origin', async () => {
+        const page = await adapter.listIntents(window);
+
+        expect(page.nextCursor).toBeNull();
+        expect(page.intents[0].origin).toEqual({ kind: 'unknown' });
+      });
+    });
+
+    describe('when the charge was disputed', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockResolvedValue({
+          data: [{ ...raw, latest_charge: { amount_refunded: 0, disputed: true } }],
+          has_more: false,
+        });
+      });
+
+      it('reports it as disputed', async () => {
+        const page = await adapter.listIntents(window);
+
+        expect(page.intents[0].disputed).toBe(true);
+      });
+    });
+
+    describe('when stripe fails', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsList.mockRejectedValue(stripeFailure('StripeConnectionError'));
+      });
+
+      it('throws stripe_unavailable', async () => {
+        await expect(adapter.listIntents(window)).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+  });
+
+  describe('when retrieving an intent', () => {
+    beforeEach(() => {
+      mocks.paymentIntentsRetrieve.mockResolvedValue(
+        rawCharge({ id: 'pi_1', latest_charge: { amount_refunded: 5_000, disputed: false }, metadata: {} }),
+      );
+    });
+
+    it('expands the charge and reports the refunded amount', async () => {
+      const intent = await adapter.retrieveIntent(stripePaymentIntentId('pi_1'));
+
+      expect(mocks.paymentIntentsRetrieve).toHaveBeenCalledWith('pi_1', { expand: ['latest_charge'] });
+      expect(intent.refundedCents).toBe(5_000);
     });
   });
 
