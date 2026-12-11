@@ -63,4 +63,19 @@ describe('EscrowTransactionService', () => {
       });
     });
   });
+
+  describe('recordLapsedHold', () => {
+    const release = {
+      bidId: 'bid-1' as BidId,
+      paymentIntentId: stripePaymentIntentId('pi_1'),
+      amountCents: cents(5_000),
+    };
+
+    it('records VOIDED without calling stripe', async () => {
+      await service.recordLapsedHold(release);
+
+      expect(db.recordVoided).toHaveBeenCalledWith(release);
+      expect(stripe.cancelHold).not.toHaveBeenCalled();
+    });
+  });
 });

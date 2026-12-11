@@ -13,4 +13,8 @@ export class EscrowTransactionService {
     await this.stripe.cancelHold(release.paymentIntentId);
     await this.db.recordVoided(release);
   }
+
+  async recordLapsedHold(release: HoldRelease): Promise<void> {
+    await this.db.recordVoided(release);
+  }
 }

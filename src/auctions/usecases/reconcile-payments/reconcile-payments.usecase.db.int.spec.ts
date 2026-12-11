@@ -57,7 +57,7 @@ describe.skipIf(!reachable)('ReconcilePaymentsUsecaseDb (postgres)', () => {
         bidStatus: 'OUTBID',
         auctionOutcome: 'PENDING',
         types: ['AUTHORIZED'],
-        amountCents: 5_000,
+        authorizedCents: 5_000,
         capturedIntentId: `pi_charge_${ids.bid}`,
       });
     });

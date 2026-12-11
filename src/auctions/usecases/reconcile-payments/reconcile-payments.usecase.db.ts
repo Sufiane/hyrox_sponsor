@@ -12,7 +12,7 @@ export type BidFacts = {
   capturedIntentId: StripePaymentIntentId | null;
 };
 
-export type IntentLedger = BidFacts & { types: EscrowTransactionType[]; amountCents: Cents };
+export type IntentLedger = BidFacts & { types: EscrowTransactionType[]; authorizedCents: Cents };
 
 const bidSelect = {
   id: true,
@@ -55,7 +55,13 @@ export class ReconcilePaymentsUsecaseDb {
       return null;
     }
 
-    return { ...toBidFacts(first.bid), types: rows.map((row) => row.type), amountCents: cents(first.amountCents) };
+    const authorized = rows.find((row) => row.type === 'AUTHORIZED') ?? first;
+
+    return {
+      ...toBidFacts(first.bid),
+      types: rows.map((row) => row.type),
+      authorizedCents: cents(authorized.amountCents),
+    };
   }
 
   async findBid(bidId: BidId): Promise<BidFacts | null> {
