@@ -7,7 +7,7 @@ import { cents } from '../../../common/money';
 import { StripeRejectedError, StripeUnavailableError } from '../../../common/stripe-errors';
 import { stripeCustomerId, stripePaymentIntentId, stripePaymentMethodId } from '../../../common/stripe-ids';
 import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
-import { StripeGateway } from '../../../stripe/stripe-gateway';
+import { StripeGateway, type IntentSnapshot, type IntentStatus } from '../../../stripe/stripe-gateway';
 import { BATCH_SIZE } from '../../process-in-batches';
 import { RunnerUpFallback } from './runner-up-fallback';
 import { SettleAuctionsUsecase } from './settle-auctions.usecase';
@@ -40,6 +40,10 @@ function settlement(overrides: Partial<Settlement> = {}): Settlement {
     staleHolds: [],
     ...overrides,
   };
+}
+
+function earlier(status: IntentStatus, overrides: Partial<IntentSnapshot> = {}): IntentSnapshot {
+  return { id: chargePi, status, amountCents: cents(5_000), refundedCents: cents(0), disputed: false, ...overrides };
 }
 
 describe('SettleAuctionsUsecase', () => {
@@ -81,6 +85,7 @@ describe('SettleAuctionsUsecase', () => {
     db.markPaymentFailed.mockResolvedValue(true);
     db.pinCloseChargeCard.mockImplementation(async (_bidId, paymentMethodId) => paymentMethodId);
     escrow.releaseHold.mockResolvedValue(undefined);
+    stripe.findCloseCharges.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -722,6 +727,216 @@ describe('SettleAuctionsUsecase', () => {
           fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
         );
       });
+    });
+  });
+
+  describe('when the bid already has a pinned card', () => {
+    const pinnedCard = { customerId: stripeCustomerId('cus_1'), paymentMethodId: stripePaymentMethodId('pm_1') };
+    const deferredTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 };
+
+    beforeEach(() => {
+      db.loadSettlement.mockResolvedValue(settlement({ hold: null, pinnedCard }));
+      stripe.chargeSavedCard.mockResolvedValue({ outcome: 'charged', paymentIntentId: chargePi });
+      stripe.cancelHold.mockResolvedValue(undefined);
+    });
+
+    it('looks for charges of the bid on the pinned customer', async () => {
+      await usecase.execute(now);
+
+      expect(stripe.findCloseCharges).toHaveBeenCalledWith('cus_1', bidId);
+    });
+
+    describe('when there is no earlier charge', () => {
+      it('charges the pinned card', async () => {
+        await usecase.execute(now);
+
+        expect(stripe.chargeSavedCard).toHaveBeenCalledWith(expect.objectContaining({ paymentMethodId: 'pm_1' }));
+      });
+    });
+
+    describe('when an earlier charge succeeded', () => {
+      beforeEach(() => {
+        stripe.findCloseCharges.mockResolvedValue([earlier('succeeded')]);
+      });
+
+      it('marks the auction paid with that intent', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaid).toHaveBeenCalledWith(expect.objectContaining({ paymentIntentId: chargePi }));
+      });
+
+      it('does not charge again', async () => {
+        await usecase.execute(now);
+
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+      });
+    });
+
+    describe.each([
+      ['was partly refunded', earlier('succeeded', { refundedCents: cents(100) })],
+      ['was disputed', earlier('succeeded', { disputed: true })],
+      ['has another amount', earlier('succeeded', { amountCents: cents(4_000) })],
+      ['waits for capture', earlier('requires_capture')],
+      ['has an unhandled status', earlier('other')],
+    ])('when the earlier charge %s', (_label, found) => {
+      beforeEach(() => {
+        stripe.findCloseCharges.mockResolvedValue([found]);
+      });
+
+      it('defers without charging or settling', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual(deferredTotals);
+
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+        expect(stripe.cancelHold).not.toHaveBeenCalled();
+        expect(db.markPaid).not.toHaveBeenCalled();
+        expect(fallback.fallBackFrom).not.toHaveBeenCalled();
+      });
+
+      it('flags it for staff', async () => {
+        await usecase.execute(now);
+
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('settlement_earlier_charge_unadoptable'));
+      });
+    });
+
+    describe('when the earlier charge is processing', () => {
+      beforeEach(() => {
+        stripe.findCloseCharges.mockResolvedValue([earlier('processing')]);
+      });
+
+      it('defers without charging, canceling or settling', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual(deferredTotals);
+
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+        expect(stripe.cancelHold).not.toHaveBeenCalled();
+        expect(db.markPaid).not.toHaveBeenCalled();
+        expect(fallback.fallBackFrom).not.toHaveBeenCalled();
+      });
+
+      it('logs no error', async () => {
+        await usecase.execute(now);
+
+        expect(error).not.toHaveBeenCalled();
+      });
+    });
+
+    describe.each([['requires_payment_method'], ['canceled'], ['requires_action']] as const)(
+      'when the earlier charge is %s',
+      (status) => {
+        beforeEach(() => {
+          stripe.findCloseCharges.mockResolvedValue([earlier(status)]);
+        });
+
+        it('fails the payer with that intent without charging again', async () => {
+          await usecase.execute(now);
+
+          expect(fallback.fallBackFrom).toHaveBeenCalledWith(
+            fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
+          );
+          expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+        });
+      },
+    );
+
+    describe('when the earlier charge needs authentication', () => {
+      beforeEach(() => {
+        stripe.findCloseCharges.mockResolvedValue([earlier('requires_action')]);
+      });
+
+      it('cancels the intent', async () => {
+        await usecase.execute(now);
+
+        expect(stripe.cancelHold).toHaveBeenCalledWith(chargePi);
+      });
+    });
+
+    describe('when two unrefunded charges succeeded', () => {
+      const secondPi = stripePaymentIntentId('pi_second');
+
+      beforeEach(() => {
+        stripe.findCloseCharges.mockResolvedValue([earlier('succeeded'), earlier('succeeded', { id: secondPi })]);
+      });
+
+      it('flags the duplicate with the auction, bid and every intent', async () => {
+        await usecase.execute(now);
+
+        expect(error).toHaveBeenCalledWith(
+          'payment_reconciliation_duplicate_charge: Auction auction-1 bid bid-1 has succeeded close charges pi_charge, pi_second',
+        );
+      });
+
+      it('still marks the auction paid without charging again', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaid).toHaveBeenCalledWith(expect.objectContaining({ paymentIntentId: chargePi }));
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when only one of two succeeded charges is unrefunded', () => {
+      beforeEach(() => {
+        stripe.findCloseCharges.mockResolvedValue([
+          earlier('succeeded', { id: stripePaymentIntentId('pi_refunded'), refundedCents: cents(5_000) }),
+          earlier('succeeded'),
+        ]);
+      });
+
+      it('flags no duplicate', async () => {
+        await usecase.execute(now);
+
+        expect(error).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when a disputed charge is listed before a clean one', () => {
+      beforeEach(() => {
+        stripe.findCloseCharges.mockResolvedValue([
+          earlier('succeeded', { id: stripePaymentIntentId('pi_disputed'), disputed: true }),
+          earlier('succeeded'),
+        ]);
+      });
+
+      it('marks the auction paid with the clean one', async () => {
+        await usecase.execute(now);
+
+        expect(db.markPaid).toHaveBeenCalledWith(expect.objectContaining({ paymentIntentId: chargePi }));
+      });
+    });
+
+    describe('when the lookup fails', () => {
+      beforeEach(() => {
+        stripe.findCloseCharges.mockRejectedValue(new StripeUnavailableError());
+      });
+
+      it('defers without charging or failing the payer', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual(deferredTotals);
+
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+        expect(fallback.fallBackFrom).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('when a fresh charge is still processing', () => {
+    beforeEach(() => {
+      db.loadSettlement.mockResolvedValue(settlement({ hold: null }));
+      stripe.chargeSavedCard.mockResolvedValue({ outcome: 'processing', paymentIntentId: chargePi });
+    });
+
+    describe('when it is the first attempt', () => {
+      it('does not look for an earlier charge', async () => {
+        await usecase.execute(now);
+
+        expect(stripe.findCloseCharges).not.toHaveBeenCalled();
+      });
+    });
+
+    it('defers without canceling, settling or failing the payer', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 });
+
+      expect(stripe.cancelHold).not.toHaveBeenCalled();
+      expect(db.markPaid).not.toHaveBeenCalled();
+      expect(fallback.fallBackFrom).not.toHaveBeenCalled();
     });
   });
 

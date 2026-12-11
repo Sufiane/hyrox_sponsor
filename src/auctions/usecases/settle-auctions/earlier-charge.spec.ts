@@ -1,0 +1,78 @@
+import { cents } from '../../../common/money';
+import { stripePaymentIntentId } from '../../../common/stripe-ids';
+import type { IntentSnapshot, IntentStatus } from '../../../stripe/stripe-gateway';
+import { pickEarlierCharge } from './earlier-charge';
+
+const bidAmount = cents(5_000);
+
+function intent(id: string, status: IntentStatus, overrides: Partial<IntentSnapshot> = {}): IntentSnapshot {
+  return {
+    id: stripePaymentIntentId(id),
+    status,
+    amountCents: bidAmount,
+    refundedCents: cents(0),
+    disputed: false,
+    ...overrides,
+  };
+}
+
+describe('pickEarlierCharge', () => {
+  describe('when there is none', () => {
+    it('returns null', () => {
+      expect(pickEarlierCharge([], bidAmount)).toBeNull();
+    });
+  });
+
+  describe('when a succeeded charge sits among failed ones', () => {
+    it('picks the succeeded one', () => {
+      const picked = pickEarlierCharge([intent('pi_a', 'canceled'), intent('pi_b', 'succeeded')], bidAmount);
+
+      expect(picked?.id).toBe('pi_b');
+    });
+  });
+
+  describe.each([
+    ['was refunded', { refundedCents: cents(5_000) }],
+    ['has another amount', { amountCents: cents(4_000) }],
+    ['was disputed', { disputed: true }],
+  ])('when the first succeeded charge %s', (_label, overrides) => {
+    it('picks the adoptable one', () => {
+      const picked = pickEarlierCharge(
+        [intent('pi_a', 'succeeded', overrides), intent('pi_b', 'succeeded')],
+        bidAmount,
+      );
+
+      expect(picked?.id).toBe('pi_b');
+    });
+  });
+
+  describe('when the only succeeded charge is not adoptable', () => {
+    it('still picks it over a failed one', () => {
+      const picked = pickEarlierCharge(
+        [intent('pi_a', 'canceled'), intent('pi_b', 'succeeded', { disputed: true })],
+        bidAmount,
+      );
+
+      expect(picked?.id).toBe('pi_b');
+    });
+  });
+
+  describe('when one charge is processing and another declined', () => {
+    it('picks the processing one', () => {
+      const picked = pickEarlierCharge(
+        [intent('pi_a', 'requires_payment_method'), intent('pi_b', 'processing')],
+        bidAmount,
+      );
+
+      expect(picked?.id).toBe('pi_b');
+    });
+  });
+
+  describe('when one charge has an unhandled status and another declined', () => {
+    it('picks the unhandled one so nothing is declined blindly', () => {
+      const picked = pickEarlierCharge([intent('pi_a', 'requires_payment_method'), intent('pi_b', 'other')], bidAmount);
+
+      expect(picked?.id).toBe('pi_b');
+    });
+  });
+});

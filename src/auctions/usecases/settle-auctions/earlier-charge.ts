@@ -1,0 +1,31 @@
+import type { Cents } from '../../../common/money';
+import type { IntentSnapshot, IntentStatus } from '../../../stripe/stripe-gateway';
+
+const RANK: Record<IntentStatus, number> = {
+  succeeded: 0,
+  processing: 1,
+  requires_action: 2,
+  requires_capture: 3,
+  other: 4,
+  requires_payment_method: 5,
+  canceled: 6,
+};
+
+export function isAdoptable(intent: IntentSnapshot, amountCents: Cents): boolean {
+  return (
+    intent.status === 'succeeded' &&
+    intent.amountCents === amountCents &&
+    intent.refundedCents === 0 &&
+    !intent.disputed
+  );
+}
+
+export function pickEarlierCharge(intents: readonly IntentSnapshot[], amountCents: Cents): IntentSnapshot | null {
+  const ordered = [...intents].sort(
+    (left, right) =>
+      RANK[left.status] - RANK[right.status] ||
+      Number(isAdoptable(right, amountCents)) - Number(isAdoptable(left, amountCents)),
+  );
+
+  return ordered[0] ?? null;
+}

@@ -3,9 +3,10 @@ import type { AuctionId } from '../../../common/ids';
 import { StripeRejectedError } from '../../../common/stripe-errors';
 import type { StripePaymentIntentId } from '../../../common/stripe-ids';
 import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
-import { StripeGateway, type CardCharge } from '../../../stripe/stripe-gateway';
+import { StripeGateway, type CardCharge, type IntentSnapshot } from '../../../stripe/stripe-gateway';
 import { proofDeadline } from '../../auction-window';
 import { processInBatches } from '../../process-in-batches';
+import { isAdoptable, pickEarlierCharge } from './earlier-charge';
 import {
   SettleAuctionsUsecaseDb,
   type SavedCard,
@@ -22,7 +23,8 @@ export type SettleTotals = { paid: number; paymentFailed: number; handedOver: nu
 
 type Collection =
   | { outcome: 'paid'; paymentIntentId: StripePaymentIntentId }
-  | { outcome: 'failed'; failedPaymentIntentId: StripePaymentIntentId | null };
+  | { outcome: 'failed'; failedPaymentIntentId: StripePaymentIntentId | null }
+  | { outcome: 'pending' };
 
 type SettlementResult = 'paid' | 'payment_failed' | 'handed_over' | 'already_settled' | 'deferred';
 
@@ -123,6 +125,10 @@ export class SettleAuctionsUsecase {
 
     const collection = await this.collect(settlement, winner);
 
+    if (collection.outcome === 'pending') {
+      return 'deferred';
+    }
+
     if (collection.outcome === 'failed') {
       return this.fail(settlement, winner, collection.failedPaymentIntentId);
     }
@@ -182,6 +188,12 @@ export class SettleAuctionsUsecase {
       }
 
       card = settlement.pinnedCard;
+
+      const earlier = await this.resolveEarlierCharge(settlement, winner, card);
+
+      if (earlier !== null) {
+        return earlier;
+      }
     } else if (settlement.card === null) {
       this.logger.warn(`Auction ${settlement.auctionId} bid ${winner.bidId} has no saved card to charge`);
 
@@ -193,6 +205,14 @@ export class SettleAuctionsUsecase {
     }
 
     const charge = await this.submitCharge(settlement, winner, card);
+
+    if (charge.outcome === 'processing') {
+      this.logger.warn(
+        `Auction ${settlement.auctionId} bid ${winner.bidId} close charge ${charge.paymentIntentId} is processing, waiting`,
+      );
+
+      return { outcome: 'pending' };
+    }
 
     if (charge.outcome === 'charged') {
       return { outcome: 'paid', paymentIntentId: charge.paymentIntentId };
@@ -211,6 +231,58 @@ export class SettleAuctionsUsecase {
     );
 
     return { outcome: 'failed', failedPaymentIntentId };
+  }
+
+  private async resolveEarlierCharge(
+    settlement: Settlement,
+    winner: WinningBid,
+    card: SavedCard,
+  ): Promise<Collection | null> {
+    const found = await this.stripe.findCloseCharges(card.customerId, winner.bidId);
+
+    this.flagDuplicateCharges(settlement, winner, found);
+
+    const earlier = pickEarlierCharge(found, winner.amountCents);
+
+    if (earlier === null) {
+      return null;
+    }
+
+    const where = `Auction ${settlement.auctionId} bid ${winner.bidId} earlier close charge ${earlier.id}`;
+
+    this.logger.warn(`${where} found with status ${earlier.status}, not charging again`);
+
+    if (isAdoptable(earlier, winner.amountCents)) {
+      return { outcome: 'paid', paymentIntentId: earlier.id };
+    }
+
+    if (earlier.status === 'requires_action') {
+      await this.discardIntent(settlement, winner, earlier.id);
+
+      return { outcome: 'failed', failedPaymentIntentId: earlier.id };
+    }
+
+    if (earlier.status === 'requires_payment_method' || earlier.status === 'canceled') {
+      return { outcome: 'failed', failedPaymentIntentId: earlier.id };
+    }
+
+    if (earlier.status !== 'processing') {
+      this.logger.error(`settlement_earlier_charge_unadoptable: ${where} needs staff review`);
+    }
+
+    return { outcome: 'pending' };
+  }
+
+  private flagDuplicateCharges(settlement: Settlement, winner: WinningBid, found: readonly IntentSnapshot[]): void {
+    const charged = found.filter((intent) => intent.status === 'succeeded' && intent.refundedCents === 0);
+
+    if (charged.length < 2) {
+      return;
+    }
+
+    this.logger.error(
+      `payment_reconciliation_duplicate_charge: Auction ${settlement.auctionId} bid ${winner.bidId} has succeeded close charges ${charged.map((intent) => intent.id).join(', ')}`,
+    );
   }
 
   private async discardIntent(
