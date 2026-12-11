@@ -37,13 +37,15 @@ Create both in Workbench > Webhooks (`dashboard.stripe.com/workbench/webhooks`),
 
 | Endpoint | URL | Events from | Events (initial) | Env var for secret |
 |---|---|---|---|---|
-| Platform | `https://<api-host>/stripe/webhooks/platform` | Your account | `setup_intent.succeeded` (HYR-60; PaymentIntent events come with HYR-11/14) | `STRIPE_PLATFORM_WEBHOOK_SECRET` |
+| Platform | `https://<api-host>/stripe/webhooks/platform` | Your account | `setup_intent.succeeded` (HYR-60), `payment_intent.succeeded`, `payment_intent.canceled`, `payment_intent.payment_failed` (HYR-73) | `STRIPE_PLATFORM_WEBHOOK_SECRET` |
 | Connect | `https://<api-host>/stripe/webhooks/connect` | Connected accounts | `account.updated` | `STRIPE_CONNECT_WEBHOOK_SECRET` |
 
 - `account.updated` for connected accounts is delivered to the "Connected accounts" scope. [verified]
 - Platform endpoint API version: set it to the adapter's pinned version (`2026-10-28.endive`, `STRIPE_API_VERSION` in `src/stripe/stripe.adapter.ts`) so the payload shape matches what the handler parses.
 - Subscribe `setup_intent.succeeded` on the platform endpoint, in test and live mode, only after the HYR-60 code is deployed. Events delivered earlier are acknowledged with no handler and are not replayed.
-- The handler ignores Connect-channel deliveries and setup intents that are not card-only.
+- Subscribe the `payment_intent.*` events on the platform endpoint, test and live, only after the HYR-73 webhook code is deployed. `succeeded` and `canceled` re-read the intent from Stripe and reconcile it; `payment_failed` is only logged.
+- The handlers ignore Connect-channel deliveries; the setup intent handler also skips setup intents that are not card-only.
+- A restricted key (`rk_...`) needs read access to PaymentIntents and Charges for reconciliation.
 - Each endpoint has its own `whsec_...` signing secret (reveal it on the endpoint page). The two values must differ or the app refuses to boot. [signing-secret location unverified]
 - Webhook URLs must be HTTPS and publicly reachable. Routes ship in slice D (HYR-46); create the endpoints once that is deployed, or earlier with placeholder URLs and update later.
 
@@ -96,4 +98,5 @@ Live-mode Connect needs Stripe to approve the platform before real athletes can 
 - [ ] Both webhook endpoints created in test mode, secrets copied.
 - [ ] Five env vars set in every non-production environment, and in production, before HYR-44 merges.
 - [ ] `setup_intent.succeeded` subscribed on the platform endpoint, test and live, after the HYR-60 deploy.
+- [ ] `payment_intent.succeeded`, `payment_intent.canceled` and `payment_intent.payment_failed` subscribed on the platform endpoint, test and live, after the HYR-73 deploy.
 - [ ] Live-mode review started (does not block code merges).

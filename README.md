@@ -322,6 +322,9 @@ Handlers register themselves in `StripeEventHandlerRegistry` (exported by `Strip
 | Event | Channel | Handler | Effect |
 |---|---|---|---|
 | `account.updated` | Connect | `ConnectAccountUpdatedHandler` | Looks up the athlete by `event.account`, retrieves the account from Stripe, and stores `stripeConnectDetailsSubmitted`, `stripeConnectPayoutsEnabled`, `stripeConnectRequirementsDue` and `stripeConnectSyncedAt`. Unknown account: warn and 200. Retrieve failure: 500, claim released, Stripe retries. Writes only when the stored sync time is null or older than the time this delivery started, so concurrent or out-of-order deliveries cannot overwrite newer state. |
+| `payment_intent.succeeded` | Platform | `PaymentIntentHandler` | Retrieves the intent from Stripe and runs the reconciliation decision (same as the hourly sweep): records an unrecorded capture or `VOIDED` hold, or flags a mismatch. Malformed id: log and 200. Reconcile failure: 500, claim released, Stripe retries. |
+| `payment_intent.canceled` | Platform | `PaymentIntentHandler` | Same as `payment_intent.succeeded`; records `VOIDED` for an expired or dashboard-canceled hold. Bids and auctions are not changed. |
+| `payment_intent.payment_failed` | Platform | `PaymentIntentHandler` | Logs a warning only; declines are handled synchronously by their caller. |
 
 ## Email (HYR-14)
 
