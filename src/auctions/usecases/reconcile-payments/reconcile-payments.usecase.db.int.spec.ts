@@ -55,7 +55,7 @@ describe.skipIf(!reachable)('ReconcilePaymentsUsecaseDb (postgres)', () => {
       await expect(db.findByIntent(stripePaymentIntentId(`pi_hold_${ids.bid}`))).resolves.toMatchObject({
         bidId: ids.bid,
         bidStatus: 'OUTBID',
-        auctionOutcome: 'PENDING',
+        auctionOutcome: 'OTHER',
         types: ['AUTHORIZED'],
         authorizedCents: 5_000,
         capturedIntentId: `pi_charge_${ids.bid}`,

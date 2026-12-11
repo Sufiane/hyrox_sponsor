@@ -1,18 +1,24 @@
 import { Injectable } from '@nestjs/common';
-import type { AuctionOutcome, BidStatus, EscrowTransactionType, Prisma } from '@prisma/client';
+import type { AuctionOutcome, Prisma } from '@prisma/client';
 import { bidId as toBidId, type AuctionId, type BidderId, type BidId } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
 import { stripePaymentIntentId, type StripePaymentIntentId } from '../../../common/stripe-ids';
 import { PrismaService } from '../../../prisma/prisma.service';
 
+export type ReconcileBidStatus = 'LEADING' | 'OUTBID' | 'WITHDRAWN' | 'WON' | 'LOST' | 'PAYMENT_FAILED';
+
+export type ReconcileAuctionOutcome = 'PAYMENT_PENDING' | 'PAYMENT_ACTION_REQUIRED' | 'OTHER';
+
+export type LedgerEntryType = 'AUTHORIZED' | 'VOIDED' | 'CAPTURED' | 'REFUNDED' | 'FAILED';
+
 export type BidFacts = {
   bidId: BidId;
-  bidStatus: BidStatus;
-  auctionOutcome: AuctionOutcome;
+  bidStatus: ReconcileBidStatus;
+  auctionOutcome: ReconcileAuctionOutcome;
   capturedIntentId: StripePaymentIntentId | null;
 };
 
-export type IntentLedger = BidFacts & { types: EscrowTransactionType[]; authorizedCents: Cents };
+export type IntentLedger = BidFacts & { types: LedgerEntryType[]; authorizedCents: Cents };
 
 const bidSelect = {
   id: true,
@@ -28,13 +34,21 @@ const bidSelect = {
 
 type BidRow = Prisma.BidGetPayload<{ select: typeof bidSelect }>;
 
+function toAuctionOutcome(outcome: AuctionOutcome): ReconcileAuctionOutcome {
+  if (outcome === 'PAYMENT_PENDING' || outcome === 'PAYMENT_ACTION_REQUIRED') {
+    return outcome;
+  }
+
+  return 'OTHER';
+}
+
 function toBidFacts(bid: BidRow): BidFacts {
   const captured = bid.escrowTransactions[0];
 
   return {
     bidId: toBidId(bid.id),
     bidStatus: bid.status,
-    auctionOutcome: bid.auction.outcome,
+    auctionOutcome: toAuctionOutcome(bid.auction.outcome),
     capturedIntentId: captured === undefined ? null : stripePaymentIntentId(captured.stripePaymentIntentId),
   };
 }
@@ -47,7 +61,7 @@ export class ReconcilePaymentsUsecaseDb {
     const rows = await this.prisma.escrowTransaction.findMany({
       where: { stripePaymentIntentId: paymentIntentId },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: { type: true, amountCents: true, bid: { select: bidSelect } },
+      select: { type: true, amountCents: true, bidId: true },
     });
     const first = rows[0];
 
@@ -55,13 +69,15 @@ export class ReconcilePaymentsUsecaseDb {
       return null;
     }
 
+    const facts = await this.findBid(toBidId(first.bidId));
+
+    if (facts === null) {
+      return null;
+    }
+
     const authorized = rows.find((row) => row.type === 'AUTHORIZED') ?? first;
 
-    return {
-      ...toBidFacts(first.bid),
-      types: rows.map((row) => row.type),
-      authorizedCents: cents(authorized.amountCents),
-    };
+    return { ...facts, types: rows.map((row) => row.type), authorizedCents: cents(authorized.amountCents) };
   }
 
   async findBid(bidId: BidId): Promise<BidFacts | null> {
