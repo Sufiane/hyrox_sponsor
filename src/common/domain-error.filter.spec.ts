@@ -4,6 +4,7 @@ import {
   ConflictError,
   DomainError,
   ForbiddenError,
+  GoneError,
   InvalidValueError,
   NotFoundError,
   PaymentRequiredError,
@@ -106,6 +107,17 @@ describe('DomainErrorFilter', () => {
     it('responds 409 with the Conflict body', () => {
       expect(status).toHaveBeenCalledWith(409);
       expect(json).toHaveBeenCalledWith({ statusCode: 409, message: 'race_entry_date_conflict', error: 'Conflict' });
+    });
+  });
+
+  describe('when a GoneError is caught', () => {
+    beforeEach(() => {
+      filter.catch(new GoneError('recovery_closed'), host);
+    });
+
+    it('responds 410 with the Gone body', () => {
+      expect(status).toHaveBeenCalledWith(410);
+      expect(json).toHaveBeenCalledWith({ statusCode: 410, message: 'recovery_closed', error: 'Gone' });
     });
   });
 
