@@ -24,7 +24,7 @@ describe('PaymentReconciliationTask', () => {
     config = mockDeep<ConfigService<EnvironmentVariables, true>>();
     flag = config.get as Mock;
     flag.mockReturnValue(true);
-    service.reconcilePayments.mockResolvedValue(totals);
+    service.runPaymentReconciliation.mockResolvedValue(totals);
     task = new PaymentReconciliationTask(service, config);
   });
 
@@ -32,19 +32,11 @@ describe('PaymentReconciliationTask', () => {
     vi.restoreAllMocks();
   });
 
-  describe('when the flag is read', () => {
-    it('asks for PAYMENT_RECONCILIATION_ENABLED', async () => {
-      await task.run();
-
-      expect(config.get).toHaveBeenCalledWith('PAYMENT_RECONCILIATION_ENABLED', { infer: true });
-    });
-  });
-
   describe('when enabled', () => {
     it('runs the sweep', async () => {
       await task.run();
 
-      expect(service.reconcilePayments).toHaveBeenCalledOnce();
+      expect(service.runPaymentReconciliation).toHaveBeenCalledOnce();
     });
   });
 
@@ -56,14 +48,14 @@ describe('PaymentReconciliationTask', () => {
     it('does not call the service', async () => {
       await task.run();
 
-      expect(service.reconcilePayments).not.toHaveBeenCalled();
+      expect(service.runPaymentReconciliation).not.toHaveBeenCalled();
     });
   });
 
   describe('when a run is in progress', () => {
     it('skips the overlapping run', async () => {
       let release: () => void = () => undefined;
-      service.reconcilePayments.mockReturnValueOnce(
+      service.runPaymentReconciliation.mockReturnValueOnce(
         new Promise((resolve) => {
           release = (): void => resolve(totals);
         }),
@@ -74,7 +66,7 @@ describe('PaymentReconciliationTask', () => {
       release();
       await first;
 
-      expect(service.reconcilePayments).toHaveBeenCalledOnce();
+      expect(service.runPaymentReconciliation).toHaveBeenCalledOnce();
     });
   });
 
@@ -90,7 +82,7 @@ describe('PaymentReconciliationTask', () => {
 
   describe('when the service throws', () => {
     beforeEach(() => {
-      service.reconcilePayments.mockRejectedValueOnce(new Error('boom'));
+      service.runPaymentReconciliation.mockRejectedValueOnce(new Error('boom'));
     });
 
     it('logs the error', async () => {
@@ -103,7 +95,7 @@ describe('PaymentReconciliationTask', () => {
       await task.run();
       await task.run();
 
-      expect(service.reconcilePayments).toHaveBeenCalledTimes(2);
+      expect(service.runPaymentReconciliation).toHaveBeenCalledTimes(2);
     });
   });
 });

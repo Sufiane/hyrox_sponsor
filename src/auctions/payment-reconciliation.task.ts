@@ -25,7 +25,7 @@ export class PaymentReconciliationTask {
     this.running = true;
 
     try {
-      const totals = await this.auctions.reconcilePayments(new Date());
+      const totals = await this.auctions.runPaymentReconciliation(new Date());
 
       this.logger.log(
         `Payment reconciliation: scanned=${totals.scanned} canceled=${totals.canceled} released=${totals.released} voided=${totals.voided} flagged=${totals.flagged} failed=${totals.failed}`,

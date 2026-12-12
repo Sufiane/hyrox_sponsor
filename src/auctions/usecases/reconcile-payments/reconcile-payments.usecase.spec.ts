@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { cents } from '../../../common/money';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
@@ -89,6 +90,28 @@ describe('ReconcilePaymentsUsecase', () => {
         await usecase.execute(now);
 
         expect(stripe.listIntents).toHaveBeenNthCalledWith(2, expect.objectContaining({ after: second.id }));
+      });
+    });
+
+    describe('when listing fails on the second page', () => {
+      let error: MockInstance;
+
+      beforeEach(() => {
+        error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+        stripe.listIntents
+          .mockResolvedValueOnce({ intents: [first], nextCursor: first.id })
+          .mockRejectedValueOnce(new Error('stripe_down'));
+        reconciler.reconcile.mockResolvedValue('canceled');
+      });
+
+      it('rethrows', async () => {
+        await expect(usecase.execute(now)).rejects.toThrow('stripe_down');
+      });
+
+      it('logs the totals of the earlier pages', async () => {
+        await usecase.execute(now).catch(() => undefined);
+
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('"scanned":1,"canceled":1'));
       });
     });
 
