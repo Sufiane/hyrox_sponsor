@@ -176,6 +176,14 @@ describe('SettleAuctionsUsecase', () => {
         expect(error).toHaveBeenCalledWith(expect.stringContaining('bid-1'));
         expect(error).toHaveBeenCalledWith(expect.stringContaining('pi_hold'));
       });
+
+      it('starts the log line with the stable code', async () => {
+        await usecase.execute(now);
+
+        expect(error).toHaveBeenCalledWith(
+          expect.stringMatching(/^settlement_cas_lost_after_capture: Auction auction-1 /),
+        );
+      });
     });
 
     describe('when marking paid throws', () => {

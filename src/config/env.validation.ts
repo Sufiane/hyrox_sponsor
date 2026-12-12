@@ -161,6 +161,10 @@ export class EnvironmentVariables {
   @IsBoolean()
   PAYMENT_RECONCILIATION_ENABLED: boolean = true;
 
+  @Transform(toBoolean)
+  @IsBoolean()
+  JOB_MONITOR_ENABLED: boolean = true;
+
   @IsIn(['log', 'resend'])
   MAIL_PROVIDER: 'log' | 'resend' = 'log';
 
