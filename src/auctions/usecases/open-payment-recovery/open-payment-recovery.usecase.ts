@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConflictError, GoneError } from '../../../common/domain-error';
-import type { AuctionId } from '../../../common/ids';
+import type { AuctionId, BidId } from '../../../common/ids';
 import type { Cents } from '../../../common/money';
 import type { StripePaymentIntentId, StripePaymentMethodId } from '../../../common/stripe-ids';
 import { StripeGateway } from '../../../stripe/stripe-gateway';
@@ -71,7 +71,7 @@ export class OpenPaymentRecoveryUsecase {
   private requireOpen(
     record: RecoverySessionRecord | null,
     auctionId: AuctionId,
-    claimedBidId: string,
+    claimedBidId: BidId,
     now: Date,
   ): OpenRecord {
     if (record === null) {
