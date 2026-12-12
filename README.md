@@ -176,7 +176,12 @@ In the same tick an expiry step (HYR-15) handles `AWAITING_PROOF` auctions: it r
 Monitoring (HYR-25): alert on `expiry_attempts >= 3`, on `Auction <id> expiry deferred` error logs, and on `AWAITING_PROOF` auctions past the deadline with a `PENDING` proof (refund blocked). The tick log line also includes `remindersSent`, `forfeited` and `expiryDeferred`.
 
 - Set `AUCTION_SCHEDULER_ENABLED=false` on replicas or local workspaces that should not tick (default `true`). If it is disabled everywhere, auctions silently stall; each tick that changes something logs its counts.
+- Set `JOB_MONITOR_ENABLED=false` to silence the job monitor on a replica (default `true`, independent of `AUCTION_SCHEDULER_ENABLED`).
 - Spec: `docs/specs/2026-10-09-auction-scheduling-design.md`.
+
+### Monitoring (HYR-25)
+
+A job monitor (`src/job-health/`) probes the database every 5 min and logs `job_alert code=<signal> ...` per breached signal plus a `job_health` heartbeat each run. Signal catalog, existing log lines, first responses and suggested alert rules: [`docs/runbooks/payment-job-alerts.md`](docs/runbooks/payment-job-alerts.md). Spec: `docs/specs/2026-12-12-hyr-25-job-monitoring-design.md`.
 
 ## Bidding (HYR-40, HYR-11)
 
