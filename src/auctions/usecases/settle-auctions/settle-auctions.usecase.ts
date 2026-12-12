@@ -143,7 +143,7 @@ export class SettleAuctionsUsecase {
 
     if (!moved) {
       this.logger.error(
-        `Auction ${settlement.auctionId} bid ${winner.bidId} money already collected on ${collection.paymentIntentId} but the auction was settled by another writer`,
+        `settlement_cas_lost_after_capture: Auction ${settlement.auctionId} bid ${winner.bidId} money already collected on ${collection.paymentIntentId} but the auction was settled by another writer`,
       );
 
       return 'already_settled';
