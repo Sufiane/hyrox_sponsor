@@ -26,6 +26,8 @@ const DEFAULT_TRUST_PROXY_HOPS = 0;
 const MAX_TRUST_PROXY_HOPS = 10;
 const DEFAULT_EMAIL_VERIFICATION_TTL_SECONDS = 86_400;
 const MIN_EMAIL_VERIFICATION_TTL_SECONDS = 60;
+const DEFAULT_BIDDER_RECOVERY_TTL_SECONDS = 900;
+const MIN_BIDDER_RECOVERY_TTL_SECONDS = 60;
 
 function toBoolean({ value }: { value: unknown }): unknown {
   if (value === 'true') {
@@ -200,6 +202,11 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(MIN_EMAIL_VERIFICATION_TTL_SECONDS)
   EMAIL_VERIFICATION_TTL_SECONDS: number = DEFAULT_EMAIL_VERIFICATION_TTL_SECONDS;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(MIN_BIDDER_RECOVERY_TTL_SECONDS)
+  BIDDER_RECOVERY_TTL_SECONDS: number = DEFAULT_BIDDER_RECOVERY_TTL_SECONDS;
 }
 
 export function validateEnv(raw: Record<string, unknown>): EnvironmentVariables {

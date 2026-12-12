@@ -536,6 +536,34 @@ describe('validateEnv EMAIL_VERIFICATION_TTL_SECONDS', () => {
   });
 });
 
+describe('validateEnv BIDDER_RECOVERY_TTL_SECONDS', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('when unset', () => {
+    it('defaults to 900', () => {
+      expect(validateEnv(validEnv).BIDDER_RECOVERY_TTL_SECONDS).toBe(900);
+    });
+  });
+
+  describe('when set to the minimum', () => {
+    it('parses it', () => {
+      expect(validateEnv({ ...validEnv, BIDDER_RECOVERY_TTL_SECONDS: '60' }).BIDDER_RECOVERY_TTL_SECONDS).toBe(60);
+    });
+  });
+
+  describe('when below the minimum', () => {
+    it('throws env_invalid', () => {
+      expect(() => validateEnv({ ...validEnv, BIDDER_RECOVERY_TTL_SECONDS: '59' })).toThrow('env_invalid');
+    });
+  });
+});
+
 describe('validateEnv PAYMENT_RECONCILIATION_ENABLED', () => {
   describe('when unset', () => {
     it('defaults to true', () => {

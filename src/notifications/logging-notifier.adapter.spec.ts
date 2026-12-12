@@ -93,4 +93,39 @@ describe('LoggingNotifierAdapter', () => {
       });
     });
   });
+
+  describe('when the body carries a bidder recovery link', () => {
+    const recoveryMessage: OutboundMessage = {
+      ...message,
+      kind: 'bidder_recovery_link',
+      text: 'Sign in: https://x/bidder/recover?token=abc_DEF-123\nignore otherwise',
+    };
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    describe('and NODE_ENV is production', () => {
+      it('redacts the token in every log line', async () => {
+        vi.stubEnv('NODE_ENV', 'production');
+
+        await adapter.send(recoveryMessage);
+
+        const logged = [...log.mock.calls, ...debug.mock.calls].flat().join(' ');
+
+        expect(logged).toContain('/bidder/recover?token=***');
+        expect(logged).not.toContain('abc_DEF-123');
+      });
+    });
+
+    describe('and NODE_ENV is not production', () => {
+      it('keeps the link', async () => {
+        vi.stubEnv('NODE_ENV', 'development');
+
+        await adapter.send(recoveryMessage);
+
+        expect(debug).toHaveBeenCalledWith(expect.stringContaining('/bidder/recover?token=abc_DEF-123'));
+      });
+    });
+  });
 });
