@@ -20,11 +20,12 @@ describe('PaymentIntentHandler', () => {
   let handler: PaymentIntentHandler;
   let warnLog: ReturnType<typeof vi.spyOn>;
   let errorLog: ReturnType<typeof vi.spyOn>;
+  let debugLog: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     warnLog = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+    debugLog = vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
     auctions = mock<AuctionService>();
     registry = mock<StripeEventHandlerRegistry>();
     handler = new PaymentIntentHandler(auctions, registry);
@@ -60,6 +61,14 @@ describe('PaymentIntentHandler', () => {
       await handler.handle(eventWith(type));
 
       expect(auctions.reconcilePaymentIntent).toHaveBeenCalledWith('pi_1');
+    });
+
+    it('logs the reconciliation result', async () => {
+      auctions.reconcilePaymentIntent.mockResolvedValue('voided');
+
+      await handler.handle(eventWith(type));
+
+      expect(debugLog).toHaveBeenCalledWith(expect.stringContaining('voided'));
     });
 
     describe('when reconciliation throws', () => {

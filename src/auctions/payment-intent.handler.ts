@@ -51,14 +51,22 @@ export class PaymentIntentHandler extends StripeEventHandler implements OnModule
       return;
     }
 
-    await this.auctions.reconcilePaymentIntent(paymentIntentId);
+    const result = await this.auctions.reconcilePaymentIntent(paymentIntentId);
+
+    this.logger.debug(`Webhook ${event.id} (${event.type}): intent ${paymentIntentId} reconciled as ${result}`);
   }
 
   private parseId(event: StripeEvent): StripePaymentIntentId | null {
     const { id } = event.data;
 
+    if (typeof id !== 'string') {
+      this.logger.error(`Webhook ${event.id} (${event.type}): malformed payment intent id, ignored`);
+
+      return null;
+    }
+
     try {
-      return stripePaymentIntentId(typeof id === 'string' ? id : '');
+      return stripePaymentIntentId(id);
     } catch (error) {
       if (!(error instanceof InvalidValueError)) {
         throw error;
