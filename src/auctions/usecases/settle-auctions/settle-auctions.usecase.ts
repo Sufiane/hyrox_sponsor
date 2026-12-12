@@ -219,7 +219,11 @@ export class SettleAuctionsUsecase {
     }
 
     if (charge.outcome === 'authentication_required') {
-      await this.discardIntent(settlement, winner, charge.paymentIntentId);
+      const canceled = await this.cancelIntent(settlement, winner, charge.paymentIntentId);
+
+      if (!canceled) {
+        return { outcome: 'pending' };
+      }
 
       return { outcome: 'failed', failedPaymentIntentId: charge.paymentIntentId };
     }
@@ -257,7 +261,11 @@ export class SettleAuctionsUsecase {
     }
 
     if (earlier.status === 'requires_action') {
-      await this.discardIntent(settlement, winner, earlier.id);
+      const canceled = await this.cancelIntent(settlement, winner, earlier.id);
+
+      if (!canceled) {
+        return { outcome: 'pending' };
+      }
 
       return { outcome: 'failed', failedPaymentIntentId: earlier.id };
     }
@@ -285,16 +293,22 @@ export class SettleAuctionsUsecase {
     );
   }
 
-  private async discardIntent(
+  private async cancelIntent(
     settlement: Settlement,
     winner: WinningBid,
     paymentIntentId: StripePaymentIntentId,
-  ): Promise<void> {
-    await this.stripe.cancelHold(paymentIntentId).catch((cancelError: unknown) => {
+  ): Promise<boolean> {
+    try {
+      await this.stripe.cancelHold(paymentIntentId);
+
+      return true;
+    } catch (cancelError) {
       this.logger.error(
-        `Auction ${settlement.auctionId} bid ${winner.bidId} close charge ${paymentIntentId} could not be canceled: ${describeError(cancelError)}`,
+        `Auction ${settlement.auctionId} bid ${winner.bidId} close charge ${paymentIntentId} could not be canceled, deferring: ${describeError(cancelError)}`,
       );
-    });
+
+      return false;
+    }
   }
 
   private async submitCharge(

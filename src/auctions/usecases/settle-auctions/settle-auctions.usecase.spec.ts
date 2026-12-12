@@ -575,19 +575,28 @@ describe('SettleAuctionsUsecase', () => {
           stripe.cancelHold.mockRejectedValue(new Error('stripe down'));
         });
 
-        it('still marks payment failed', async () => {
+        it('defers the settlement', async () => {
           await expect(usecase.execute(now)).resolves.toEqual({
             paid: 0,
-            paymentFailed: 1,
+            paymentFailed: 0,
             handedOver: 0,
-            deferred: 0,
+            deferred: 1,
           });
         });
 
-        it('logs an error', async () => {
+        it('keeps the bid and promotes nobody', async () => {
           await usecase.execute(now);
 
-          expect(error).toHaveBeenCalledWith(expect.stringContaining(chargePi));
+          expect(fallback.fallBackFrom).not.toHaveBeenCalled();
+          expect(db.markPaymentFailed).not.toHaveBeenCalled();
+        });
+
+        it('logs the failure with auction, bid and intent ids', async () => {
+          await usecase.execute(now);
+
+          expect(error).toHaveBeenCalledWith(
+            expect.stringContaining(`Auction ${auctionId} bid ${bidId} close charge ${chargePi}`),
+          );
         });
       });
     });
@@ -863,6 +872,31 @@ describe('SettleAuctionsUsecase', () => {
         await usecase.execute(now);
 
         expect(stripe.cancelHold).toHaveBeenCalledWith(chargePi);
+      });
+
+      describe('when the cancel fails', () => {
+        beforeEach(() => {
+          stripe.cancelHold.mockRejectedValue(new Error('stripe down'));
+        });
+
+        it('defers the settlement', async () => {
+          await expect(usecase.execute(now)).resolves.toEqual(deferredTotals);
+        });
+
+        it('keeps the bid and promotes nobody', async () => {
+          await usecase.execute(now);
+
+          expect(fallback.fallBackFrom).not.toHaveBeenCalled();
+          expect(db.markPaymentFailed).not.toHaveBeenCalled();
+        });
+
+        it('logs the failure with auction, bid and intent ids', async () => {
+          await usecase.execute(now);
+
+          expect(error).toHaveBeenCalledWith(
+            expect.stringContaining(`Auction ${auctionId} bid ${bidId} close charge ${chargePi}`),
+          );
+        });
       });
     });
 
