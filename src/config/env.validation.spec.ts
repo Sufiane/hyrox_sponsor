@@ -557,3 +557,42 @@ describe('validateEnv PAYMENT_RECONCILIATION_ENABLED', () => {
     });
   });
 });
+
+describe('validateEnv PAYMENT_RECOVERY_BASE_URL', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('when PAYMENT_RECOVERY_BASE_URL is missing or blank', () => {
+    it('leaves it undefined so recovery is off', () => {
+      expect(validateEnv(validEnv).PAYMENT_RECOVERY_BASE_URL).toBeUndefined();
+      expect(validateEnv({ ...validEnv, PAYMENT_RECOVERY_BASE_URL: '' }).PAYMENT_RECOVERY_BASE_URL).toBeUndefined();
+    });
+  });
+
+  describe('when PAYMENT_RECOVERY_BASE_URL is not a URL', () => {
+    it('throws env_invalid', () => {
+      expect(() => validateEnv({ ...validEnv, PAYMENT_RECOVERY_BASE_URL: 'not a url' })).toThrow('env_invalid');
+    });
+  });
+
+  describe('when PAYMENT_RECOVERY_BASE_URL has a trailing slash', () => {
+    it('strips it', () => {
+      expect(
+        validateEnv({ ...validEnv, PAYMENT_RECOVERY_BASE_URL: 'https://app.example.com/' }).PAYMENT_RECOVERY_BASE_URL,
+      ).toBe('https://app.example.com');
+    });
+  });
+
+  describe('when PAYMENT_RECOVERY_BASE_URL is a valid URL without a trailing slash', () => {
+    it('returns it unchanged', () => {
+      expect(
+        validateEnv({ ...validEnv, PAYMENT_RECOVERY_BASE_URL: 'https://app.example.com' }).PAYMENT_RECOVERY_BASE_URL,
+      ).toBe('https://app.example.com');
+    });
+  });
+});

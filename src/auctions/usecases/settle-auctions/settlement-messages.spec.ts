@@ -15,6 +15,8 @@ const context: NotificationContext = {
   amountCents: cents(5_000),
   athlete: { name: 'Alex Runner', email: normalizeEmail('alex@example.com') },
   bidderEmail: normalizeEmail('sponsor@example.com'),
+  actionDeadlineAt: new Date('2026-11-15T10:00:00Z'),
+  recoveryLink: 'https://app.example.com/pay/secret-token',
   isFallback: false,
 };
 
@@ -181,6 +183,46 @@ describe('settlementMessages', () => {
       const [bidder] = settlementMessages('paid', { ...context, zone: 'SOME_NEW_ZONE' });
 
       expect(bidder.text).toContain('some new zone');
+    });
+  });
+
+  describe('when the outcome is action required', () => {
+    const messages = settlementMessages('action_required', context);
+    const [bidder] = messages;
+
+    it('sends exactly one message, to the bidder', () => {
+      expect(messages).toHaveLength(1);
+      expect(bidder.to).toBe('sponsor@example.com');
+      expect(bidder.kind).toBe('settlement_action_required_bidder');
+    });
+
+    it('uses the confirm payment subject', () => {
+      expect(bidder.subject).toBe('Confirm your payment: left pec sponsorship at Hyrox London');
+    });
+
+    it('tells the bidder the amount, deadline in the race timezone and the link', () => {
+      expect(bidder.text).toContain('$50.00');
+      expect(bidder.text).toContain('November 15, 2026 at 10:00');
+      expect(bidder.text).toContain('https://app.example.com/pay/secret-token');
+    });
+
+    it('uses a stable idempotency key', () => {
+      expect(bidder.idempotencyKey).toBe('auction-1:bid-1:settlement_action_required_bidder');
+    });
+
+    it('mentions no decline code', () => {
+      expect(bidder.text).not.toMatch(/decline/i);
+    });
+  });
+
+  describe('when the outcome is action required without a link or deadline', () => {
+    it('throws', () => {
+      expect(() => settlementMessages('action_required', { ...context, recoveryLink: null })).toThrow(
+        'recovery_link_missing',
+      );
+      expect(() => settlementMessages('action_required', { ...context, actionDeadlineAt: null })).toThrow(
+        'action_deadline_missing',
+      );
     });
   });
 });

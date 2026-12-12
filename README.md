@@ -341,9 +341,10 @@ Outbound mail goes through the `Notifier` port (`src/notifications/`). `MAIL_PRO
 | `MAIL_FROM` | Required when `MAIL_PROVIDER=resend` (email or `Name <email>`) |
 | `MAIL_RESEND_API_KEY` | Required when `MAIL_PROVIDER=resend` (`re_...`) |
 | `WEB_BASE_URL` | URL without a trailing slash (for example `http://localhost:5173`); used to build email links |
+| `PAYMENT_RECOVERY_BASE_URL` | Optional URL (trailing slash stripped); base of the `/pay/<token>` payment confirmation link. Unset means payment recovery is off |
 | `EMAIL_VERIFICATION_TTL_SECONDS` | Integer, minimum 60, default `86400` (24 h) |
 
-`NotificationKind` includes `athlete_email_verification`, `athlete_signup_duplicate_notice` and `payout_sent_athlete` in addition to the settlement kinds.
+`NotificationKind` includes `settlement_action_required_bidder`, `athlete_email_verification`, `athlete_signup_duplicate_notice` and `payout_sent_athlete` in addition to the settlement kinds.
 
 ## Branded types
 

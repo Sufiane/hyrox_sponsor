@@ -690,6 +690,7 @@ describe('SettleAuctionsUsecaseDb', () => {
     const auctionRow = {
       zone: 'LEFT_PEC',
       proofDeadlineAt: new Date('2026-11-16T10:00:00Z'),
+      paymentActionDeadlineAt: new Date('2026-11-15T10:00:00Z'),
       raceEntry: {
         raceDate: new Date('2026-11-14T10:00:00Z'),
         race: { name: 'Hyrox London', timezone: 'Europe/London' },
@@ -724,6 +725,8 @@ describe('SettleAuctionsUsecaseDb', () => {
           raceTimezone: 'Europe/London',
           raceDate: auctionRow.raceEntry.raceDate,
           proofDeadlineAt: auctionRow.proofDeadlineAt,
+          actionDeadlineAt: auctionRow.paymentActionDeadlineAt,
+          recoveryLink: null,
           amountCents: 5_000,
           athlete: { name: 'Alex Runner', email: 'alex@example.com' },
           bidderEmail: 'sponsor@example.com',

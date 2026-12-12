@@ -58,4 +58,39 @@ describe('LoggingNotifierAdapter', () => {
       expect(logged).not.toContain('jane.doe@example.com');
     });
   });
+
+  describe('when the body carries a payment link', () => {
+    const linkMessage: OutboundMessage = {
+      ...message,
+      kind: 'settlement_action_required_bidder',
+      text: 'Confirm here: https://app.example.com/pay/eyJhbGciOi.payload.sig-_x today',
+    };
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    describe('and NODE_ENV is production', () => {
+      it('redacts the token in every log line', async () => {
+        vi.stubEnv('NODE_ENV', 'production');
+
+        await adapter.send(linkMessage);
+
+        const logged = [...log.mock.calls, ...debug.mock.calls].flat().join(' ');
+
+        expect(logged).toContain('https://app.example.com/pay/*** today');
+        expect(logged).not.toContain('eyJhbGciOi');
+      });
+    });
+
+    describe('and NODE_ENV is not production', () => {
+      it('keeps the link', async () => {
+        vi.stubEnv('NODE_ENV', 'development');
+
+        await adapter.send(linkMessage);
+
+        expect(debug).toHaveBeenCalledWith(expect.stringContaining('/pay/eyJhbGciOi.payload.sig-_x'));
+      });
+    });
+  });
 });

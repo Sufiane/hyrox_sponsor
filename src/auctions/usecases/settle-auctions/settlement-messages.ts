@@ -3,7 +3,7 @@ import type { Cents } from '../../../common/money';
 import type { NotificationKind, OutboundMessage } from '../../../notifications/notifier';
 import type { NotificationContext } from './notification-context';
 
-export type SettlementOutcome = 'paid' | 'payment_failed' | 'handed_over';
+export type SettlementOutcome = 'paid' | 'payment_failed' | 'handed_over' | 'action_required';
 
 const ZONE_LABELS: Record<string, string> = {
   LEFT_PEC: 'left pec',
@@ -133,6 +133,35 @@ function paidMessages(context: NotificationContext): OutboundMessage[] {
   return [paidBidderMessage(context), athletePaidMessage(context)];
 }
 
+function actionRequiredMessage(context: NotificationContext): OutboundMessage {
+  if (context.recoveryLink === null) {
+    throw new Error('recovery_link_missing');
+  }
+
+  if (context.actionDeadlineAt === null) {
+    throw new Error('action_deadline_missing');
+  }
+
+  const zone = zoneLabel(context.zone);
+  const deadline = new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'long',
+    timeStyle: 'short',
+    timeZone: context.raceTimezone,
+  }).format(context.actionDeadlineAt);
+
+  return build(
+    context,
+    'settlement_action_required_bidder',
+    context.bidderEmail,
+    `Confirm your payment: ${zone} sponsorship at ${context.raceName}`,
+    [
+      `You won the ${zone} sponsorship spot with ${context.athlete.name} at ${context.raceName}. Your bank needs you to confirm the payment of ${formatAmount(context.amountCents)}.`,
+      `Confirm it by ${deadline}: ${context.recoveryLink}`,
+      'If you do not confirm in time, the spot may be offered to another bidder.',
+    ],
+  );
+}
+
 function failedBidderMessage(context: NotificationContext, closingLine: string): OutboundMessage {
   const zone = zoneLabel(context.zone);
 
@@ -171,6 +200,10 @@ function failedPayerMessage(context: NotificationContext, closingLine: string): 
 export function settlementMessages(outcome: SettlementOutcome, context: NotificationContext): OutboundMessage[] {
   if (outcome === 'paid') {
     return paidMessages(context);
+  }
+
+  if (outcome === 'action_required') {
+    return [actionRequiredMessage(context)];
   }
 
   if (outcome === 'handed_over') {
