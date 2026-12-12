@@ -8,6 +8,7 @@ export type NotificationKind =
   | 'settlement_action_required_bidder'
   | 'settlement_fallback_paid_bidder'
   | 'settlement_fallback_failed_bidder'
+  | 'bidder_recovery_link'
   | 'athlete_email_verification'
   | 'athlete_signup_duplicate_notice'
   | 'payout_sent_athlete'

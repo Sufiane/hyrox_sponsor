@@ -8,9 +8,12 @@ export function maskEmail(email: string): string {
 }
 
 const PAYMENT_LINK_TOKEN = /\/pay\/[^\s/?#]+/g;
+const RECOVERY_LINK_TOKEN = /\/bidder\/recover\?token=[^\s&#]+/g;
 
-function redactPaymentLinks(text: string): string {
-  return process.env.NODE_ENV === 'production' ? text.replace(PAYMENT_LINK_TOKEN, '/pay/***') : text;
+function redactLinkTokens(text: string): string {
+  return process.env.NODE_ENV === 'production'
+    ? text.replace(PAYMENT_LINK_TOKEN, '/pay/***').replace(RECOVERY_LINK_TOKEN, '/bidder/recover?token=***')
+    : text;
 }
 
 @Injectable()
@@ -20,7 +23,7 @@ export class LoggingNotifierAdapter extends Notifier {
   send(message: OutboundMessage): Promise<void> {
     this.logger.log(`Notification ${message.kind} to ${maskEmail(message.to)} key ${message.idempotencyKey}`);
     this.logger.debug(
-      `Notification ${message.idempotencyKey} subject: ${message.subject}\n${redactPaymentLinks(message.text)}`,
+      `Notification ${message.idempotencyKey} subject: ${message.subject}\n${redactLinkTokens(message.text)}`,
     );
 
     return Promise.resolve();
