@@ -1,4 +1,7 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import type { ConfigService } from '@nestjs/config';
+import type { EnvironmentVariables } from '../../../config/env.validation';
+import type { PaymentRecoveryTokenService } from '../../payment-recovery-token.service';
 import type { RecoveryIntentStatus, StripeGateway } from '../../../stripe/stripe-gateway';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import type { Notifier } from '../../../notifications/notifier';
@@ -56,7 +59,13 @@ describe.skipIf(!reachable)('payment action resolution (postgres)', () => {
     notifier = mockDeep<Notifier>();
     notifier.send.mockResolvedValue(undefined);
     const settleDb = new SettleAuctionsUsecaseDb(prisma);
-    const settlementNotifier = new SettlementNotifier(settleDb, notifier);
+    const config = { get: () => undefined } as unknown as ConfigService<EnvironmentVariables, true>;
+    const settlementNotifier = new SettlementNotifier(
+      settleDb,
+      notifier,
+      mockDeep<PaymentRecoveryTokenService>(),
+      config,
+    );
     resolver = new ResolvePaymentActionsUsecase(
       new ResolvePaymentActionsUsecaseDb(prisma),
       settleDb,

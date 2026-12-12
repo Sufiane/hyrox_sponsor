@@ -5,6 +5,7 @@ export type NotificationKind =
   | 'settlement_paid_athlete'
   | 'settlement_failed_bidder'
   | 'settlement_failed_athlete'
+  | 'settlement_action_required_bidder'
   | 'settlement_fallback_paid_bidder'
   | 'settlement_fallback_failed_bidder'
   | 'athlete_email_verification'

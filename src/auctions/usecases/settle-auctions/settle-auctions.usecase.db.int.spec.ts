@@ -663,6 +663,19 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
       });
     });
 
+    describe('when the auction is waiting for payment action', () => {
+      it('returns the stored action deadline and no link', async () => {
+        const deadline = new Date('2026-11-15T10:00:00.000Z');
+
+        await prisma.auction.update({ where: { id: auctionId }, data: { paymentActionDeadlineAt: deadline } });
+
+        await expect(db.loadNotificationContext(auctionId, wonBidId)).resolves.toMatchObject({
+          actionDeadlineAt: deadline,
+          recoveryLink: null,
+        });
+      });
+    });
+
     describe('when the bid is no longer WON', () => {
       it('still returns its context', async () => {
         await prisma.bid.update({ where: { id: wonBidId }, data: { status: 'PAYMENT_FAILED' } });

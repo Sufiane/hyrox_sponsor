@@ -103,6 +103,7 @@ const settlementSelect = {
 const notificationSelect = {
   zone: true,
   proofDeadlineAt: true,
+  paymentActionDeadlineAt: true,
   raceEntry: {
     select: {
       raceDate: true,
@@ -458,6 +459,8 @@ export class SettleAuctionsUsecaseDb {
       raceTimezone: auction.raceEntry.race.timezone,
       raceDate: auction.raceEntry.raceDate,
       proofDeadlineAt: auction.proofDeadlineAt,
+      actionDeadlineAt: auction.paymentActionDeadlineAt,
+      recoveryLink: null,
       amountCents: cents(bid.amountCents),
       athlete: { name: auction.raceEntry.athlete.name, email: normalizeEmail(auction.raceEntry.athlete.email) },
       bidderEmail: normalizeEmail(bid.bidder.email),

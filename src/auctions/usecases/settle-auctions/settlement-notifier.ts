@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { AuctionId, BidId } from '../../../common/ids';
+import type { EnvironmentVariables } from '../../../config/env.validation';
 import { Notifier, type OutboundMessage } from '../../../notifications/notifier';
+import { PaymentRecoveryTokenService } from '../../payment-recovery-token.service';
+import type { NotificationContext } from './notification-context';
 import { SettleAuctionsUsecaseDb } from './settle-auctions.usecase.db';
 import { settlementMessages, type SettlementOutcome } from './settlement-messages';
 
@@ -15,6 +19,8 @@ export class SettlementNotifier {
   constructor(
     private readonly db: SettleAuctionsUsecaseDb,
     private readonly notifier: Notifier,
+    private readonly tokens: PaymentRecoveryTokenService,
+    private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
 
   async notify(auctionId: AuctionId, bidId: BidId, outcome: SettlementOutcome): Promise<void> {
@@ -27,12 +33,41 @@ export class SettlementNotifier {
         return;
       }
 
-      for (const message of settlementMessages(outcome, context)) {
+      const ready = outcome === 'action_required' ? await this.withRecoveryLink(context) : context;
+
+      if (ready === null) {
+        return;
+      }
+
+      for (const message of settlementMessages(outcome, ready)) {
         await this.deliver(auctionId, message);
       }
     } catch (error) {
       this.logger.warn(`Auction ${auctionId} ${outcome} notifications skipped: ${errorClass(error)}`);
     }
+  }
+
+  private async withRecoveryLink(context: NotificationContext): Promise<NotificationContext | null> {
+    const baseUrl = this.config.get('PAYMENT_RECOVERY_BASE_URL', { infer: true });
+
+    if (baseUrl === undefined) {
+      this.logger.error(`Auction ${context.auctionId} action required notification skipped: recovery base url unset`);
+
+      return null;
+    }
+
+    if (context.actionDeadlineAt === null) {
+      this.logger.error(`Auction ${context.auctionId} action required notification skipped: no action deadline`);
+
+      return null;
+    }
+
+    const token = await this.tokens.issue(
+      { auctionId: context.auctionId, bidId: context.bidId },
+      context.actionDeadlineAt,
+    );
+
+    return { ...context, recoveryLink: `${baseUrl}/pay/${token}` };
   }
 
   private async deliver(auctionId: AuctionId, message: OutboundMessage): Promise<void> {

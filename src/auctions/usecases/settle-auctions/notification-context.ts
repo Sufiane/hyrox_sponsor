@@ -10,6 +10,8 @@ export type NotificationContext = {
   raceTimezone: string;
   raceDate: Date;
   proofDeadlineAt: Date | null;
+  actionDeadlineAt: Date | null;
+  recoveryLink: string | null;
   amountCents: Cents;
   athlete: { name: string; email: NormalizedEmail };
   bidderEmail: NormalizedEmail;

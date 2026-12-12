@@ -39,6 +39,16 @@ function toBoolean({ value }: { value: unknown }): unknown {
   return value;
 }
 
+function toOptionalBaseUrl({ value }: { value: unknown }): unknown {
+  if (typeof value !== 'string') {
+    return value;
+  }
+
+  const trimmed = value.trim().replace(/\/+$/, '');
+
+  return trimmed === '' ? undefined : trimmed;
+}
+
 export class EnvironmentVariables {
   @IsString()
   @Matches(/^postgres(ql)?:\/\//)
@@ -180,6 +190,11 @@ export class EnvironmentVariables {
 
   @IsUrl({ require_tld: false })
   WEB_BASE_URL!: string;
+
+  @Transform(toOptionalBaseUrl)
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  PAYMENT_RECOVERY_BASE_URL?: string;
 
   @Type(() => Number)
   @IsInt()
