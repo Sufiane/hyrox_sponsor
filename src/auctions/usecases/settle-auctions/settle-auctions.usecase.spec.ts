@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
-import { type MockInstance } from 'vitest';
+import { type Mock, type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { auctionId as toAuctionId, bidderId, bidId as toBidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
@@ -22,6 +23,7 @@ const auctionId = toAuctionId('auction-1');
 const bidId = toBidId('bid-1');
 const holdPi = stripePaymentIntentId('pi_hold');
 const chargePi = stripePaymentIntentId('pi_charge');
+const noTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0, actionRequired: 0 };
 const winner = { bidId, bidderId: bidderId('bidder-1'), amountCents: cents(5_000) };
 
 function fellBackFrom(failedCharge: object | null): object {
@@ -60,6 +62,7 @@ describe('SettleAuctionsUsecase', () => {
   let escrow: DeepMockProxy<EscrowTransactionService>;
   let notifier: DeepMockProxy<SettlementNotifier>;
   let fallback: DeepMockProxy<RunnerUpFallback>;
+  let config: { get: Mock };
   let usecase: SettleAuctionsUsecase;
   let error: MockInstance;
   let warn: MockInstance;
@@ -74,6 +77,7 @@ describe('SettleAuctionsUsecase', () => {
     escrow = mockDeep<EscrowTransactionService>();
     notifier = mockDeep<SettlementNotifier>();
     fallback = mockDeep<RunnerUpFallback>();
+    config = { get: vi.fn().mockReturnValue('https://app.example.com') };
     fallback.fallBackFrom.mockResolvedValue('exhausted');
     notifier.notify.mockResolvedValue(undefined);
     const moduleRef = await Test.createTestingModule({
@@ -84,6 +88,7 @@ describe('SettleAuctionsUsecase', () => {
         { provide: EscrowTransactionService, useValue: escrow },
         { provide: SettlementNotifier, useValue: notifier },
         { provide: RunnerUpFallback, useValue: fallback },
+        { provide: ConfigService, useValue: config },
       ],
     }).compile();
     usecase = moduleRef.get(SettleAuctionsUsecase);
@@ -122,7 +127,7 @@ describe('SettleAuctionsUsecase', () => {
 
       expect(db.loadSettlement).not.toHaveBeenCalled();
       expect(stripe.captureHold).not.toHaveBeenCalled();
-      expect(totals).toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0 });
+      expect(totals).toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0, actionRequired: 0 });
     });
   });
 
@@ -157,7 +162,13 @@ describe('SettleAuctionsUsecase', () => {
     });
 
     it('counts it paid', async () => {
-      await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, handedOver: 0, deferred: 0 });
+      await expect(usecase.execute(now)).resolves.toEqual({
+        paid: 1,
+        paymentFailed: 0,
+        handedOver: 0,
+        deferred: 0,
+        actionRequired: 0,
+      });
     });
 
     describe('when another writer settled it first', () => {
@@ -166,7 +177,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('counts nothing', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 0,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 0,
+          actionRequired: 0,
+        });
       });
 
       it('logs the already collected money at error level with auction, bid and intent', async () => {
@@ -192,7 +209,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('counts it deferred, not paid', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 0,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 1,
+          actionRequired: 0,
+        });
       });
 
       it('writes no second terminal state', async () => {
@@ -209,7 +232,13 @@ describe('SettleAuctionsUsecase', () => {
     });
 
     it('counts it deferred', async () => {
-      await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 });
+      await expect(usecase.execute(now)).resolves.toEqual({
+        paid: 0,
+        paymentFailed: 0,
+        handedOver: 0,
+        deferred: 1,
+        actionRequired: 0,
+      });
     });
 
     it('logs the deferral without an attempt count', async () => {
@@ -245,7 +274,13 @@ describe('SettleAuctionsUsecase', () => {
     });
 
     it('counts it deferred', async () => {
-      await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 });
+      await expect(usecase.execute(now)).resolves.toEqual({
+        paid: 0,
+        paymentFailed: 0,
+        handedOver: 0,
+        deferred: 1,
+        actionRequired: 0,
+      });
     });
 
     it('logs the auction and the attempt at error level', async () => {
@@ -267,7 +302,13 @@ describe('SettleAuctionsUsecase', () => {
     });
 
     it('still settles the next auction', async () => {
-      await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, handedOver: 0, deferred: 1 });
+      await expect(usecase.execute(now)).resolves.toEqual({
+        paid: 1,
+        paymentFailed: 0,
+        handedOver: 0,
+        deferred: 1,
+        actionRequired: 0,
+      });
     });
   });
 
@@ -277,7 +318,13 @@ describe('SettleAuctionsUsecase', () => {
     });
 
     it('counts nothing', async () => {
-      await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0 });
+      await expect(usecase.execute(now)).resolves.toEqual({
+        paid: 0,
+        paymentFailed: 0,
+        handedOver: 0,
+        deferred: 0,
+        actionRequired: 0,
+      });
     });
   });
 
@@ -343,7 +390,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('releases the hold then charges a fresh intent', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, handedOver: 0, deferred: 0 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 1,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 0,
+          actionRequired: 0,
+        });
 
         expect(escrow.releaseHold).toHaveBeenCalledTimes(1);
         expect(stripe.chargeSavedCard).toHaveBeenCalledTimes(1);
@@ -369,7 +422,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('counts it deferred', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 0,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 1,
+          actionRequired: 0,
+        });
       });
     });
 
@@ -397,7 +456,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('releases the hold and marks payment failed', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 1, handedOver: 0, deferred: 0 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 0,
+          paymentFailed: 1,
+          handedOver: 0,
+          deferred: 0,
+          actionRequired: 0,
+        });
 
         expect(escrow.releaseHold).toHaveBeenCalledWith({ bidId, paymentIntentId: holdPi, amountCents: 5_000 });
         expect(fallback.fallBackFrom).toHaveBeenCalledWith(fellBackFrom(null));
@@ -417,7 +482,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('counts it deferred', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 0,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 1,
+          actionRequired: 0,
+        });
       });
 
       it('logs the idempotency conflict with the auction and bid at error level', async () => {
@@ -449,7 +520,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('counts it paid', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, handedOver: 0, deferred: 0 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 1,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 0,
+          actionRequired: 0,
+        });
       });
 
       describe('when marking paid throws', () => {
@@ -463,6 +540,7 @@ describe('SettleAuctionsUsecase', () => {
             paymentFailed: 0,
             handedOver: 0,
             deferred: 1,
+            actionRequired: 0,
           });
 
           expect(fallback.fallBackFrom).not.toHaveBeenCalled();
@@ -494,7 +572,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('counts it failed', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 1, handedOver: 0, deferred: 0 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 0,
+          paymentFailed: 1,
+          handedOver: 0,
+          deferred: 0,
+          actionRequired: 0,
+        });
       });
 
       describe('when marking payment failed throws', () => {
@@ -508,6 +592,7 @@ describe('SettleAuctionsUsecase', () => {
             paymentFailed: 0,
             handedOver: 0,
             deferred: 1,
+            actionRequired: 0,
           });
         });
       });
@@ -523,6 +608,7 @@ describe('SettleAuctionsUsecase', () => {
             paymentFailed: 0,
             handedOver: 0,
             deferred: 0,
+            actionRequired: 0,
           });
         });
 
@@ -554,49 +640,133 @@ describe('SettleAuctionsUsecase', () => {
       beforeEach(() => {
         stripe.chargeSavedCard.mockResolvedValue({ outcome: 'authentication_required', paymentIntentId: chargePi });
         stripe.cancelHold.mockResolvedValue(undefined);
+        db.markActionRequired.mockResolvedValue(true);
       });
 
-      it('cancels the intent', async () => {
+      it('moves the auction to waiting for the bidder with the window deadline', async () => {
         await usecase.execute(now);
 
-        expect(stripe.cancelHold).toHaveBeenCalledWith(chargePi);
+        expect(db.markActionRequired).toHaveBeenCalledWith({
+          auctionId,
+          paymentIntentId: chargePi,
+          deadlineAt: new Date('2026-11-10T06:00:00Z'),
+        });
       });
 
-      it('marks payment failed with the intent', async () => {
+      it('emails the bidder and leaves the intent alone', async () => {
         await usecase.execute(now);
 
-        expect(fallback.fallBackFrom).toHaveBeenCalledWith(
-          fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
+        expect(notifier.notify).toHaveBeenCalledWith(auctionId, bidId, 'action_required');
+        expect(stripe.cancelHold).not.toHaveBeenCalled();
+        expect(fallback.fallBackFrom).not.toHaveBeenCalled();
+      });
+
+      it('persists the deadline before emailing', async () => {
+        await usecase.execute(now);
+
+        expect(db.markActionRequired.mock.invocationCallOrder[0]).toBeLessThan(
+          notifier.notify.mock.invocationCallOrder[0],
         );
       });
 
-      describe('when the cancel fails', () => {
+      it('counts it as action required', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 0,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 0,
+          actionRequired: 1,
+        });
+      });
+
+      describe('when another writer already moved the auction', () => {
         beforeEach(() => {
-          stripe.cancelHold.mockRejectedValue(new Error('stripe down'));
+          db.markActionRequired.mockResolvedValue(false);
+        });
+
+        it('sends nothing and warns', async () => {
+          await usecase.execute(now);
+
+          expect(notifier.notify).not.toHaveBeenCalled();
+          expect(warn).toHaveBeenCalledWith(expect.stringContaining(`Auction ${auctionId}`));
+        });
+
+        it('counts nothing', async () => {
+          await expect(usecase.execute(now)).resolves.toEqual(noTotals);
+        });
+      });
+
+      describe('when markActionRequired throws', () => {
+        beforeEach(() => {
+          db.markActionRequired.mockRejectedValue(new Error('db down'));
         });
 
         it('defers the settlement', async () => {
-          await expect(usecase.execute(now)).resolves.toEqual({
-            paid: 0,
-            paymentFailed: 0,
-            handedOver: 0,
-            deferred: 1,
-          });
+          await expect(usecase.execute(now)).resolves.toMatchObject({ deferred: 1, actionRequired: 0 });
+          expect(notifier.notify).not.toHaveBeenCalled();
+        });
+      });
+
+      describe('when the recovery base url is unset', () => {
+        beforeEach(() => {
+          config.get.mockReturnValue(undefined);
         });
 
-        it('keeps the bid and promotes nobody', async () => {
+        it('cancels the intent and fails the payer without waiting', async () => {
           await usecase.execute(now);
 
-          expect(fallback.fallBackFrom).not.toHaveBeenCalled();
-          expect(db.markPaymentFailed).not.toHaveBeenCalled();
-        });
-
-        it('logs the failure with auction, bid and intent ids', async () => {
-          await usecase.execute(now);
-
-          expect(error).toHaveBeenCalledWith(
-            expect.stringContaining(`Auction ${auctionId} bid ${bidId} close charge ${chargePi}`),
+          expect(stripe.cancelHold).toHaveBeenCalledWith(chargePi);
+          expect(db.markActionRequired).not.toHaveBeenCalled();
+          expect(fallback.fallBackFrom).toHaveBeenCalledWith(
+            fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
           );
+        });
+      });
+
+      describe('when the race has already started', () => {
+        beforeEach(() => {
+          db.loadSettlement.mockResolvedValue(settlement({ hold: null, raceDate: new Date('2026-11-09T05:00:00Z') }));
+        });
+
+        it('cancels the intent and fails the payer without waiting', async () => {
+          await usecase.execute(now);
+
+          expect(stripe.cancelHold).toHaveBeenCalledWith(chargePi);
+          expect(db.markActionRequired).not.toHaveBeenCalled();
+          expect(fallback.fallBackFrom).toHaveBeenCalledWith(
+            fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
+          );
+        });
+
+        describe('when the cancel fails', () => {
+          beforeEach(() => {
+            stripe.cancelHold.mockRejectedValue(new Error('stripe down'));
+          });
+
+          it('defers the settlement', async () => {
+            await expect(usecase.execute(now)).resolves.toEqual({
+              paid: 0,
+              paymentFailed: 0,
+              handedOver: 0,
+              deferred: 1,
+              actionRequired: 0,
+            });
+          });
+
+          it('keeps the bid and promotes nobody', async () => {
+            await usecase.execute(now);
+
+            expect(fallback.fallBackFrom).not.toHaveBeenCalled();
+            expect(db.markPaymentFailed).not.toHaveBeenCalled();
+          });
+
+          it('logs the failure with auction, bid and intent ids', async () => {
+            await usecase.execute(now);
+
+            expect(error).toHaveBeenCalledWith(
+              expect.stringContaining(`Auction ${auctionId} bid ${bidId} close charge ${chargePi}`),
+            );
+          });
         });
       });
     });
@@ -664,7 +834,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('counts it paid', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, handedOver: 0, deferred: 0 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 1,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 0,
+          actionRequired: 0,
+        });
       });
     });
 
@@ -703,7 +879,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('counts it paid', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, handedOver: 0, deferred: 0 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 1,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 0,
+          actionRequired: 0,
+        });
       });
     });
 
@@ -715,7 +897,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('counts it deferred and never charges', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 0,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 1,
+          actionRequired: 0,
+        });
         expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
       });
     });
@@ -757,7 +945,7 @@ describe('SettleAuctionsUsecase', () => {
 
   describe('when the bid already has a pinned card', () => {
     const pinnedCard = { customerId: stripeCustomerId('cus_1'), paymentMethodId: stripePaymentMethodId('pm_1') };
-    const deferredTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 };
+    const deferredTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1, actionRequired: 0 };
 
     beforeEach(() => {
       db.loadSettlement.mockResolvedValue(settlement({ hold: null, pinnedCard }));
@@ -845,57 +1033,89 @@ describe('SettleAuctionsUsecase', () => {
       });
     });
 
-    describe.each([['requires_payment_method'], ['canceled'], ['requires_action']] as const)(
-      'when the earlier charge is %s',
-      (status) => {
-        beforeEach(() => {
-          stripe.findCloseCharges.mockResolvedValue([earlier(status)]);
-        });
+    describe.each([['requires_payment_method'], ['canceled']] as const)('when the earlier charge is %s', (status) => {
+      beforeEach(() => {
+        stripe.findCloseCharges.mockResolvedValue([earlier(status)]);
+      });
 
-        it('fails the payer with that intent without charging again', async () => {
-          await usecase.execute(now);
+      it('fails the payer with that intent without charging again', async () => {
+        await usecase.execute(now);
 
-          expect(fallback.fallBackFrom).toHaveBeenCalledWith(
-            fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
-          );
-          expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
-        });
-      },
-    );
+        expect(fallback.fallBackFrom).toHaveBeenCalledWith(
+          fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
+        );
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+      });
+    });
 
     describe('when the earlier charge needs authentication', () => {
       beforeEach(() => {
         stripe.findCloseCharges.mockResolvedValue([earlier('requires_action')]);
+        db.markActionRequired.mockResolvedValue(true);
       });
 
-      it('cancels the intent', async () => {
+      it('waits for the bidder on that intent without charging again', async () => {
         await usecase.execute(now);
 
-        expect(stripe.cancelHold).toHaveBeenCalledWith(chargePi);
+        expect(db.markActionRequired).toHaveBeenCalledWith(expect.objectContaining({ paymentIntentId: chargePi }));
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+        expect(stripe.cancelHold).not.toHaveBeenCalled();
+        expect(notifier.notify).toHaveBeenCalledWith(auctionId, bidId, 'action_required');
       });
 
-      describe('when the cancel fails', () => {
+      describe('when the recovery base url is unset', () => {
         beforeEach(() => {
-          stripe.cancelHold.mockRejectedValue(new Error('stripe down'));
+          config.get.mockReturnValue(undefined);
         });
 
-        it('defers the settlement', async () => {
-          await expect(usecase.execute(now)).resolves.toEqual(deferredTotals);
-        });
-
-        it('keeps the bid and promotes nobody', async () => {
+        it('cancels the intent and fails the payer without waiting', async () => {
           await usecase.execute(now);
 
-          expect(fallback.fallBackFrom).not.toHaveBeenCalled();
-          expect(db.markPaymentFailed).not.toHaveBeenCalled();
-        });
-
-        it('logs the failure with auction, bid and intent ids', async () => {
-          await usecase.execute(now);
-
-          expect(error).toHaveBeenCalledWith(
-            expect.stringContaining(`Auction ${auctionId} bid ${bidId} close charge ${chargePi}`),
+          expect(stripe.cancelHold).toHaveBeenCalledWith(chargePi);
+          expect(db.markActionRequired).not.toHaveBeenCalled();
+          expect(fallback.fallBackFrom).toHaveBeenCalledWith(
+            fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
           );
+        });
+      });
+
+      describe('when the race has already started', () => {
+        beforeEach(() => {
+          db.loadSettlement.mockResolvedValue(
+            settlement({ hold: null, pinnedCard, raceDate: new Date('2026-11-09T05:00:00Z') }),
+          );
+        });
+
+        it('cancels the intent', async () => {
+          await usecase.execute(now);
+
+          expect(stripe.cancelHold).toHaveBeenCalledWith(chargePi);
+          expect(db.markActionRequired).not.toHaveBeenCalled();
+        });
+
+        describe('when the cancel fails', () => {
+          beforeEach(() => {
+            stripe.cancelHold.mockRejectedValue(new Error('stripe down'));
+          });
+
+          it('defers the settlement', async () => {
+            await expect(usecase.execute(now)).resolves.toEqual(deferredTotals);
+          });
+
+          it('keeps the bid and promotes nobody', async () => {
+            await usecase.execute(now);
+
+            expect(fallback.fallBackFrom).not.toHaveBeenCalled();
+            expect(db.markPaymentFailed).not.toHaveBeenCalled();
+          });
+
+          it('logs the failure with auction, bid and intent ids', async () => {
+            await usecase.execute(now);
+
+            expect(error).toHaveBeenCalledWith(
+              expect.stringContaining(`Auction ${auctionId} bid ${bidId} close charge ${chargePi}`),
+            );
+          });
         });
       });
     });
@@ -982,7 +1202,13 @@ describe('SettleAuctionsUsecase', () => {
     });
 
     it('defers without canceling, settling or failing the payer', async () => {
-      await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 });
+      await expect(usecase.execute(now)).resolves.toEqual({
+        paid: 0,
+        paymentFailed: 0,
+        handedOver: 0,
+        deferred: 1,
+        actionRequired: 0,
+      });
 
       expect(stripe.cancelHold).not.toHaveBeenCalled();
       expect(db.markPaid).not.toHaveBeenCalled();
@@ -1022,7 +1248,13 @@ describe('SettleAuctionsUsecase', () => {
       });
 
       it('still settles the winner', async () => {
-        await expect(usecase.execute(now)).resolves.toEqual({ paid: 1, paymentFailed: 0, handedOver: 0, deferred: 0 });
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 1,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 0,
+          actionRequired: 0,
+        });
       });
 
       it('logs the stale intent at error level', async () => {
@@ -1046,7 +1278,13 @@ describe('SettleAuctionsUsecase', () => {
     });
 
     it('counts it handed over only', async () => {
-      await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 1, deferred: 0 });
+      await expect(usecase.execute(now)).resolves.toEqual({
+        paid: 0,
+        paymentFailed: 0,
+        handedOver: 1,
+        deferred: 0,
+        actionRequired: 0,
+      });
     });
   });
 
@@ -1057,7 +1295,13 @@ describe('SettleAuctionsUsecase', () => {
     });
 
     it('counts it deferred only', async () => {
-      await expect(usecase.execute(now)).resolves.toEqual({ paid: 0, paymentFailed: 0, handedOver: 0, deferred: 1 });
+      await expect(usecase.execute(now)).resolves.toEqual({
+        paid: 0,
+        paymentFailed: 0,
+        handedOver: 0,
+        deferred: 1,
+        actionRequired: 0,
+      });
     });
   });
 

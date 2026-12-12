@@ -1,6 +1,7 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import type { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../../../config/env.validation';
+import { paymentRecoveryToken } from '../../../common/payment-recovery-token';
 import type { PaymentRecoveryTokenService } from '../../payment-recovery-token.service';
 import { cents } from '../../../common/money';
 import { StripeUnavailableError } from '../../../common/stripe-errors';
@@ -9,7 +10,7 @@ import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import { EscrowTransactionDb } from '../../../escrow/escrow-transaction.db';
 import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
 import type { PrismaService } from '../../../prisma/prisma.service';
-import type { StripeGateway } from '../../../stripe/stripe-gateway';
+import type { IntentSnapshot, RecoveryIntentStatus, StripeGateway } from '../../../stripe/stripe-gateway';
 import { createAuction, createBidder } from '../../../testing/fixture-utilities';
 import {
   createThrowawayDatabase,
@@ -20,6 +21,8 @@ import {
 } from '../../../testing/throwaway-database';
 import { CloseAuctionsUsecase } from '../close-auctions/close-auctions.usecase';
 import { CloseAuctionsUsecaseDb } from '../close-auctions/close-auctions.usecase.db';
+import { ResolvePaymentActionsUsecase } from '../resolve-payment-actions/resolve-payment-actions.usecase';
+import { ResolvePaymentActionsUsecaseDb } from '../resolve-payment-actions/resolve-payment-actions.usecase.db';
 import { RunnerUpFallback } from './runner-up-fallback';
 import { SettleAuctionsUsecase } from './settle-auctions.usecase';
 import { SettleAuctionsUsecaseDb } from './settle-auctions.usecase.db';
@@ -28,6 +31,25 @@ import { SettlementNotifier } from './settlement-notifier';
 const adminUrl = process.env.TEST_ADMIN_DATABASE_URL ?? DEFAULT_ADMIN_DATABASE_URL;
 const reachable = requireReachableInCi(await isPostgresReachable(adminUrl), process.env);
 const TEN_MINUTES_MILLIS = 600_000;
+const ONE_HOUR_MILLIS = 3_600_000;
+
+function earlierRequiresAction(paymentIntent: string): IntentSnapshot {
+  return {
+    id: stripePaymentIntentId(paymentIntent),
+    status: 'requires_action',
+    amountCents: cents(5_000),
+    refundedCents: cents(0),
+    disputed: false,
+    origin: { kind: 'unknown' },
+  };
+}
+
+function recoveryIntent(
+  status: RecoveryIntentStatus,
+  paymentIntent: string,
+): Awaited<ReturnType<StripeGateway['retrieveRecoveryIntent']>> {
+  return { id: stripePaymentIntentId(paymentIntent), status, clientSecret: 'secret', paymentMethodId: null };
+}
 
 async function runTick(close: CloseAuctionsUsecase, settle: SettleAuctionsUsecase): Promise<void> {
   const now = new Date();
@@ -43,6 +65,7 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
   let notifier: DeepMockProxy<Notifier>;
   let close: CloseAuctionsUsecase;
   let settle: SettleAuctionsUsecase;
+  let resolve: ResolvePaymentActionsUsecase;
   let auctionId: string;
   let holdPaymentIntent: string;
 
@@ -52,26 +75,34 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
   });
 
   beforeEach(async () => {
-    await prisma.auction.updateMany({ where: { outcome: 'PAYMENT_PENDING' }, data: { outcome: 'AWAITING_PROOF' } });
+    await prisma.auction.updateMany({
+      where: { outcome: { in: ['PAYMENT_PENDING', 'PAYMENT_ACTION_REQUIRED'] } },
+      data: { outcome: 'AWAITING_PROOF', paymentActionDeadlineAt: null, paymentActionIntentId: null },
+    });
     stripe = mockDeep<StripeGateway>();
     stripe.findCloseCharges.mockResolvedValue([]);
     notifier = mockDeep<Notifier>();
     notifier.send.mockResolvedValue(undefined);
     close = new CloseAuctionsUsecase(new CloseAuctionsUsecaseDb(prisma));
     const settleDb = new SettleAuctionsUsecaseDb(prisma);
-    const config = { get: () => undefined } as unknown as ConfigService<EnvironmentVariables, true>;
-    const settlementNotifier = new SettlementNotifier(
-      settleDb,
-      notifier,
-      mockDeep<PaymentRecoveryTokenService>(),
-      config,
-    );
+    const config = { get: () => 'https://app.example.com' } as unknown as ConfigService<EnvironmentVariables, true>;
+    const tokens = mockDeep<PaymentRecoveryTokenService>();
+    tokens.issue.mockResolvedValue(paymentRecoveryToken('header.payload.signature'));
+    const settlementNotifier = new SettlementNotifier(settleDb, notifier, tokens, config);
     settle = new SettleAuctionsUsecase(
       settleDb,
       stripe,
       new EscrowTransactionService(new EscrowTransactionDb(prisma), stripe),
       settlementNotifier,
       new RunnerUpFallback(settleDb, settlementNotifier),
+      config,
+    );
+    resolve = new ResolvePaymentActionsUsecase(
+      new ResolvePaymentActionsUsecaseDb(prisma),
+      settleDb,
+      stripe,
+      new RunnerUpFallback(settleDb, settlementNotifier),
+      settlementNotifier,
     );
     const auction = await createAuction(prisma, { closeAt: new Date(Date.now() - 1_000) });
     const bidder = await createBidder(prisma, {
@@ -450,6 +481,125 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
 
       expect(settled.outcome).toBe('AWAITING_PROOF');
       expect(settled.settlementAttempts).toBe(2);
+    });
+  });
+
+  describe('when the card needs authentication', () => {
+    let chargePaymentIntent: string;
+
+    beforeEach(() => {
+      chargePaymentIntent = `pi_sca_${auctionId}`;
+      stripe.captureHold.mockResolvedValue({ outcome: 'hold_unavailable', reason: 'charge_expired_for_capture' });
+      stripe.cancelHold.mockResolvedValue(undefined);
+      stripe.chargeSavedCard.mockImplementation(async () => ({
+        outcome: 'authentication_required',
+        paymentIntentId: stripePaymentIntentId(chargePaymentIntent),
+      }));
+    });
+
+    async function expectWaiting(): Promise<void> {
+      const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+      const bids = await prisma.bid.findMany({ where: { auctionId } });
+
+      expect(auction.outcome).toBe('PAYMENT_ACTION_REQUIRED');
+      expect(bids.map((bid) => bid.status)).toEqual(['WON']);
+      expect(auction.paymentActionIntentId).toBe(chargePaymentIntent);
+      expect(auction.paymentActionDeadlineAt).not.toBeNull();
+      expect(auction.settlementClaimedAt).toBeNull();
+      expect(stripe.cancelHold).not.toHaveBeenCalledWith(chargePaymentIntent);
+      expect(notifier.send.mock.calls.map(([message]) => message.kind)).toEqual(['settlement_action_required_bidder']);
+    }
+
+    it('waits for the bidder and mails only the bidder', async () => {
+      await runTick(close, settle);
+
+      await expectWaiting();
+    });
+
+    it('sends nothing more on the next tick', async () => {
+      await runTick(close, settle);
+      notifier.send.mockClear();
+      await runTick(close, settle);
+
+      expect(notifier.send).not.toHaveBeenCalled();
+    });
+
+    describe('when the bidder authenticates in time', () => {
+      it('ends awaiting proof with a CAPTURED row', async () => {
+        await runTick(close, settle);
+        stripe.retrieveRecoveryIntent.mockImplementation(async () => recoveryIntent('succeeded', chargePaymentIntent));
+
+        const totals = await resolve.execute(new Date());
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+        const captured = await prisma.escrowTransaction.findMany({
+          where: { stripePaymentIntentId: chargePaymentIntent, type: 'CAPTURED' },
+        });
+
+        expect(totals.recovered).toBe(1);
+        expect(auction.outcome).toBe('AWAITING_PROOF');
+        expect(captured).toHaveLength(1);
+      });
+    });
+
+    describe('when the deadline passes and a consenting runner-up exists', () => {
+      it('hands over and goes back to payment pending with the columns cleared', async () => {
+        await addRunnerUp(4_000, '2026-12-03');
+        await runTick(close, settle);
+        await prisma.auction.update({
+          where: { id: auctionId },
+          data: { paymentActionDeadlineAt: new Date(Date.now() - ONE_HOUR_MILLIS) },
+        });
+        stripe.retrieveRecoveryIntent.mockImplementation(async () =>
+          recoveryIntent('confirmable', chargePaymentIntent),
+        );
+
+        await resolve.execute(new Date());
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(auction.outcome).toBe('PAYMENT_PENDING');
+        expect(auction.paymentActionIntentId).toBeNull();
+        expect(auction.paymentActionDeadlineAt).toBeNull();
+        expect(await bidStatuses()).toEqual({ 5_000: 'PAYMENT_FAILED', 4_000: 'WON' });
+      });
+    });
+
+    describe('when the deadline passes and nobody can take over', () => {
+      it('ends payment failed', async () => {
+        await runTick(close, settle);
+        await prisma.auction.update({
+          where: { id: auctionId },
+          data: { paymentActionDeadlineAt: new Date(Date.now() - ONE_HOUR_MILLIS) },
+        });
+        stripe.retrieveRecoveryIntent.mockImplementation(async () =>
+          recoveryIntent('confirmable', chargePaymentIntent),
+        );
+
+        await resolve.execute(new Date());
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(auction.outcome).toBe('PAYMENT_FAILED');
+        expect(await bidStatuses()).toEqual({ 5_000: 'PAYMENT_FAILED' });
+      });
+    });
+
+    describe('when an earlier close charge already needs authentication', () => {
+      it('waits on that intent without creating a second one', async () => {
+        stripe.chargeSavedCard.mockRejectedValueOnce(new StripeUnavailableError());
+        await runTick(close, settle);
+        stripe.chargeSavedCard.mockClear();
+        stripe.findCloseCharges.mockResolvedValue([earlierRequiresAction(chargePaymentIntent)]);
+        await prisma.auction.update({
+          where: { id: auctionId },
+          data: { settlementClaimedAt: new Date(Date.now() - TEN_MINUTES_MILLIS) },
+        });
+
+        await runTick(close, settle);
+
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+        await expectWaiting();
+      });
     });
   });
 });

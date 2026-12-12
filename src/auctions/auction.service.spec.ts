@@ -122,7 +122,7 @@ describe('AuctionService', () => {
       materialize.execute.mockResolvedValue(9);
       open.execute.mockResolvedValue(9);
       close.execute.mockResolvedValue({ won: 1, noSale: 2 });
-      settle.execute.mockResolvedValue({ paid: 1, paymentFailed: 1, handedOver: 2, deferred: 1 });
+      settle.execute.mockResolvedValue({ paid: 1, paymentFailed: 1, handedOver: 2, deferred: 1, actionRequired: 3 });
       resolve.execute.mockResolvedValue({ recovered: 4, expired: 5, handedOver: 1, deferred: 6 });
       payout.execute.mockResolvedValue({ paidOut: 7, deferred: 8 });
       expire.execute.mockResolvedValue({ remindersSent: 2, forfeited: 3, deferred: 4 });
@@ -145,6 +145,7 @@ describe('AuctionService', () => {
           paymentFailed: 1,
           handedOver: 3,
           settlementDeferred: 1,
+          actionRequired: 3,
           recovered: 4,
           actionExpired: 5,
           recoveryDeferred: 6,
@@ -313,6 +314,7 @@ describe('AuctionService', () => {
           paymentFailed: 0,
           handedOver: 1,
           settlementDeferred: 0,
+          actionRequired: 0,
         });
       });
 

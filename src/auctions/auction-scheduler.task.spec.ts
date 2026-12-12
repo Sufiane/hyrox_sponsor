@@ -15,6 +15,7 @@ const emptyResult: LifecycleTickResult = {
   paymentFailed: 0,
   handedOver: 0,
   settlementDeferred: 0,
+  actionRequired: 0,
   recovered: 0,
   actionExpired: 0,
   recoveryDeferred: 0,
@@ -114,6 +115,18 @@ describe('AuctionSchedulerTask', () => {
       await task.tick();
 
       expect(log).toHaveBeenCalledWith(expect.stringContaining('settlementDeferred=1'));
+    });
+  });
+
+  describe('when only a settlement is waiting for the bidder', () => {
+    beforeEach(() => {
+      service.runLifecycleTick.mockResolvedValue({ ...emptyResult, actionRequired: 2 });
+    });
+
+    it('logs the action required counter', async () => {
+      await task.tick();
+
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('settlementDeferred=0 actionRequired=2'));
     });
   });
 

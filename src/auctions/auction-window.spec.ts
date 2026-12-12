@@ -1,5 +1,5 @@
 import type { IanaTimezone } from '../common/iana-timezone';
-import { auctionWindow, proofDeadline, proofDeadlineAfterRejection } from './auction-window';
+import { auctionWindow, paymentActionDeadline, proofDeadline, proofDeadlineAfterRejection } from './auction-window';
 
 const chicago = 'America/Chicago' as IanaTimezone;
 
@@ -59,6 +59,24 @@ describe('proofDeadlineAfterRejection', () => {
       const reviewedAt = new Date('2026-11-17T10:00:00Z');
 
       expect(proofDeadlineAfterRejection(current, reviewedAt).toISOString()).toBe('2026-11-20T15:00:00.000Z');
+    });
+  });
+});
+
+describe('paymentActionDeadline', () => {
+  describe('when the race is more than 24 hours away', () => {
+    it('returns now plus 24 hours', () => {
+      const deadline = paymentActionDeadline(new Date('2026-11-09T06:00:00Z'), new Date('2026-11-14T15:00:00Z'));
+
+      expect(deadline).toEqual(new Date('2026-11-10T06:00:00Z'));
+    });
+  });
+
+  describe('when the race starts within 24 hours', () => {
+    it('returns the race date', () => {
+      const deadline = paymentActionDeadline(new Date('2026-11-14T06:00:00Z'), new Date('2026-11-14T15:00:00Z'));
+
+      expect(deadline).toEqual(new Date('2026-11-14T15:00:00Z'));
     });
   });
 });

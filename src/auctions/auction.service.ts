@@ -31,6 +31,7 @@ export type LifecycleTickResult = {
   paymentFailed: number;
   handedOver: number;
   settlementDeferred: number;
+  actionRequired: number;
   recovered: number;
   actionExpired: number;
   recoveryDeferred: number;
@@ -42,7 +43,7 @@ export type LifecycleTickResult = {
 };
 
 const NO_CLOSES: CloseTotals = { won: 0, noSale: 0 };
-const NO_SETTLEMENTS: SettleTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0 };
+const NO_SETTLEMENTS: SettleTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0, actionRequired: 0 };
 const NO_RESOLUTIONS: ResolveTotals = { recovered: 0, expired: 0, handedOver: 0, deferred: 0 };
 const NO_PAYOUTS: PayoutTotals = { paidOut: 0, deferred: 0 };
 const NO_EXPIRY: ExpiryTotals = { remindersSent: 0, forfeited: 0, deferred: 0 };
@@ -96,6 +97,7 @@ export class AuctionService {
       paymentFailed: ending.settled.paymentFailed,
       handedOver: ending.settled.handedOver + resolution.handedOver,
       settlementDeferred: ending.settled.deferred,
+      actionRequired: ending.settled.actionRequired,
       recovered: resolution.recovered,
       actionExpired: resolution.expired,
       recoveryDeferred: resolution.deferred,
