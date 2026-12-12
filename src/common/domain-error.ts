@@ -16,3 +16,5 @@ export class PaymentRequiredError extends DomainError {}
 export class ForbiddenError extends DomainError {}
 
 export class ConflictError extends DomainError {}
+
+export class GoneError extends DomainError {}

@@ -389,3 +389,24 @@ The repo is an npm workspace: the backend stays at the root, with two packages b
 
 - `web/src/lib/bidder/GuestCardCapture.svelte` collects a guest's email and saves a card via Stripe Elements (setup intent from `POST /bidders/setup-intents`). Open `/dev/card` for the harness; it does not gate bidding.
 - Set `VITE_STRIPE_PUBLISHABLE_KEY` (Stripe publishable key, `pk_test_...`) for the web app. Without it the form shows "Card payments are not configured."
+
+## Payment recovery session (HYR-70)
+
+`POST /payment-recoveries/session` opens an on-session payment confirmation for a winner whose off-session charge needed 3-D Secure. Public, guest bidder: the credential is the signed recovery token from the emailed link.
+
+- Body: `{ "token": string }`, 1 to 1024 chars. Unknown fields are rejected with `400 validation_failed`.
+- `200` response: `{ amountCents, zone, raceName, deadlineAt (ISO), clientSecret, paymentMethodId }`, with `Cache-Control: no-store`. The page runs `confirmCardPayment(clientSecret, { payment_method: paymentMethodId })`.
+- Token: HS256 JWT, `iss hyrox-api`, `aud hyrox-payment-recovery`, `sub` auction id, `bid` bid id, `exp` the payment action deadline. Signed with `BIDDER_JWT_SECRET` (distinct audience). Every use is re-checked against the database: auction `PAYMENT_ACTION_REQUIRED`, the `WON` bid equals the `bid` claim, deadline not passed.
+- Errors, as `{ statusCode, message: <code>, error }`:
+
+| Status | Code |
+|---|---|
+| 400 | `validation_failed` |
+| 401 | `recovery_token_invalid` |
+| 409 | `payment_not_confirmable` (intent processing, or no payment method) |
+| 410 | `recovery_closed` (paid, failed, other payer, canceled, deadline passed) |
+| 429 | throttled (10 per minute per IP) |
+| 502 | `stripe_unavailable`, `stripe_misconfigured` |
+
+- Dormant until slice C issues links; no new env var.
+- Spec: `docs/specs/2026-12-05-hyr-70-sca-recovery-design.md`.

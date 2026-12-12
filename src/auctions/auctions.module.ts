@@ -8,6 +8,8 @@ import { StripeModule } from '../stripe/stripe.module';
 import { CloseAuctionsModule } from './usecases/close-auctions/close-auctions.module';
 import { ExpireProofsModule } from './usecases/expire-proofs/expire-proofs.module';
 import { MaterializeAuctionsModule } from './usecases/materialize-auctions/materialize-auctions.module';
+import { OpenPaymentRecoveryModule } from './usecases/open-payment-recovery/open-payment-recovery.module';
+import { PaymentRecoveryController } from './payment-recovery.controller';
 import { OpenAuctionsModule } from './usecases/open-auctions/open-auctions.module';
 import { PayoutAuctionsModule } from './usecases/payout-auctions/payout-auctions.module';
 import { ReconcilePaymentsModule } from './usecases/reconcile-payments/reconcile-payments.module';
@@ -15,12 +17,14 @@ import { ResolvePaymentActionsModule } from './usecases/resolve-payment-actions/
 import { SettleAuctionsModule } from './usecases/settle-auctions/settle-auctions.module';
 
 @Module({
+  controllers: [PaymentRecoveryController],
   imports: [
     MaterializeAuctionsModule,
     OpenAuctionsModule,
     CloseAuctionsModule,
     SettleAuctionsModule,
     ResolvePaymentActionsModule,
+    OpenPaymentRecoveryModule,
     PayoutAuctionsModule,
     ExpireProofsModule,
     ReconcilePaymentsModule,

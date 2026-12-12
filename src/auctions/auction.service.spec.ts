@@ -13,6 +13,7 @@ import { ExpireProofsUsecase } from './usecases/expire-proofs/expire-proofs.usec
 import { PayoutAuctionsUsecase } from './usecases/payout-auctions/payout-auctions.usecase';
 import { ReconcilePaymentsUsecase } from './usecases/reconcile-payments/reconcile-payments.usecase';
 import { ResolvePaymentActionsUsecase } from './usecases/resolve-payment-actions/resolve-payment-actions.usecase';
+import { OpenPaymentRecoveryUsecase } from './usecases/open-payment-recovery/open-payment-recovery.usecase';
 import { SettleAuctionsUsecase } from './usecases/settle-auctions/settle-auctions.usecase';
 
 describe('AuctionService', () => {
@@ -25,6 +26,7 @@ describe('AuctionService', () => {
   let payout: DeepMockProxy<PayoutAuctionsUsecase>;
   let expire: DeepMockProxy<ExpireProofsUsecase>;
   let reconcile: DeepMockProxy<ReconcilePaymentsUsecase>;
+  let openRecovery: DeepMockProxy<OpenPaymentRecoveryUsecase>;
   let service: AuctionService;
 
   beforeEach(async () => {
@@ -37,6 +39,7 @@ describe('AuctionService', () => {
     payout = mockDeep<PayoutAuctionsUsecase>();
     expire = mockDeep<ExpireProofsUsecase>();
     reconcile = mockDeep<ReconcilePaymentsUsecase>();
+    openRecovery = mockDeep<OpenPaymentRecoveryUsecase>();
     const moduleRef = await Test.createTestingModule({
       providers: [
         AuctionService,
@@ -49,9 +52,22 @@ describe('AuctionService', () => {
         { provide: PayoutAuctionsUsecase, useValue: payout },
         { provide: ExpireProofsUsecase, useValue: expire },
         { provide: ReconcilePaymentsUsecase, useValue: reconcile },
+        { provide: OpenPaymentRecoveryUsecase, useValue: openRecovery },
       ],
     }).compile();
     service = moduleRef.get(AuctionService);
+  });
+
+  describe('openPaymentRecovery', () => {
+    it('delegates to the usecase', async () => {
+      const now = new Date('2026-12-12T12:00:00Z');
+      const session = { zone: 'LEFT_PEC' };
+
+      openRecovery.execute.mockResolvedValue(session as never);
+
+      await expect(service.openPaymentRecovery('a.b.c', now)).resolves.toBe(session);
+      expect(openRecovery.execute).toHaveBeenCalledWith('a.b.c', now);
+    });
   });
 
   describe('getById', () => {

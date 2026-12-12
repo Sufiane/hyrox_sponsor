@@ -5,6 +5,10 @@ import { AuctionDb } from './auction.db';
 import { CloseAuctionsUsecase, type CloseTotals } from './usecases/close-auctions/close-auctions.usecase';
 import { ExpireProofsUsecase, type ExpiryTotals } from './usecases/expire-proofs/expire-proofs.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
+import {
+  OpenPaymentRecoveryUsecase,
+  type PaymentRecoverySession,
+} from './usecases/open-payment-recovery/open-payment-recovery.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
 import { PayoutAuctionsUsecase, type PayoutTotals } from './usecases/payout-auctions/payout-auctions.usecase';
 import type { ReconciliationResult } from './usecases/reconcile-payments/reconcile-intent';
@@ -59,6 +63,7 @@ export class AuctionService {
     private readonly payoutAuctions: PayoutAuctionsUsecase,
     private readonly expireProofs: ExpireProofsUsecase,
     private readonly reconcilePayments: ReconcilePaymentsUsecase,
+    private readonly openRecovery: OpenPaymentRecoveryUsecase,
   ) {}
 
   async getById(id: AuctionId): Promise<AuctionRecord> {
@@ -100,6 +105,10 @@ export class AuctionService {
       forfeited: expiry.forfeited,
       expiryDeferred: expiry.deferred,
     };
+  }
+
+  openPaymentRecovery(rawToken: string, now: Date): Promise<PaymentRecoverySession> {
+    return this.openRecovery.execute(rawToken, now);
   }
 
   runPaymentReconciliation(now: Date): Promise<ReconcileTotals> {
