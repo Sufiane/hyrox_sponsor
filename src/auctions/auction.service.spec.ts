@@ -308,13 +308,13 @@ describe('AuctionService', () => {
     });
   });
 
-  describe('reconcilePayments', () => {
+  describe('runPaymentReconciliation', () => {
     it('delegates to the usecase', async () => {
       const totals = { scanned: 2, canceled: 1, released: 0, voided: 0, flagged: 0, failed: 0 };
       reconcile.execute.mockResolvedValue(totals);
       const at = new Date('2026-11-09T06:00:00Z');
 
-      await expect(service.reconcilePayments(at)).resolves.toBe(totals);
+      await expect(service.runPaymentReconciliation(at)).resolves.toBe(totals);
       expect(reconcile.execute).toHaveBeenCalledWith(at);
     });
   });

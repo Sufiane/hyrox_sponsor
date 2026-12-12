@@ -3,8 +3,10 @@ import type { StripePaymentIntentId } from '../../../common/stripe-ids';
 import { StripeGateway, type IntentSnapshot } from '../../../stripe/stripe-gateway';
 import { IntentReconciler, type ReconciliationResult } from './reconcile-intent';
 
-export const RECONCILIATION_LOOKBACK_MILLIS = 691_200_000;
-export const RECONCILIATION_MIN_AGE_MILLIS = 900_000;
+const ONE_MINUTE_MILLIS = 60_000;
+const ONE_DAY_MILLIS = 86_400_000;
+const LOOKBACK_MILLIS = 8 * ONE_DAY_MILLIS;
+const MIN_AGE_MILLIS = 15 * ONE_MINUTE_MILLIS;
 
 export type ReconcileTotals = {
   scanned: number;
@@ -26,19 +28,25 @@ export class ReconcilePaymentsUsecase {
 
   async execute(now: Date): Promise<ReconcileTotals> {
     const totals: ReconcileTotals = { scanned: 0, canceled: 0, released: 0, voided: 0, flagged: 0, failed: 0 };
-    const createdAfter = new Date(now.getTime() - RECONCILIATION_LOOKBACK_MILLIS);
-    const createdBefore = new Date(now.getTime() - RECONCILIATION_MIN_AGE_MILLIS);
+    const createdAfter = new Date(now.getTime() - LOOKBACK_MILLIS);
+    const createdBefore = new Date(now.getTime() - MIN_AGE_MILLIS);
     let after: StripePaymentIntentId | null = null;
 
-    do {
-      const page = await this.stripe.listIntents({ createdAfter, createdBefore, after });
+    try {
+      do {
+        const page = await this.stripe.listIntents({ createdAfter, createdBefore, after });
 
-      for (const intent of page.intents) {
-        await this.reconcileOne(intent, totals);
-      }
+        for (const intent of page.intents) {
+          await this.reconcileOne(intent, totals);
+        }
 
-      after = page.nextCursor;
-    } while (after !== null);
+        after = page.nextCursor;
+      } while (after !== null);
+    } catch (error) {
+      this.logger.error(`Reconciliation listing failed after partial totals ${JSON.stringify(totals)}`);
+
+      throw error;
+    }
 
     return totals;
   }

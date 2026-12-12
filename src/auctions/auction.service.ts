@@ -7,11 +7,11 @@ import { ExpireProofsUsecase, type ExpiryTotals } from './usecases/expire-proofs
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
 import { PayoutAuctionsUsecase, type PayoutTotals } from './usecases/payout-auctions/payout-auctions.usecase';
+import type { ReconciliationResult } from './usecases/reconcile-payments/reconcile-intent';
 import {
   ReconcilePaymentsUsecase,
   type ReconcileTotals,
 } from './usecases/reconcile-payments/reconcile-payments.usecase';
-import type { ReconciliationResult } from './usecases/reconcile-payments/reconcile-intent';
 import {
   ResolvePaymentActionsUsecase,
   type ResolveTotals,
@@ -58,7 +58,7 @@ export class AuctionService {
     private readonly resolvePaymentActions: ResolvePaymentActionsUsecase,
     private readonly payoutAuctions: PayoutAuctionsUsecase,
     private readonly expireProofs: ExpireProofsUsecase,
-    private readonly reconcilePaymentsUsecase: ReconcilePaymentsUsecase,
+    private readonly reconcilePayments: ReconcilePaymentsUsecase,
   ) {}
 
   async getById(id: AuctionId): Promise<AuctionRecord> {
@@ -102,12 +102,12 @@ export class AuctionService {
     };
   }
 
-  reconcilePayments(now: Date): Promise<ReconcileTotals> {
-    return this.reconcilePaymentsUsecase.execute(now);
+  runPaymentReconciliation(now: Date): Promise<ReconcileTotals> {
+    return this.reconcilePayments.execute(now);
   }
 
   reconcilePaymentIntent(paymentIntentId: StripePaymentIntentId): Promise<ReconciliationResult> {
-    return this.reconcilePaymentsUsecase.executeFor(paymentIntentId);
+    return this.reconcilePayments.executeFor(paymentIntentId);
   }
 
   private async closeThenSettle(now: Date): Promise<{ closed: CloseTotals; settled: SettleTotals }> {
