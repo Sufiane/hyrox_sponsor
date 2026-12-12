@@ -52,6 +52,8 @@ FROM auctions WHERE id IN ('<id>');
 1. Search `payout deferred` and `payout blocked` for that auction.
 2. `payout blocked` usually means the athlete has not verified email or finished Connect onboarding. The next tick pays out once they do.
 3. Otherwise check the Stripe Transfer for the deterministic idempotency key and escalate if it exists but the auction is not `COMPLETED`.
+4. Retries bump `updated_at`, so `payout_stuck` can be masked while payouts keep failing. When that happens `payout_attempts_high` is the backstop.
+5. Payout-ineligible athletes (for example Connect onboarding unfinished) stay `PROOF_APPROVED` and trip `payout_stuck` after 24 h by design, because the money is owed. They never trip `payout_attempts_high`.
 
 ## 3. Existing log lines (not coded by HYR-25)
 
