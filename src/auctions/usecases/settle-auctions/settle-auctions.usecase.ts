@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { AuctionId } from '../../../common/ids';
 import { StripeRejectedError } from '../../../common/stripe-errors';
 import type { StripePaymentIntentId } from '../../../common/stripe-ids';
+import type { EnvironmentVariables } from '../../../config/env.validation';
 import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
 import { StripeGateway, type CardCharge, type IntentSnapshot } from '../../../stripe/stripe-gateway';
-import { proofDeadline } from '../../auction-window';
+import { paymentActionDeadline, proofDeadline } from '../../auction-window';
 import { processInBatches } from '../../process-in-batches';
 import { isAdoptable, pickEarlierCharge } from './earlier-charge';
 import {
@@ -19,14 +21,21 @@ import { SettlementNotifier } from './settlement-notifier';
 
 export const SETTLEMENT_LEASE_MILLIS = 300_000;
 
-export type SettleTotals = { paid: number; paymentFailed: number; handedOver: number; deferred: number };
+export type SettleTotals = {
+  paid: number;
+  paymentFailed: number;
+  handedOver: number;
+  deferred: number;
+  actionRequired: number;
+};
 
 type Collection =
   | { outcome: 'paid'; paymentIntentId: StripePaymentIntentId }
+  | { outcome: 'action_required'; paymentIntentId: StripePaymentIntentId }
   | { outcome: 'failed'; failedPaymentIntentId: StripePaymentIntentId | null }
   | { outcome: 'pending' };
 
-type SettlementResult = 'paid' | 'payment_failed' | 'handed_over' | 'already_settled' | 'deferred';
+type SettlementResult = 'paid' | 'payment_failed' | 'handed_over' | 'already_settled' | 'deferred' | 'action_required';
 
 const FALLBACK_RESULTS: Record<FallbackResult, SettlementResult> = {
   handed_over: 'handed_over',
@@ -53,10 +62,11 @@ export class SettleAuctionsUsecase {
     private readonly escrow: EscrowTransactionService,
     private readonly notifier: SettlementNotifier,
     private readonly fallback: RunnerUpFallback,
+    private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
 
   async execute(now: Date): Promise<SettleTotals> {
-    const totals: SettleTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0 };
+    const totals: SettleTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0, actionRequired: 0 };
     const staleBefore = new Date(now.getTime() - SETTLEMENT_LEASE_MILLIS);
 
     await processInBatches<AuctionId, AuctionId>(
@@ -89,7 +99,7 @@ export class SettleAuctionsUsecase {
       }
 
       attempt = settlement.attempt;
-      const result = await this.settle(settlement);
+      const result = await this.settle(settlement, now);
 
       if (result === 'paid') {
         totals.paid += 1;
@@ -106,13 +116,17 @@ export class SettleAuctionsUsecase {
       if (result === 'deferred') {
         totals.deferred += 1;
       }
+
+      if (result === 'action_required') {
+        totals.actionRequired += 1;
+      }
     } catch (error) {
       totals.deferred += 1;
       this.logger.error(`Auction ${auctionId} settlement deferred${attemptSuffix(attempt)}: ${describeError(error)}`);
     }
   }
 
-  private async settle(settlement: Settlement): Promise<SettlementResult> {
+  private async settle(settlement: Settlement, now: Date): Promise<SettlementResult> {
     await this.releaseStaleHolds(settlement);
 
     const winner = settlement.winner;
@@ -123,7 +137,7 @@ export class SettleAuctionsUsecase {
       return this.failWithoutWinner(settlement);
     }
 
-    const collection = await this.collect(settlement, winner);
+    const collection = await this.collect(settlement, winner, now);
 
     if (collection.outcome === 'pending') {
       return 'deferred';
@@ -131,6 +145,10 @@ export class SettleAuctionsUsecase {
 
     if (collection.outcome === 'failed') {
       return this.fail(settlement, winner, collection.failedPaymentIntentId);
+    }
+
+    if (collection.outcome === 'action_required') {
+      return this.enterWaiting(settlement, winner, collection.paymentIntentId, now);
     }
 
     const moved = await this.db.markPaid({
@@ -154,7 +172,7 @@ export class SettleAuctionsUsecase {
     return 'paid';
   }
 
-  private async collect(settlement: Settlement, winner: WinningBid): Promise<Collection> {
+  private async collect(settlement: Settlement, winner: WinningBid, now: Date): Promise<Collection> {
     const hold = settlement.hold;
 
     if (hold !== null) {
@@ -174,10 +192,10 @@ export class SettleAuctionsUsecase {
       });
     }
 
-    return this.chargeSavedCard(settlement, winner);
+    return this.chargeSavedCard(settlement, winner, now);
   }
 
-  private async chargeSavedCard(settlement: Settlement, winner: WinningBid): Promise<Collection> {
+  private async chargeSavedCard(settlement: Settlement, winner: WinningBid, now: Date): Promise<Collection> {
     let card: SavedCard;
 
     if (settlement.pinnedCard !== null) {
@@ -189,7 +207,7 @@ export class SettleAuctionsUsecase {
 
       card = settlement.pinnedCard;
 
-      const earlier = await this.resolveEarlierCharge(settlement, winner, card);
+      const earlier = await this.resolveEarlierCharge(settlement, winner, card, now);
 
       if (earlier !== null) {
         return earlier;
@@ -219,13 +237,7 @@ export class SettleAuctionsUsecase {
     }
 
     if (charge.outcome === 'authentication_required') {
-      const canceled = await this.cancelIntent(settlement, winner, charge.paymentIntentId);
-
-      if (!canceled) {
-        return { outcome: 'pending' };
-      }
-
-      return { outcome: 'failed', failedPaymentIntentId: charge.paymentIntentId };
+      return this.awaitAuthentication(settlement, winner, charge.paymentIntentId, now);
     }
 
     const failedPaymentIntentId = charge.outcome === 'declined' ? charge.paymentIntentId : null;
@@ -241,6 +253,7 @@ export class SettleAuctionsUsecase {
     settlement: Settlement,
     winner: WinningBid,
     card: SavedCard,
+    now: Date,
   ): Promise<Collection | null> {
     const found = await this.stripe.findCloseCharges(card.customerId, winner.bidId);
 
@@ -261,13 +274,7 @@ export class SettleAuctionsUsecase {
     }
 
     if (earlier.status === 'requires_action') {
-      const canceled = await this.cancelIntent(settlement, winner, earlier.id);
-
-      if (!canceled) {
-        return { outcome: 'pending' };
-      }
-
-      return { outcome: 'failed', failedPaymentIntentId: earlier.id };
+      return this.awaitAuthentication(settlement, winner, earlier.id, now);
     }
 
     if (earlier.status === 'requires_payment_method' || earlier.status === 'canceled') {
@@ -279,6 +286,48 @@ export class SettleAuctionsUsecase {
     }
 
     return { outcome: 'pending' };
+  }
+
+  private async awaitAuthentication(
+    settlement: Settlement,
+    winner: WinningBid,
+    paymentIntentId: StripePaymentIntentId,
+    now: Date,
+  ): Promise<Collection> {
+    const recoveryOn = this.config.get('PAYMENT_RECOVERY_BASE_URL', { infer: true }) !== undefined;
+
+    if (recoveryOn && settlement.raceDate.getTime() > now.getTime()) {
+      return { outcome: 'action_required', paymentIntentId };
+    }
+
+    if (!(await this.cancelIntent(settlement, winner, paymentIntentId))) {
+      return { outcome: 'pending' };
+    }
+
+    return { outcome: 'failed', failedPaymentIntentId: paymentIntentId };
+  }
+
+  private async enterWaiting(
+    settlement: Settlement,
+    winner: WinningBid,
+    paymentIntentId: StripePaymentIntentId,
+    now: Date,
+  ): Promise<SettlementResult> {
+    const moved = await this.db.markActionRequired({
+      auctionId: settlement.auctionId,
+      paymentIntentId,
+      deadlineAt: paymentActionDeadline(now, settlement.raceDate),
+    });
+
+    if (!moved) {
+      this.logger.warn(`Auction ${settlement.auctionId} was settled by another writer before waiting for the bidder`);
+
+      return 'already_settled';
+    }
+
+    await this.notifier.notify(settlement.auctionId, winner.bidId, 'action_required');
+
+    return 'action_required';
   }
 
   private flagDuplicateCharges(settlement: Settlement, winner: WinningBid, found: readonly IntentSnapshot[]): void {

@@ -5,6 +5,7 @@ export const OPEN_DAYS_BEFORE_RACE = 12;
 export const CLOSE_DAYS_BEFORE_RACE = 5;
 export const PROOF_WINDOW_HOURS = 48;
 export const PROOF_REJECTION_GRACE_HOURS = 24;
+export const PAYMENT_ACTION_WINDOW_HOURS = 24;
 
 const MILLIS_PER_HOUR = 3_600_000;
 const MILLIS_PER_DAY = 86_400_000;
@@ -24,6 +25,12 @@ export function auctionWindow(raceLocalDate: Date, timezone: IanaTimezone): Auct
 
 export function proofDeadline(raceDate: Date): Date {
   return new Date(raceDate.getTime() + PROOF_WINDOW_HOURS * MILLIS_PER_HOUR);
+}
+
+export function paymentActionDeadline(now: Date, raceDate: Date): Date {
+  const windowEnd = new Date(now.getTime() + PAYMENT_ACTION_WINDOW_HOURS * MILLIS_PER_HOUR);
+
+  return windowEnd.getTime() < raceDate.getTime() ? windowEnd : raceDate;
 }
 
 export function proofDeadlineAfterRejection(currentDeadlineAt: Date, reviewedAt: Date): Date {
