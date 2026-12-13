@@ -14,6 +14,6 @@ import { ReverseStrikeModule } from './usecases/reverse-strike/reverse-strike.mo
   imports: [AuthModule, StaffAuthModule, ReverseStrikeModule],
   controllers: [StaffStrikeController, AthleteTrustController, PublicAthleteTrustController],
   providers: [TrustService, StrikeDb, TrustScoreService, TrustSignalsDb],
-  exports: [TrustService],
+  exports: [TrustService, TrustScoreService],
 })
 export class TrustModule {}
