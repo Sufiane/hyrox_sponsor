@@ -1,0 +1,42 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { NotFoundError } from '../common/domain-error';
+import type { AthleteId } from '../common/ids';
+import { displayName } from '../public-results/display-name';
+import { TrustScoreService } from '../trust/trust-score.service';
+import type { PublicAthleteProfile } from './dto/public-athlete-profile-response';
+import { PublicAthletesDb, type ProfileRecord } from './public-athletes.db';
+
+const ENTRY_LIMIT = 50;
+
+@Injectable()
+export class PublicAthletesService {
+  private readonly logger = new Logger(PublicAthletesService.name);
+
+  constructor(
+    private readonly db: PublicAthletesDb,
+    private readonly trustScores: TrustScoreService,
+  ) {}
+
+  async getProfile(id: AthleteId): Promise<PublicAthleteProfile> {
+    const record = this.requireVisible(id, await this.db.findProfile(id, ENTRY_LIMIT + 1));
+    const trust = await this.trustScores.getPublicForAthlete(id);
+
+    return {
+      displayName: displayName(record.name),
+      trust,
+      lifetimeSponsorshipCents: record.lifetimeSponsorshipCents,
+      entriesTruncated: record.entries.length > ENTRY_LIMIT,
+      entries: record.entries.slice(0, ENTRY_LIMIT),
+    };
+  }
+
+  private requireVisible(id: AthleteId, record: ProfileRecord | null): ProfileRecord {
+    if (record == null || record.entries.length === 0) {
+      this.logger.warn(`Public profile for athlete ${id} not found, banned or without verified entries`);
+
+      throw new NotFoundError('athlete_not_found');
+    }
+
+    return record;
+  }
+}

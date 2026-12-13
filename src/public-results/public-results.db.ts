@@ -4,11 +4,8 @@ import { raceId, type RaceId } from '../common/ids';
 import { seconds, type Seconds } from '../common/seconds';
 import { PrismaService } from '../prisma/prisma.service';
 import type { RaceDivisionCode } from '../races/race-division';
+import { PUBLIC_ENTRY_BASE, PUBLIC_RESULT_STATUSES, type PublicResultStatus } from './public-entry-where';
 import type { RaceCursor } from './race-cursor';
-
-type PublicStatus = 'PENDING' | 'VERIFIED';
-
-const ALL_PUBLIC_STATUSES: readonly PublicStatus[] = ['PENDING', 'VERIFIED'];
 
 export type PublicRaceRecord = {
   id: RaceId;
@@ -29,7 +26,7 @@ export type PublicResultRow = { athleteName: string; finishTimeSeconds: Seconds 
 export type StatusCounts = { verified: number; pending: number };
 
 type EntryScope = {
-  statuses?: readonly PublicStatus[];
+  statuses?: readonly PublicResultStatus[];
   raceIds?: readonly RaceId[];
   division?: RaceDivisionCode;
   fasterThan?: Seconds;
@@ -38,13 +35,12 @@ type EntryScope = {
 // Single definition of what the public may see; every public query goes through it.
 function publicEntryWhere(scope: EntryScope): Prisma.RaceEntryWhereInput {
   return {
-    verificationStatus: 'VERIFIED',
-    athlete: { isBanned: false },
+    ...PUBLIC_ENTRY_BASE,
     ...(scope.raceIds ? { raceId: { in: [...scope.raceIds] } } : {}),
     ...(scope.division ? { division: scope.division } : {}),
     raceResult: {
       is: {
-        status: { in: [...(scope.statuses ?? ALL_PUBLIC_STATUSES)] },
+        status: { in: [...(scope.statuses ?? PUBLIC_RESULT_STATUSES)] },
         ...(scope.fasterThan ? { finishTimeSeconds: { lt: scope.fasterThan } } : {}),
       },
     },
