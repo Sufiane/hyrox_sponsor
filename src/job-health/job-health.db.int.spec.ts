@@ -55,7 +55,6 @@ describe.skipIf(!reachable)('JobHealthDb (postgres)', () => {
   beforeEach(async () => {
     await prisma.dispute.deleteMany();
     await prisma.sponsorshipProof.deleteMany();
-    await prisma.trustScoreEvent.deleteMany();
     await prisma.strike.deleteMany();
     await prisma.escrowTransaction.deleteMany();
     await prisma.raceResult.deleteMany();

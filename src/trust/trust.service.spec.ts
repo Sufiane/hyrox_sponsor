@@ -3,26 +3,22 @@ import { Test } from '@nestjs/testing';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { TrustService } from './trust.service';
 import { StrikeDb } from './strike.db';
-import { TrustScoreEventDb } from './trust-score-event.db';
 import { NotFoundError } from '../common/domain-error';
 import { staffId, strikeId, type AthleteId } from '../common/ids';
 import { ReverseStrikeUsecase } from './usecases/reverse-strike/reverse-strike.usecase';
 
 describe('TrustService', () => {
   let strikeDb: DeepMockProxy<StrikeDb>;
-  let trustScoreEventDb: DeepMockProxy<TrustScoreEventDb>;
   let reverseStrike: DeepMockProxy<ReverseStrikeUsecase>;
   let service: TrustService;
 
   beforeEach(async () => {
     strikeDb = mockDeep<StrikeDb>();
-    trustScoreEventDb = mockDeep<TrustScoreEventDb>();
     reverseStrike = mockDeep<ReverseStrikeUsecase>();
     const moduleRef = await Test.createTestingModule({
       providers: [
         TrustService,
         { provide: StrikeDb, useValue: strikeDb },
-        { provide: TrustScoreEventDb, useValue: trustScoreEventDb },
         { provide: ReverseStrikeUsecase, useValue: reverseStrike },
       ],
     }).compile();
@@ -54,20 +50,6 @@ describe('TrustService', () => {
 
         expect(result).toBe(0);
       });
-    });
-  });
-
-  describe('getScoreHistory', () => {
-    const events = [{ id: 'event-1', oldValue: 50, newValue: 45 }];
-
-    beforeEach(() => {
-      trustScoreEventDb.findByAthlete.mockResolvedValue(events as never);
-    });
-
-    it('delegates to TrustScoreEventDb', async () => {
-      const result = await service.getScoreHistory('athlete-1' as AthleteId);
-
-      expect(result).toEqual(events);
     });
   });
 

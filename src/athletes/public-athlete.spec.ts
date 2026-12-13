@@ -9,7 +9,6 @@ function recordWith(overrides: Partial<AthleteRecord>): AthleteRecord {
     isAdult: true,
     emailVerifiedAt: null,
     passwordHash: '$argon2id$x',
-    trustScore: 50,
     isBanned: false,
     stripeConnectAccountId: 'acct_1',
   };

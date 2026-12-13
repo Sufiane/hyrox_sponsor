@@ -100,3 +100,14 @@ These are recorded as follow-up tickets, not fixed here.
 
 - Access tokens stay valid until they expire, because `JwtAuthGuard` does not re-read `is_banned`. Refresh is blocked, so exposure is bounded by `JWT_ACCESS_TTL_SECONDS`.
 - Auctions a banned athlete already has in `OPEN` or `AWAITING_PROOF` continue through close and settlement. `submit-proof` refuses banned athletes, so those auctions run to expiry and refund the bidder less the processing fee. That is unfair to the bidder. Staff may want to handle them by hand until the follow-up ships (void or fully refund a banned athlete's in-flight auctions).
+
+## 8. Pre-deploy check (migration `20261213100000_drop_trust_score_schema`, HYR-18)
+
+The migration drops the unused `trust_score_events` table and the `athletes.trust_score` column. It is destructive and not reversible for data. Nothing in the code reads either. Run both queries before deploying; each must return 0:
+
+```sql
+SELECT count(*) FROM trust_score_events;
+SELECT count(*) FROM athletes WHERE trust_score <> 50;
+```
+
+The migration itself aborts with `trust_score_events not empty` if the table has any row, so a non-zero first count blocks the deploy rather than losing data. A non-zero second count is not guarded: investigate before deploying.

@@ -30,7 +30,6 @@ const athlete = {
   isAdult: true,
   isBanned: false,
   passwordHash: storedHash,
-  trustScore: 50,
   emailVerifiedAt: new Date('2026-11-01T00:00:00Z'),
 };
 
