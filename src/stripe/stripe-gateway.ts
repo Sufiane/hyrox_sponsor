@@ -130,6 +130,7 @@ export type IntentSnapshot = {
   amountCents: Cents;
   refundedCents: Cents;
   disputed: boolean;
+  createdAt: Date;
   origin: IntentOrigin;
 };
 

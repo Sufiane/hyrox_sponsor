@@ -51,6 +51,7 @@ function earlier(status: IntentStatus, overrides: Partial<IntentSnapshot> = {}):
     amountCents: cents(5_000),
     refundedCents: cents(0),
     disputed: false,
+    createdAt: new Date('2026-12-01T00:00:00.000Z'),
     origin: { kind: 'unknown' },
     ...overrides,
   };
@@ -1043,6 +1044,88 @@ describe('SettleAuctionsUsecase', () => {
 
         expect(coded).toHaveLength(1);
         expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('found with status processing'));
+      });
+    });
+
+    describe('when an earlier charge is waiting', () => {
+      const created = new Date('2026-11-05T00:00:00Z');
+      const waiting = [
+        ['processing', earlier('processing', { createdAt: created })],
+        ['succeeded and refunded', earlier('succeeded', { createdAt: created, refundedCents: cents(100) })],
+        ['succeeded and disputed', earlier('succeeded', { createdAt: created, disputed: true })],
+        ['succeeded for another amount', earlier('succeeded', { createdAt: created, amountCents: cents(4_000) })],
+        ['waiting for capture', earlier('requires_capture', { createdAt: created })],
+      ] as const;
+
+      describe('when the deadline has not passed', () => {
+        const recent = new Date('2026-11-08T12:00:00Z');
+
+        describe.each([
+          ['processing', earlier('processing', { createdAt: recent })],
+          ['unadoptable', earlier('succeeded', { createdAt: recent, refundedCents: cents(100) })],
+        ])('when the charge is %s', (_label, found) => {
+          beforeEach(() => {
+            stripe.findCloseCharges.mockResolvedValue([found]);
+          });
+
+          it('defers without falling back', async () => {
+            await expect(usecase.execute(now)).resolves.toEqual(deferredTotals);
+
+            expect(fallback.fallBackFrom).not.toHaveBeenCalled();
+          });
+        });
+      });
+
+      describe.each(waiting)('when the deadline has passed and the charge is %s', (_label, found) => {
+        beforeEach(() => {
+          stripe.findCloseCharges.mockResolvedValue([found]);
+        });
+
+        it('falls back once without a failed charge', async () => {
+          await usecase.execute(now);
+
+          expect(fallback.fallBackFrom).toHaveBeenCalledTimes(1);
+          expect(fallback.fallBackFrom).toHaveBeenCalledWith(fellBackFrom(null));
+        });
+
+        it('logs the expiry with the intent and status', async () => {
+          await usecase.execute(now);
+
+          const expired = error.mock.calls.filter(([message]) =>
+            String(message).startsWith('settlement_earlier_charge_wait_expired:'),
+          );
+
+          expect(expired).toHaveLength(1);
+          expect(String(expired[0][0])).toContain(chargePi);
+          expect(String(expired[0][0])).toContain(found.status);
+        });
+
+        it('follows the fallback result', async () => {
+          fallback.fallBackFrom.mockResolvedValue('handed_over');
+
+          await expect(usecase.execute(now)).resolves.toEqual({ ...noTotals, handedOver: 1 });
+        });
+
+        it('does not charge again', async () => {
+          await usecase.execute(now);
+
+          expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+        });
+      });
+
+      describe('when the race has started', () => {
+        const afterRace = new Date('2026-11-14T16:00:00Z');
+
+        beforeEach(() => {
+          stripe.findCloseCharges.mockResolvedValue([
+            earlier('processing', { createdAt: new Date('2026-11-13T00:00:00Z') }),
+          ]);
+          fallback.fallBackFrom.mockResolvedValue('exhausted');
+        });
+
+        it('fails the payment when the fallback exhausts', async () => {
+          await expect(usecase.execute(afterRace)).resolves.toEqual({ ...noTotals, paymentFailed: 1 });
+        });
       });
     });
 

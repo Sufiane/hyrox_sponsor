@@ -6,7 +6,7 @@ import type { StripePaymentIntentId } from '../../../common/stripe-ids';
 import type { EnvironmentVariables } from '../../../config/env.validation';
 import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
 import { StripeGateway, type CardCharge, type IntentSnapshot } from '../../../stripe/stripe-gateway';
-import { paymentActionDeadline, proofDeadline } from '../../auction-window';
+import { earlierChargeWaitDeadline, paymentActionDeadline, proofDeadline } from '../../auction-window';
 import { processInBatches } from '../../process-in-batches';
 import { isAdoptable, pickEarlierCharge } from './earlier-charge';
 import {
@@ -287,6 +287,12 @@ export class SettleAuctionsUsecase {
 
     if (earlier.status !== 'processing') {
       this.logger.error(`settlement_earlier_charge_unadoptable: ${where} needs staff review`);
+    }
+
+    if (now.getTime() >= earlierChargeWaitDeadline(earlier.createdAt, settlement.raceDate).getTime()) {
+      this.logger.error(`settlement_earlier_charge_wait_expired: ${where} still ${earlier.status}, failing the bid`);
+
+      return { outcome: 'failed', failedPaymentIntentId: null };
     }
 
     return { outcome: 'pending' };
