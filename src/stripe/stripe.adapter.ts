@@ -19,7 +19,12 @@ import {
   type StripeTransferId,
 } from '../common/stripe-ids';
 import type { EnvironmentVariables } from '../config/env.validation';
-import { StripeMisconfiguredError, StripeRejectedError, StripeUnavailableError } from '../common/stripe-errors';
+import {
+  StripeIdempotencyConflictError,
+  StripeMisconfiguredError,
+  StripeRejectedError,
+  StripeUnavailableError,
+} from '../common/stripe-errors';
 import {
   SETUP_INTENT_STATUSES,
   StripeGateway,
@@ -60,11 +65,8 @@ const MAX_NETWORK_RETRIES = 2;
 const REQUEST_TIMEOUT_MS = 20_000;
 const MISCONFIGURED_ERROR_TYPES: ReadonlySet<string> = new Set(['StripeAuthenticationError', 'StripePermissionError']);
 const KNOWN_SETUP_INTENT_STATUSES: ReadonlySet<string> = new Set(SETUP_INTENT_STATUSES);
-const REJECTED_ERROR_TYPES: ReadonlySet<string> = new Set([
-  'StripeCardError',
-  'StripeInvalidRequestError',
-  'StripeIdempotencyError',
-]);
+const IDEMPOTENCY_ERROR_TYPE = 'StripeIdempotencyError';
+const REJECTED_ERROR_TYPES: ReadonlySet<string> = new Set(['StripeCardError', 'StripeInvalidRequestError']);
 const HOLD_CURRENCY = 'usd';
 const UNUSABLE_PAYMENT_METHOD_PARAMS: ReadonlySet<string> = new Set(['payment_method']);
 const EXPIRED_CAPTURE_CODE = 'charge_expired_for_capture';
@@ -833,6 +835,10 @@ export class StripeAdapter implements StripeGateway {
 
     if (MISCONFIGURED_ERROR_TYPES.has(this.errorType(error))) {
       return new StripeMisconfiguredError();
+    }
+
+    if (this.errorType(error) === IDEMPOTENCY_ERROR_TYPE) {
+      return new StripeIdempotencyConflictError();
     }
 
     if (REJECTED_ERROR_TYPES.has(this.errorType(error))) {

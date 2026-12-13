@@ -5,7 +5,11 @@ import { type Mock, type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { auctionId as toAuctionId, bidderId, bidId as toBidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
-import { StripeRejectedError, StripeUnavailableError } from '../../../common/stripe-errors';
+import {
+  StripeIdempotencyConflictError,
+  StripeRejectedError,
+  StripeUnavailableError,
+} from '../../../common/stripe-errors';
 import { stripeCustomerId, stripePaymentIntentId, stripePaymentMethodId } from '../../../common/stripe-ids';
 import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
 import { StripeGateway, type IntentSnapshot, type IntentStatus } from '../../../stripe/stripe-gateway';
@@ -471,7 +475,7 @@ describe('SettleAuctionsUsecase', () => {
 
     describe('when stripe rejects the charge for an idempotency conflict', () => {
       beforeEach(() => {
-        stripe.chargeSavedCard.mockRejectedValue(new StripeRejectedError());
+        stripe.chargeSavedCard.mockRejectedValue(new StripeIdempotencyConflictError());
       });
 
       it('writes no terminal state', async () => {
@@ -498,6 +502,28 @@ describe('SettleAuctionsUsecase', () => {
         expect(error).toHaveBeenCalledWith(expect.stringContaining('pin bug'));
         expect(error).toHaveBeenCalledWith(expect.stringContaining('auction-1'));
         expect(error).toHaveBeenCalledWith(expect.stringContaining('bid-1'));
+      });
+    });
+
+    describe('when stripe rejects the charge for a plain bad request', () => {
+      beforeEach(() => {
+        stripe.chargeSavedCard.mockRejectedValue(new StripeRejectedError());
+      });
+
+      it('does not log the idempotency conflict message', async () => {
+        await usecase.execute(now);
+
+        expect(error).not.toHaveBeenCalledWith(expect.stringContaining('idempotency key was already used'));
+      });
+
+      it('counts it deferred', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({
+          paid: 0,
+          paymentFailed: 0,
+          handedOver: 0,
+          deferred: 1,
+          actionRequired: 0,
+        });
       });
     });
   });

@@ -1,6 +1,11 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpStatus, Logger } from '@nestjs/common';
 import type { Response } from 'express';
-import { StripeMisconfiguredError, StripeRejectedError, StripeUnavailableError } from './stripe-errors';
+import {
+  StripeIdempotencyConflictError,
+  StripeMisconfiguredError,
+  StripeRejectedError,
+  StripeUnavailableError,
+} from './stripe-errors';
 import {
   ConflictError,
   DomainError,
@@ -23,6 +28,7 @@ const STATUS_BY_ERROR: ReadonlyArray<readonly [DomainErrorClass, HttpStatus]> = 
   [ConflictError, HttpStatus.CONFLICT],
   [GoneError, HttpStatus.GONE],
   [StripeRejectedError, HttpStatus.UNPROCESSABLE_ENTITY],
+  [StripeIdempotencyConflictError, HttpStatus.UNPROCESSABLE_ENTITY],
   [StripeUnavailableError, HttpStatus.BAD_GATEWAY],
   [StripeMisconfiguredError, HttpStatus.BAD_GATEWAY],
 ];

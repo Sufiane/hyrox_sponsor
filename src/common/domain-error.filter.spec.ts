@@ -10,7 +10,12 @@ import {
   PaymentRequiredError,
   UnauthorizedError,
 } from './domain-error';
-import { StripeMisconfiguredError, StripeRejectedError, StripeUnavailableError } from './stripe-errors';
+import {
+  StripeIdempotencyConflictError,
+  StripeMisconfiguredError,
+  StripeRejectedError,
+  StripeUnavailableError,
+} from './stripe-errors';
 import { DomainErrorFilter } from './domain-error.filter';
 
 class UnmappedError extends DomainError {}
@@ -153,6 +158,21 @@ describe('DomainErrorFilter', () => {
       expect(json).toHaveBeenCalledWith({
         statusCode: 422,
         message: 'stripe_request_rejected',
+        error: 'Unprocessable Entity',
+      });
+    });
+  });
+
+  describe('when a StripeIdempotencyConflictError is caught', () => {
+    beforeEach(() => {
+      filter.catch(new StripeIdempotencyConflictError(), host);
+    });
+
+    it('responds 422 with the Unprocessable Entity body', () => {
+      expect(status).toHaveBeenCalledWith(422);
+      expect(json).toHaveBeenCalledWith({
+        statusCode: 422,
+        message: 'stripe_idempotency_conflict',
         error: 'Unprocessable Entity',
       });
     });
