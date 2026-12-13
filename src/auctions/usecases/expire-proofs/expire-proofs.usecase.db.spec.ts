@@ -352,7 +352,7 @@ describe('ExpireProofsUsecaseDb', () => {
       tx.auction.updateMany.mockResolvedValue({ count: 1 });
       tx.escrowTransaction.createMany.mockResolvedValue({ count: 1 });
       vi.mocked(recordStrike).mockReset();
-      vi.mocked(recordStrike).mockResolvedValue({ recorded: true, activeCount: 1, newlyBanned: false });
+      vi.mocked(recordStrike).mockResolvedValue({ recorded: true, activeCount: 1, newlyBanned: false, bannedAt: null });
     });
 
     it('flips the outcome with the processing fee under the lease and deadline predicates', async () => {
@@ -396,33 +396,43 @@ describe('ExpireProofsUsecaseDb', () => {
       it('returns moved without a new ban', async () => {
         await expect(db.markExpired({ ...input, refund: { ...input.refund } })).resolves.toEqual({
           moved: true,
-          newlyBanned: false,
+          ban: null,
         });
       });
     });
 
     describe('when the strike bans the athlete', () => {
       beforeEach(() => {
-        vi.mocked(recordStrike).mockResolvedValue({ recorded: true, activeCount: 3, newlyBanned: true });
+        vi.mocked(recordStrike).mockResolvedValue({
+          recorded: true,
+          activeCount: 3,
+          newlyBanned: true,
+          bannedAt: new Date('2026-11-09T06:00:01Z'),
+        });
       });
 
       it('returns moved with the new ban', async () => {
         await expect(db.markExpired({ ...input, refund: { ...input.refund } })).resolves.toEqual({
           moved: true,
-          newlyBanned: true,
+          ban: { bannedAt: new Date('2026-11-09T06:00:01Z'), activeCount: 3 },
         });
       });
     });
 
     describe('when the strike was already recorded', () => {
       beforeEach(() => {
-        vi.mocked(recordStrike).mockResolvedValue({ recorded: false, activeCount: 1, newlyBanned: false });
+        vi.mocked(recordStrike).mockResolvedValue({
+          recorded: false,
+          activeCount: 1,
+          newlyBanned: false,
+          bannedAt: null,
+        });
       });
 
       it('still returns moved', async () => {
         await expect(db.markExpired({ ...input, refund: { ...input.refund } })).resolves.toEqual({
           moved: true,
-          newlyBanned: false,
+          ban: null,
         });
       });
     });

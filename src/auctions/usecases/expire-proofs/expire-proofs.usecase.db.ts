@@ -15,6 +15,7 @@ import { cents, type Cents } from '../../../common/money';
 import { STRIKE_REASON } from '../../../common/strike-reason';
 import { stripePaymentIntentId, type StripePaymentIntentId } from '../../../common/stripe-ids';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { toNewBan, type NewBan } from '../../../trust/new-ban';
 import { recordStrike } from '../../../trust/strike-recorder.db';
 
 export type ExpireAthlete = { athleteId: AthleteId; name: string; email: NormalizedEmail };
@@ -41,7 +42,7 @@ export type RemindTarget = {
   athlete: ExpireAthlete;
 };
 
-export type MarkExpiredResult = { moved: false } | { moved: true; newlyBanned: boolean };
+export type MarkExpiredResult = { moved: false } | { moved: true; ban: NewBan | null };
 
 export type MarkExpiredInput = {
   auctionId: AuctionId;
@@ -218,7 +219,7 @@ export class ExpireProofsUsecaseDb {
         reason: STRIKE_REASON.PROOF_MISSED_DEADLINE,
       });
 
-      return { moved: true, newlyBanned: strike.newlyBanned };
+      return { moved: true, ban: toNewBan(strike) };
     });
   }
 

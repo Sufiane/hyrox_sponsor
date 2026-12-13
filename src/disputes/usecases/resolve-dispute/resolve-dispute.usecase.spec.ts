@@ -6,6 +6,7 @@ import { ConflictError, InvalidValueError, NotFoundError } from '../../../common
 import { athleteId, type AuctionId, type BidId, type DisputeId } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
 import { stripePaymentIntentId, stripeTransferId } from '../../../common/stripe-ids';
+import { Notifier } from '../../../notifications/notifier';
 import { StripeGateway } from '../../../stripe/stripe-gateway';
 import type { ResolveDisputeInput } from './resolve-dispute-input';
 import { ResolveDisputeUsecase } from './resolve-dispute.usecase';
@@ -24,6 +25,8 @@ function context(overrides: Partial<ResolveContext> = {}): ResolveContext {
     status: 'OPEN',
     auctionId: auctionIdValue,
     athleteId: athleteIdValue,
+    athleteName: 'Alex Runner',
+    athleteEmail: 'alex@example.com',
     outcome: 'DISPUTED',
     transferId: null,
     wonBid: { bidId: bidIdValue, amountCents: capturedAmount },
@@ -37,6 +40,7 @@ function context(overrides: Partial<ResolveContext> = {}): ResolveContext {
 describe('ResolveDisputeUsecase', () => {
   let db: DeepMockProxy<ResolveDisputeUsecaseDb>;
   let stripe: DeepMockProxy<StripeGateway>;
+  let notifier: DeepMockProxy<Notifier>;
   let usecase: ResolveDisputeUsecase;
   let warn: MockInstance;
   let error: MockInstance;
@@ -46,18 +50,21 @@ describe('ResolveDisputeUsecase', () => {
     error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     db = mockDeep<ResolveDisputeUsecaseDb>();
     stripe = mockDeep<StripeGateway>();
+    notifier = mockDeep<Notifier>();
+    notifier.send.mockResolvedValue(undefined);
     const moduleRef = await Test.createTestingModule({
       providers: [
         ResolveDisputeUsecase,
         { provide: ResolveDisputeUsecaseDb, useValue: db },
         { provide: StripeGateway, useValue: stripe },
+        { provide: Notifier, useValue: notifier },
       ],
     }).compile();
     usecase = moduleRef.get(ResolveDisputeUsecase);
     db.findResolveContext.mockResolvedValue(context());
     stripe.createRefund.mockResolvedValue(undefined);
     stripe.hasRefund.mockResolvedValue(false);
-    db.refund.mockResolvedValue({ resolved: true, newlyBanned: false });
+    db.refund.mockResolvedValue({ resolved: true, ban: null });
     db.uphold.mockResolvedValue({ resolved: true });
   });
 
@@ -135,8 +142,10 @@ describe('ResolveDisputeUsecase', () => {
     });
 
     describe('when the refund strike bans the athlete', () => {
+      const ban = { bannedAt: new Date('2026-12-13T10:00:00Z'), activeCount: 3 };
+
       beforeEach(() => {
-        db.refund.mockResolvedValue({ resolved: true, newlyBanned: true });
+        db.refund.mockResolvedValue({ resolved: true, ban });
       });
 
       it('logs a warning naming the athlete and the auction', async () => {
@@ -145,12 +154,59 @@ describe('ResolveDisputeUsecase', () => {
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('athlete-1'));
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('auction-1'));
       });
+
+      it('sends the ban notice to the athlete after the refund commits', async () => {
+        await usecase.execute(base);
+
+        expect(notifier.send).toHaveBeenCalledTimes(1);
+        expect(notifier.send).toHaveBeenCalledWith(
+          expect.objectContaining({
+            kind: 'athlete_banned',
+            to: 'alex@example.com',
+            idempotencyKey: `athlete-1:athlete_banned:${ban.bannedAt.getTime()}`,
+          }),
+        );
+        expect(db.refund.mock.invocationCallOrder[0]).toBeLessThan(notifier.send.mock.invocationCallOrder[0]);
+      });
+
+      describe('when the notifier throws', () => {
+        beforeEach(() => {
+          notifier.send.mockRejectedValue(new Error('provider said alex@example.com is bad'));
+        });
+
+        it('resolves and logs the failure without the recipient', async () => {
+          await expect(usecase.execute(base)).resolves.toBeUndefined();
+
+          const logged = warn.mock.calls.flat().join(' ');
+
+          expect(logged).toContain('Error');
+          expect(logged).not.toContain('alex@example.com');
+        });
+      });
+    });
+
+    describe('when the athlete email is invalid', () => {
+      const ban = { bannedAt: new Date('2026-12-13T10:00:00Z'), activeCount: 3 };
+
+      beforeEach(() => {
+        db.findResolveContext.mockResolvedValue(context({ athleteEmail: 'not-an-email' }));
+        db.refund.mockResolvedValue({ resolved: true, ban });
+      });
+
+      it('still resolves the dispute and sends no notice', async () => {
+        await expect(usecase.execute(base)).resolves.toBeUndefined();
+
+        expect(db.refund).toHaveBeenCalled();
+        expect(notifier.send).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('ban notification skipped'));
+      });
     });
 
     describe('when the refund strike does not ban the athlete', () => {
-      it('logs no warning', async () => {
+      it('sends no notice and logs no warning', async () => {
         await usecase.execute(base);
 
+        expect(notifier.send).not.toHaveBeenCalled();
         expect(warn).not.toHaveBeenCalled();
       });
     });

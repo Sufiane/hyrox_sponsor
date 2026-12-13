@@ -16,6 +16,8 @@ const reachable = await isPostgresReachable(adminUrl);
 type DisputedFixture = {
   auctionId: AuctionId;
   athleteId: AthleteId;
+  athleteName: string;
+  athleteEmail: string;
   disputeId: DisputeId;
   bidId: BidId;
   paymentIntentId: string;
@@ -37,6 +39,7 @@ describe.skipIf(!reachable)('ResolveDisputeUsecaseDb (postgres)', () => {
   async function disputedAuction(proofStatus?: 'PENDING' | 'APPROVED' | 'REJECTED'): Promise<DisputedFixture> {
     const auction = await createAuction(database.prisma, { outcome: 'DISPUTED', status: 'CLOSED' });
     const raceEntry = await database.prisma.raceEntry.findUniqueOrThrow({ where: { id: auction.raceEntryId } });
+    const athlete = await database.prisma.athlete.findUniqueOrThrow({ where: { id: raceEntry.athleteId } });
     const bidder = await createBidder(database.prisma);
     const bid = await database.prisma.bid.create({
       data: { auctionId: auction.id, bidderId: bidder.id, amountCents: 15_000, status: 'WON' },
@@ -67,6 +70,8 @@ describe.skipIf(!reachable)('ResolveDisputeUsecaseDb (postgres)', () => {
     return {
       auctionId: auction.id as AuctionId,
       athleteId: athleteId(raceEntry.athleteId),
+      athleteName: athlete.name,
+      athleteEmail: athlete.email,
       disputeId: dispute.id as DisputeId,
       bidId: bid.id as BidId,
       paymentIntentId,
@@ -98,6 +103,8 @@ describe.skipIf(!reachable)('ResolveDisputeUsecaseDb (postgres)', () => {
           status: 'OPEN',
           auctionId: fixture.auctionId,
           athleteId: fixture.athleteId,
+          athleteName: fixture.athleteName,
+          athleteEmail: fixture.athleteEmail,
           outcome: 'DISPUTED',
           transferId: null,
           wonBid: { bidId: fixture.bidId, amountCents: 15_000 },
@@ -126,7 +133,7 @@ describe.skipIf(!reachable)('ResolveDisputeUsecaseDb (postgres)', () => {
           at,
         });
 
-        expect(outcome).toEqual({ resolved: true, newlyBanned: false });
+        expect(outcome).toEqual({ resolved: true, ban: null });
 
         const dispute = await database.prisma.dispute.findUniqueOrThrow({ where: { id: fixture.disputeId } });
         const refunded = await database.prisma.escrowTransaction.findMany({
@@ -175,7 +182,7 @@ describe.skipIf(!reachable)('ResolveDisputeUsecaseDb (postgres)', () => {
           const outcome = await db.refund(refundInput(fixture));
           const athlete = await database.prisma.athlete.findUniqueOrThrow({ where: { id: fixture.athleteId } });
 
-          expect(outcome).toEqual({ resolved: true, newlyBanned: true });
+          expect(outcome).toEqual({ resolved: true, ban: { bannedAt: expect.any(Date), activeCount: 3 } });
           expect(athlete).toMatchObject({ isBanned: true, strikeCount: 3, banReason: 'strike_limit' });
         });
       });
@@ -279,7 +286,7 @@ describe.skipIf(!reachable)('ResolveDisputeUsecaseDb (postgres)', () => {
           at: new Date(),
         });
 
-        expect(outcome).toEqual({ resolved: true, newlyBanned: false });
+        expect(outcome).toEqual({ resolved: true, ban: null });
 
         const refunded = await database.prisma.escrowTransaction.findMany({
           where: { stripePaymentIntentId: fixture.paymentIntentId, type: 'REFUNDED' },

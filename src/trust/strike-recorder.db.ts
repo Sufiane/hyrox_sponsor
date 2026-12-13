@@ -14,6 +14,7 @@ export type RecordStrikeResult = {
   recorded: boolean;
   activeCount: number;
   newlyBanned: boolean;
+  bannedAt: Date | null;
 };
 
 export async function recordStrike(
@@ -35,7 +36,7 @@ export async function recordStrike(
   const activeCount = await tx.strike.count({ where: { athleteId: input.athleteId, ...ACTIVE_STRIKE_FILTER } });
 
   if (inserted.count === 0) {
-    return { recorded: false, activeCount, newlyBanned: false };
+    return { recorded: false, activeCount, newlyBanned: false, bannedAt: null };
   }
 
   const newlyBanned = shouldBan(activeCount) && !locked[0].is_banned;
@@ -55,5 +56,5 @@ export async function recordStrike(
     });
   }
 
-  return { recorded: true, activeCount, newlyBanned };
+  return { recorded: true, activeCount, newlyBanned, bannedAt: newlyBanned ? now : null };
 }

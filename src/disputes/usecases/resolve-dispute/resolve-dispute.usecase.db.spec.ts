@@ -41,7 +41,7 @@ describe('ResolveDisputeUsecaseDb', () => {
           auctionId: auctionIdValue,
           auction: {
             outcome: 'DISPUTED',
-            raceEntry: { athleteId: athleteIdValue },
+            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' } },
             stripeTransferId: null,
             bids: [
               {
@@ -59,6 +59,8 @@ describe('ResolveDisputeUsecaseDb', () => {
           status: 'OPEN',
           auctionId: auctionIdValue,
           athleteId: athleteIdValue,
+          athleteName: 'Alex Runner',
+          athleteEmail: 'Alex@Example.com',
           outcome: 'DISPUTED',
           transferId: null,
           wonBid: { bidId: bidIdValue, amountCents: 15_000 },
@@ -77,7 +79,7 @@ describe('ResolveDisputeUsecaseDb', () => {
           auctionId: auctionIdValue,
           auction: {
             outcome: 'DISPUTED',
-            raceEntry: { athleteId: athleteIdValue },
+            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' } },
             stripeTransferId: null,
             bids: [
               {
@@ -111,7 +113,7 @@ describe('ResolveDisputeUsecaseDb', () => {
           auctionId: auctionIdValue,
           auction: {
             outcome: 'DISPUTED',
-            raceEntry: { athleteId: athleteIdValue },
+            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' } },
             stripeTransferId: 'tr_123',
             bids: [],
             sponsorshipProof: null,
@@ -145,7 +147,7 @@ describe('ResolveDisputeUsecaseDb', () => {
         (callback as (tx: unknown) => Promise<unknown>)(prisma),
       );
       vi.mocked(recordStrike).mockReset();
-      vi.mocked(recordStrike).mockResolvedValue({ recorded: true, activeCount: 1, newlyBanned: false });
+      vi.mocked(recordStrike).mockResolvedValue({ recorded: true, activeCount: 1, newlyBanned: false, bannedAt: null });
     });
 
     describe('when all three writes match', () => {
@@ -156,7 +158,7 @@ describe('ResolveDisputeUsecaseDb', () => {
       });
 
       it('returns resolved without a new ban', async () => {
-        await expect(db.refund(input)).resolves.toEqual({ resolved: true, newlyBanned: false });
+        await expect(db.refund(input)).resolves.toEqual({ resolved: true, ban: null });
       });
 
       it('records the dispute_refunded strike through the recorder in the same transaction', async () => {
@@ -179,11 +181,19 @@ describe('ResolveDisputeUsecaseDb', () => {
 
       describe('when the strike bans the athlete', () => {
         beforeEach(() => {
-          vi.mocked(recordStrike).mockResolvedValue({ recorded: true, activeCount: 3, newlyBanned: true });
+          vi.mocked(recordStrike).mockResolvedValue({
+            recorded: true,
+            activeCount: 3,
+            newlyBanned: true,
+            bannedAt: new Date('2026-12-13T10:00:00Z'),
+          });
         });
 
         it('returns resolved with the new ban', async () => {
-          await expect(db.refund(input)).resolves.toEqual({ resolved: true, newlyBanned: true });
+          await expect(db.refund(input)).resolves.toEqual({
+            resolved: true,
+            ban: { bannedAt: new Date('2026-12-13T10:00:00Z'), activeCount: 3 },
+          });
         });
       });
 

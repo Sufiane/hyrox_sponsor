@@ -276,7 +276,7 @@ describe.skipIf(!reachable)('ExpireProofsUsecaseDb (postgres)', () => {
       const auction = await createAwaitingAuction(new Date(Date.now() - FIVE_MINUTES_MILLIS));
       const input = await claimedInput(auction);
 
-      await expect(db.markExpired(input)).resolves.toEqual({ moved: true, newlyBanned: false });
+      await expect(db.markExpired(input)).resolves.toEqual({ moved: true, ban: null });
       await expect(db.markExpired(input)).resolves.toEqual({ moved: false });
 
       const expired = await prisma.auction.findUniqueOrThrow({ where: { id: auction.id } });
@@ -318,7 +318,10 @@ describe.skipIf(!reachable)('ExpireProofsUsecaseDb (postgres)', () => {
       });
       const input = await claimedInput(await createAwaitingAuction(new Date(Date.now() - FIVE_MINUTES_MILLIS)));
 
-      await expect(db.markExpired(input)).resolves.toEqual({ moved: true, newlyBanned: true });
+      await expect(db.markExpired(input)).resolves.toEqual({
+        moved: true,
+        ban: { bannedAt: expect.any(Date), activeCount: 3 },
+      });
 
       await expect(prisma.athlete.findUniqueOrThrow({ where: { id: athleteId } })).resolves.toMatchObject({
         strikeCount: 3,

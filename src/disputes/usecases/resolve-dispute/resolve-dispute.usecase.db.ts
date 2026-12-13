@@ -12,6 +12,7 @@ import {
   type StripeTransferId,
 } from '../../../common/stripe-ids';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { toNewBan, type NewBan } from '../../../trust/new-ban';
 import { recordStrike } from '../../../trust/strike-recorder.db';
 
 export type ResolveContext = {
@@ -19,6 +20,8 @@ export type ResolveContext = {
   status: DisputeStatus;
   auctionId: AuctionId;
   athleteId: AthleteId;
+  athleteName: string;
+  athleteEmail: string;
   outcome: AuctionOutcome;
   transferId: StripeTransferId | null;
   wonBid: { bidId: BidId; amountCents: Cents } | null;
@@ -47,7 +50,7 @@ export type UpholdInput = {
   at: Date;
 };
 
-export type RefundOutcome = { resolved: true; newlyBanned: boolean } | { resolved: false };
+export type RefundOutcome = { resolved: true; ban: NewBan | null } | { resolved: false };
 
 export type ResolvedOutcome = { resolved: true } | { resolved: false; blocked?: boolean };
 
@@ -71,7 +74,7 @@ export class ResolveDisputeUsecaseDb {
         auction: {
           select: {
             outcome: true,
-            raceEntry: { select: { athleteId: true } },
+            raceEntry: { select: { athleteId: true, athlete: { select: { name: true, email: true } } } },
             stripeTransferId: true,
             bids: {
               where: { status: 'WON' },
@@ -107,6 +110,8 @@ export class ResolveDisputeUsecaseDb {
       status: dispute.status,
       auctionId: auctionId(dispute.auctionId),
       athleteId: athleteId(dispute.auction.raceEntry.athleteId),
+      athleteName: dispute.auction.raceEntry.athlete.name,
+      athleteEmail: dispute.auction.raceEntry.athlete.email,
       outcome: dispute.auction.outcome,
       transferId: dispute.auction.stripeTransferId == null ? null : stripeTransferId(dispute.auction.stripeTransferId),
       wonBid:
@@ -162,7 +167,7 @@ export class ResolveDisputeUsecaseDb {
           reason: STRIKE_REASON.DISPUTE_REFUNDED,
         });
 
-        return { resolved: true, newlyBanned: strike.newlyBanned };
+        return { resolved: true, ban: toNewBan(strike) };
       });
     } catch (error) {
       if (error instanceof ResolveMissed) {

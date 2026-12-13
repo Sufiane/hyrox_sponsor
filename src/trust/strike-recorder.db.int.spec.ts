@@ -113,6 +113,7 @@ describe.skipIf(!reachable)('recordStrike (postgres)', () => {
       expect(results.filter((result) => result.newlyBanned)).toHaveLength(1);
       expect(athlete).toMatchObject({ isBanned: true, strikeCount: 4, banReason: 'strike_limit' });
       expect(athlete.bannedAt).not.toBeNull();
+      expect(results.find((result) => result.newlyBanned)?.bannedAt).toEqual(athlete.bannedAt);
       await expect(prisma.refreshToken.count({ where: { athleteId, revokedAt: null } })).resolves.toBe(0);
     });
   });
@@ -125,7 +126,7 @@ describe.skipIf(!reachable)('recordStrike (postgres)', () => {
       const second = await strikeInTransaction(auctionId);
 
       expect(first.recorded).toBe(true);
-      expect(second).toEqual({ recorded: false, activeCount: 1, newlyBanned: false });
+      expect(second).toEqual({ recorded: false, activeCount: 1, newlyBanned: false, bannedAt: null });
       await expect(prisma.strike.count({ where: { athleteId } })).resolves.toBe(1);
       await expect(prisma.athlete.findUniqueOrThrow({ where: { id: athleteId } })).resolves.toMatchObject({
         strikeCount: 1,
