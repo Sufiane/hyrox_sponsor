@@ -21,6 +21,7 @@ describe('GuestCardCapture', () => {
   let createSetupIntent: Mock<BidderApi['createSetupIntent']>;
   let reissueToken: Mock<BidderApi['reissueToken']>;
   let requestRecovery: Mock<BidderApi['requestRecovery']>;
+  let redeemRecovery: Mock<BidderApi['redeemRecovery']>;
   let tokenStore: BidderTokenStore;
   let card: CardElementLike;
   let saveCard: Mock<StripeClient['saveCard']>;
@@ -38,7 +39,7 @@ describe('GuestCardCapture', () => {
 
   function renderComponent(): ReturnType<typeof render> {
     return render(GuestCardCapture, {
-      api: { createSetupIntent, reissueToken, requestRecovery },
+      api: { createSetupIntent, reissueToken, requestRecovery, redeemRecovery },
       stripeLoader,
       tokenStore,
     });
@@ -50,6 +51,7 @@ describe('GuestCardCapture', () => {
     requestRecovery = vi
       .fn<BidderApi['requestRecovery']>()
       .mockResolvedValue({ ok: true, value: { status: 'recovery_pending' } });
+    redeemRecovery = vi.fn<BidderApi['redeemRecovery']>();
     let stored: string | null = null;
     tokenStore = {
       get: vi.fn(() => stored),
