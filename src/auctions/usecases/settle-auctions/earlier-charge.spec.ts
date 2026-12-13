@@ -1,7 +1,7 @@
 import { cents } from '../../../common/money';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import type { IntentSnapshot, IntentStatus } from '../../../stripe/stripe-gateway';
-import { pickEarlierCharge } from './earlier-charge';
+import { classifyEarlierCharge, pickEarlierCharge } from './earlier-charge';
 
 const bidAmount = cents(5_000);
 
@@ -75,6 +75,43 @@ describe('pickEarlierCharge', () => {
       const picked = pickEarlierCharge([intent('pi_a', 'requires_payment_method'), intent('pi_b', 'other')], bidAmount);
 
       expect(picked?.id).toBe('pi_b');
+    });
+  });
+});
+
+describe('classifyEarlierCharge', () => {
+  describe('when there is no earlier charge', () => {
+    it('returns none', () => {
+      expect(classifyEarlierCharge(null, bidAmount)).toBe('none');
+    });
+  });
+
+  describe('when the charge is adoptable', () => {
+    it('returns adopt', () => {
+      expect(classifyEarlierCharge(intent('pi_a', 'succeeded'), bidAmount)).toBe('adopt');
+    });
+  });
+
+  describe.each([
+    ['requires_action', 'authenticate'],
+    ['requires_payment_method', 'fail'],
+    ['canceled', 'fail'],
+    ['processing', 'processing'],
+    ['requires_capture', 'needs_staff'],
+    ['other', 'needs_staff'],
+  ] as const)('when the status is %s', (status, expected) => {
+    it(`returns ${expected}`, () => {
+      expect(classifyEarlierCharge(intent('pi_a', status), bidAmount)).toBe(expected);
+    });
+  });
+
+  describe.each([
+    ['was refunded', { refundedCents: cents(5_000) }],
+    ['has another amount', { amountCents: cents(4_000) }],
+    ['was disputed', { disputed: true }],
+  ])('when a succeeded charge %s', (_label, overrides) => {
+    it('returns needs_staff', () => {
+      expect(classifyEarlierCharge(intent('pi_a', 'succeeded', overrides), bidAmount)).toBe('needs_staff');
     });
   });
 });

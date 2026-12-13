@@ -29,3 +29,25 @@ export function pickEarlierCharge(intents: readonly IntentSnapshot[], amountCent
 
   return ordered[0] ?? null;
 }
+
+export type EarlierChargeClass = 'none' | 'adopt' | 'authenticate' | 'fail' | 'processing' | 'needs_staff';
+
+export function classifyEarlierCharge(earlier: IntentSnapshot | null, amountCents: Cents): EarlierChargeClass {
+  if (earlier === null) {
+    return 'none';
+  }
+
+  if (isAdoptable(earlier, amountCents)) {
+    return 'adopt';
+  }
+
+  if (earlier.status === 'requires_action') {
+    return 'authenticate';
+  }
+
+  if (earlier.status === 'requires_payment_method' || earlier.status === 'canceled') {
+    return 'fail';
+  }
+
+  return earlier.status === 'processing' ? 'processing' : 'needs_staff';
+}

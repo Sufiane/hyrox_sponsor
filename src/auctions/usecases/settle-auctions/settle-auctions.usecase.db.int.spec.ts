@@ -86,6 +86,55 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
     });
   });
 
+  describe('when releasing a claimed lease', () => {
+    beforeEach(async () => {
+      const now = new Date();
+      await db.claim(auctionId, now, new Date(now.getTime() - FIVE_MINUTES_MILLIS));
+    });
+
+    it('makes the auction pending again', async () => {
+      const staleBefore = new Date(Date.now() - FIVE_MINUTES_MILLIS);
+
+      await expect(db.findPending(staleBefore, null, 100)).resolves.not.toContain(auctionId);
+
+      await db.releaseLease(auctionId);
+
+      await expect(db.findPending(staleBefore, null, 100)).resolves.toContain(auctionId);
+    });
+
+    describe('when the auction already moved on', () => {
+      beforeEach(async () => {
+        await prisma.auction.update({
+          where: { id: auctionId },
+          data: { outcome: 'AWAITING_PROOF', settlementClaimedAt: new Date() },
+        });
+      });
+
+      it('leaves it untouched', async () => {
+        await db.releaseLease(auctionId);
+
+        await expect(db.findLeaseState(auctionId)).resolves.toMatchObject({
+          outcome: 'AWAITING_PROOF',
+          settlementClaimedAt: expect.any(Date),
+        });
+      });
+    });
+  });
+
+  describe('when reading the lease state', () => {
+    it('returns null for an unknown auction', async () => {
+      await expect(db.findLeaseState('missing' as AuctionId)).resolves.toBeNull();
+    });
+
+    it('reports status, outcome and a free lease', async () => {
+      await expect(db.findLeaseState(auctionId)).resolves.toEqual({
+        status: 'CLOSED',
+        outcome: 'PAYMENT_PENDING',
+        settlementClaimedAt: null,
+      });
+    });
+  });
+
   describe('when loading a settlement', () => {
     it('finds the winner hold, the card and the unreleased loser', async () => {
       const settlement = await db.loadSettlement(auctionId);

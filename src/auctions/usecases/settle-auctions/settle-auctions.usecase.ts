@@ -8,7 +8,7 @@ import { EscrowTransactionService } from '../../../escrow/escrow-transaction.ser
 import { StripeGateway, type CardCharge, type IntentSnapshot } from '../../../stripe/stripe-gateway';
 import { earlierChargeWaitDeadline, paymentActionDeadline, proofDeadline } from '../../auction-window';
 import { processInBatches } from '../../process-in-batches';
-import { isAdoptable, pickEarlierCharge } from './earlier-charge';
+import { classifyEarlierCharge, pickEarlierCharge } from './earlier-charge';
 import {
   SettleAuctionsUsecaseDb,
   type SavedCard,
@@ -260,6 +260,7 @@ export class SettleAuctionsUsecase {
     this.flagDuplicateCharges(settlement, winner, found);
 
     const earlier = pickEarlierCharge(found, winner.amountCents);
+    const kind = classifyEarlierCharge(earlier, winner.amountCents);
 
     if (earlier === null) {
       return null;
@@ -267,25 +268,25 @@ export class SettleAuctionsUsecase {
 
     const where = `Auction ${settlement.auctionId} bid ${winner.bidId} earlier close charge ${earlier.id}`;
 
-    if (earlier.status === 'processing') {
+    if (kind === 'processing') {
       this.logger.warn(`settlement_close_charge_processing: ${where} is processing, waiting`);
     } else {
       this.logger.warn(`${where} found with status ${earlier.status}, not charging again`);
     }
 
-    if (isAdoptable(earlier, winner.amountCents)) {
+    if (kind === 'adopt') {
       return { outcome: 'paid', paymentIntentId: earlier.id };
     }
 
-    if (earlier.status === 'requires_action') {
+    if (kind === 'authenticate') {
       return this.awaitAuthentication(settlement, winner, earlier.id, now);
     }
 
-    if (earlier.status === 'requires_payment_method' || earlier.status === 'canceled') {
+    if (kind === 'fail') {
       return { outcome: 'failed', failedPaymentIntentId: earlier.id };
     }
 
-    if (earlier.status !== 'processing') {
+    if (kind === 'needs_staff') {
       this.logger.error(`settlement_earlier_charge_unadoptable: ${where} needs staff review`);
     }
 

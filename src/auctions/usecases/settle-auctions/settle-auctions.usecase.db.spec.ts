@@ -128,6 +128,60 @@ describe('SettleAuctionsUsecaseDb', () => {
     });
   });
 
+  describe('releaseLease', () => {
+    beforeEach(() => {
+      prisma.auction.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it('clears the lease only while the auction still awaits payment', async () => {
+      await db.releaseLease(auctionId);
+
+      expect(prisma.auction.updateMany).toHaveBeenCalledWith({
+        where: { id: auctionId, status: 'CLOSED', outcome: 'PAYMENT_PENDING' },
+        data: { settlementClaimedAt: null },
+      });
+    });
+  });
+
+  describe('findLeaseState', () => {
+    describe('when the auction is gone', () => {
+      beforeEach(() => {
+        prisma.auction.findUnique.mockResolvedValue(null);
+      });
+
+      it('returns null', async () => {
+        await expect(db.findLeaseState(auctionId)).resolves.toBeNull();
+      });
+    });
+
+    describe('when the auction exists', () => {
+      beforeEach(() => {
+        prisma.auction.findUnique.mockResolvedValue({
+          status: 'CLOSED',
+          outcome: 'PAYMENT_PENDING',
+          settlementClaimedAt: now,
+        } as never);
+      });
+
+      it('selects only the status, outcome and lease', async () => {
+        await db.findLeaseState(auctionId);
+
+        expect(prisma.auction.findUnique).toHaveBeenCalledWith({
+          where: { id: auctionId },
+          select: { status: true, outcome: true, settlementClaimedAt: true },
+        });
+      });
+
+      it('returns the raw state', async () => {
+        await expect(db.findLeaseState(auctionId)).resolves.toEqual({
+          status: 'CLOSED',
+          outcome: 'PAYMENT_PENDING',
+          settlementClaimedAt: now,
+        });
+      });
+    });
+  });
+
   describe('loadSettlement', () => {
     describe('when the auction is gone', () => {
       beforeEach(() => {
