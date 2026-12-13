@@ -15,6 +15,7 @@ const WINDOW_MS = 60_000;
 const GLOBAL_LIMIT = 60;
 const SETUP_LIMIT = 10;
 const TOKEN_LIMIT = 10;
+const RECOVERY_REQUEST_LIMIT = 5;
 
 const setupResult = {
   clientSecret: 'seti_secret',
@@ -30,6 +31,7 @@ const reissueResult = {
 type BidderServiceMock = {
   createPaymentSetup: ReturnType<typeof vi.fn>;
   reissueToken: ReturnType<typeof vi.fn>;
+  requestRecovery: ReturnType<typeof vi.fn>;
 };
 
 async function startApp(service: BidderServiceMock): Promise<{ app: NestExpressApplication; baseUrl: string }> {
@@ -84,11 +86,13 @@ describe('BidderController', () => {
   let baseUrl: string;
   let createPaymentSetup: ReturnType<typeof vi.fn>;
   let reissueToken: ReturnType<typeof vi.fn>;
+  let requestRecovery: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     createPaymentSetup = vi.fn().mockResolvedValue(setupResult);
     reissueToken = vi.fn().mockResolvedValue(reissueResult);
-    ({ app, baseUrl } = await startApp({ createPaymentSetup, reissueToken }));
+    requestRecovery = vi.fn().mockResolvedValue(undefined);
+    ({ app, baseUrl } = await startApp({ createPaymentSetup, reissueToken, requestRecovery }));
   });
 
   afterEach(async () => {
@@ -331,6 +335,57 @@ describe('BidderController', () => {
 
         expect(statuses.slice(0, TOKEN_LIMIT)).toEqual(Array(TOKEN_LIMIT).fill(201));
         expect(statuses[TOKEN_LIMIT]).toBe(429);
+      });
+    });
+  });
+
+  describe('POST /bidders/recovery-requests', () => {
+    function postRecovery(body: unknown, headers: Record<string, string> = {}): Promise<Response> {
+      return postTo('/bidders/recovery-requests', baseUrl, body, headers);
+    }
+
+    describe('when the email is valid', () => {
+      it('returns 202 recovery_pending with no-store and passes the email on', async () => {
+        const response = await postRecovery({ email: 'jamie@x.com' });
+
+        expect(response.status).toBe(202);
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(await response.json()).toEqual({ status: 'recovery_pending' });
+        expect(requestRecovery).toHaveBeenCalledWith({ email: 'jamie@x.com' });
+      });
+    });
+
+    describe('when the email is not an email', () => {
+      it('returns 400 validation_failed without calling the service', async () => {
+        const response = await postRecovery({ email: 'nope' });
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ message: 'validation_failed' });
+        expect(requestRecovery).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the body has an unknown field', () => {
+      it('returns 400 validation_failed', async () => {
+        const response = await postRecovery({ email: 'jamie@x.com', bidderId: 'bidder-1' });
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ message: 'validation_failed' });
+      });
+    });
+
+    describe('when one client sends six requests in a minute', () => {
+      it('accepts the first five and throttles the sixth', async () => {
+        const statuses: number[] = [];
+
+        for (let i = 0; i < RECOVERY_REQUEST_LIMIT + 1; i++) {
+          const response = await postRecovery({ email: 'jamie@x.com' }, { 'X-Forwarded-For': '203.0.113.20' });
+
+          statuses.push(response.status);
+        }
+
+        expect(statuses.slice(0, RECOVERY_REQUEST_LIMIT)).toEqual(Array(RECOVERY_REQUEST_LIMIT).fill(202));
+        expect(statuses[RECOVERY_REQUEST_LIMIT]).toBe(429);
       });
     });
   });

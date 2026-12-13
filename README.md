@@ -293,6 +293,19 @@ Platform webhook `setup_intent.succeeded` saves the bidder's card. Connect-chann
 - Replay: not single-use. The same old token and secret can be exchanged again until the old token expires (`BIDDER_TOKEN_TTL_SECONDS`) or the saved card changes, so a client can retry after a lost response.
 - Spec: `docs/specs/2026-11-28-hyr-64-bidder-token-reissue-design.md`.
 
+## Bidder recovery request (HYR-62)
+
+`POST /bidders/recovery-requests` emails a single-use sign-in link to a bidder who already saved a card, so they can get a bidder token on a new device.
+
+- Body: `{ "email": string }`. Unknown fields or a malformed email are rejected with `400 validation_failed`.
+- Response: always `202 { "status": "recovery_pending" }` with `Cache-Control: no-store`, whether or not the email matches a bidder, so the endpoint does not reveal which emails exist. The body and the raw token are never logged.
+- A link is issued only when the bidder exists and has a saved card, the last token is at least 60 seconds old, and fewer than 5 tokens were created in the last hour. Otherwise nothing is issued or sent. Issuing a token supersedes any unused earlier one.
+- Only the SHA-256 hash of the token is stored. The email is sent without delaying the response; a send failure is logged as a warning without the token or address.
+- Link: `${WEB_BASE_URL}/bidder/recover?token=<raw>`. `WEB_BASE_URL` must be set in production.
+- Env: `BIDDER_RECOVERY_TTL_SECONDS` (integer, minimum 60, default `900`): how long a link stays valid.
+- Throttle: 5 requests per minute per client IP, in-memory per instance.
+- Spec: `docs/specs/2026-12-12-hyr-62-bidder-token-recovery-design.md`.
+
 ## Stripe (HYR-1)
 
 Stripe Connect platform setup (Express connected accounts, US). Dashboard and webhook configuration: [`docs/runbooks/stripe-connect-setup.md`](docs/runbooks/stripe-connect-setup.md). Spec: `docs/specs/2026-10-31-hyr-1-stripe-connect-setup-design.md`.
@@ -343,6 +356,7 @@ Outbound mail goes through the `Notifier` port (`src/notifications/`). `MAIL_PRO
 | `WEB_BASE_URL` | URL without a trailing slash (for example `http://localhost:5173`); used to build email links |
 | `PAYMENT_RECOVERY_BASE_URL` | Optional URL (trailing slash stripped); base of the `/pay/<token>` payment confirmation link. Unset means payment recovery is off |
 | `EMAIL_VERIFICATION_TTL_SECONDS` | Integer, minimum 60, default `86400` (24 h) |
+| `BIDDER_RECOVERY_TTL_SECONDS` | Integer, minimum 60, default `900` (15 min); lifetime of a bidder recovery link |
 
 `NotificationKind` includes `settlement_action_required_bidder`, `athlete_email_verification`, `athlete_signup_duplicate_notice` and `payout_sent_athlete` in addition to the settlement kinds.
 
