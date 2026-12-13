@@ -15,6 +15,7 @@ import { ProofsModule } from './proofs/proofs.module';
 import { DisputesModule } from './disputes/disputes.module';
 import { TrustModule } from './trust/trust.module';
 import { RaceResultsModule } from './race-results/race-results.module';
+import { PublicAthletesModule } from './public-athletes/public-athletes.module';
 import { PublicResultsModule } from './public-results/public-results.module';
 import { AuthModule } from './auth/auth.module';
 import { StaffAuthModule } from './staff-auth/staff-auth.module';
@@ -34,6 +35,7 @@ import { validateEnv } from './config/env.validation';
     ZonesModule,
     RacesModule,
     RaceResultsModule,
+    PublicAthletesModule,
     PublicResultsModule,
     AuctionsModule,
     BidsModule,
