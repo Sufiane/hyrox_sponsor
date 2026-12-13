@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { toBidderTokenResponse, type BidderTokenResponse } from './bidder-token-response';
 import { BidderService } from './bidder.service';
 import { CreateSetupIntentDto } from './dto/create-setup-intent.dto';
+import { RedeemBidderRecoveryDto } from './dto/redeem-bidder-recovery.dto';
 import { RequestBidderRecoveryDto } from './dto/request-bidder-recovery.dto';
 import { ReissueBidderTokenDto } from './dto/reissue-bidder-token.dto';
 import { toRecoveryRequestResponse, type RecoveryRequestResponse } from './recovery-request-response';
@@ -11,6 +12,7 @@ import { toSetupIntentResponse, type SetupIntentResponse } from './setup-intent-
 const SETUP_INTENT_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 const TOKEN_REISSUE_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 const RECOVERY_REQUEST_LIMIT = { default: { limit: 5, ttl: 60_000 } };
+const RECOVERY_REDEMPTION_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 
 @Controller('bidders')
 export class BidderController {
@@ -51,5 +53,14 @@ export class BidderController {
     await this.service.requestRecovery({ email: body.email });
 
     return toRecoveryRequestResponse();
+  }
+
+  @Post('recovery-redemptions')
+  @Throttle(RECOVERY_REDEMPTION_LIMIT)
+  @Header('Cache-Control', 'no-store')
+  async redeemRecovery(@Body() body: RedeemBidderRecoveryDto): Promise<BidderTokenResponse> {
+    const result = await this.service.redeemRecovery({ token: body.token });
+
+    return toBidderTokenResponse(result);
   }
 }

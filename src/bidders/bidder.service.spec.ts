@@ -10,6 +10,7 @@ import { BidderService } from './bidder.service';
 import { BidderDb } from './bidder.db';
 import { CreatePaymentSetupUsecase } from './usecases/create-payment-setup/create-payment-setup.usecase';
 import { RequestBidderRecoveryUsecase } from './usecases/request-bidder-recovery/request-bidder-recovery.usecase';
+import { RedeemBidderRecoveryUsecase } from './usecases/redeem-bidder-recovery/redeem-bidder-recovery.usecase';
 import { ReissueBidderTokenUsecase } from './usecases/reissue-bidder-token/reissue-bidder-token.usecase';
 import { SyncPaymentMethodUsecase } from './usecases/sync-payment-method/sync-payment-method.usecase';
 
@@ -21,6 +22,7 @@ describe('BidderService', () => {
   let syncUsecase: DeepMockProxy<SyncPaymentMethodUsecase>;
   let reissueUsecase: DeepMockProxy<ReissueBidderTokenUsecase>;
   let recoveryUsecase: DeepMockProxy<RequestBidderRecoveryUsecase>;
+  let redeemUsecase: DeepMockProxy<RedeemBidderRecoveryUsecase>;
   let service: BidderService;
   let warn: ReturnType<typeof vi.spyOn>;
 
@@ -30,6 +32,7 @@ describe('BidderService', () => {
     syncUsecase = mockDeep<SyncPaymentMethodUsecase>();
     reissueUsecase = mockDeep<ReissueBidderTokenUsecase>();
     recoveryUsecase = mockDeep<RequestBidderRecoveryUsecase>();
+    redeemUsecase = mockDeep<RedeemBidderRecoveryUsecase>();
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -39,6 +42,7 @@ describe('BidderService', () => {
         { provide: SyncPaymentMethodUsecase, useValue: syncUsecase },
         { provide: ReissueBidderTokenUsecase, useValue: reissueUsecase },
         { provide: RequestBidderRecoveryUsecase, useValue: recoveryUsecase },
+        { provide: RedeemBidderRecoveryUsecase, useValue: redeemUsecase },
       ],
     }).compile();
     service = moduleRef.get(BidderService);
@@ -57,6 +61,24 @@ describe('BidderService', () => {
 
         expect(recoveryUsecase.execute).toHaveBeenCalledTimes(1);
         expect(recoveryUsecase.execute).toHaveBeenCalledWith({ email: 'jamie@x.com' });
+      });
+    });
+  });
+
+  describe('redeemRecovery', () => {
+    describe('when called', () => {
+      it('delegates to the usecase', async () => {
+        const result = {
+          bidderToken: 'new.signed.token' as BidderToken,
+          bidderTokenExpiresAt: new Date('2026-12-27T00:00:00Z'),
+        };
+        redeemUsecase.execute.mockResolvedValue(result);
+
+        const returned = await service.redeemRecovery({ token: 'raw' });
+
+        expect(returned).toBe(result);
+        expect(redeemUsecase.execute).toHaveBeenCalledTimes(1);
+        expect(redeemUsecase.execute).toHaveBeenCalledWith({ token: 'raw' });
       });
     });
   });
