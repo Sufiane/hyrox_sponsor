@@ -9,6 +9,7 @@ import type { StripeCustomerId, StripePaymentMethodId, StripeSetupIntentId } fro
 import { BidderService } from './bidder.service';
 import { BidderDb } from './bidder.db';
 import { CreatePaymentSetupUsecase } from './usecases/create-payment-setup/create-payment-setup.usecase';
+import { RequestBidderRecoveryUsecase } from './usecases/request-bidder-recovery/request-bidder-recovery.usecase';
 import { ReissueBidderTokenUsecase } from './usecases/reissue-bidder-token/reissue-bidder-token.usecase';
 import { SyncPaymentMethodUsecase } from './usecases/sync-payment-method/sync-payment-method.usecase';
 
@@ -19,6 +20,7 @@ describe('BidderService', () => {
   let usecase: DeepMockProxy<CreatePaymentSetupUsecase>;
   let syncUsecase: DeepMockProxy<SyncPaymentMethodUsecase>;
   let reissueUsecase: DeepMockProxy<ReissueBidderTokenUsecase>;
+  let recoveryUsecase: DeepMockProxy<RequestBidderRecoveryUsecase>;
   let service: BidderService;
   let warn: ReturnType<typeof vi.spyOn>;
 
@@ -27,6 +29,7 @@ describe('BidderService', () => {
     usecase = mockDeep<CreatePaymentSetupUsecase>();
     syncUsecase = mockDeep<SyncPaymentMethodUsecase>();
     reissueUsecase = mockDeep<ReissueBidderTokenUsecase>();
+    recoveryUsecase = mockDeep<RequestBidderRecoveryUsecase>();
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -35,6 +38,7 @@ describe('BidderService', () => {
         { provide: CreatePaymentSetupUsecase, useValue: usecase },
         { provide: SyncPaymentMethodUsecase, useValue: syncUsecase },
         { provide: ReissueBidderTokenUsecase, useValue: reissueUsecase },
+        { provide: RequestBidderRecoveryUsecase, useValue: recoveryUsecase },
       ],
     }).compile();
     service = moduleRef.get(BidderService);
@@ -42,6 +46,19 @@ describe('BidderService', () => {
 
   afterEach(() => {
     warn.mockRestore();
+  });
+
+  describe('requestRecovery', () => {
+    describe('when called', () => {
+      it('delegates to the usecase', async () => {
+        recoveryUsecase.execute.mockResolvedValue(undefined);
+
+        await service.requestRecovery({ email: 'jamie@x.com' });
+
+        expect(recoveryUsecase.execute).toHaveBeenCalledTimes(1);
+        expect(recoveryUsecase.execute).toHaveBeenCalledWith({ email: 'jamie@x.com' });
+      });
+    });
   });
 
   describe('reissueToken', () => {
