@@ -30,7 +30,6 @@ model Athlete {
   adultAttestedAt               DateTime? @map("adult_attested_at") @db.Timestamptz(3)
   tosAcceptedAt                 DateTime? @map("tos_accepted_at") @db.Timestamptz(3)
   tosVersion                    String?   @map("tos_version")
-  trustScore                    Int       @default(50) @map("trust_score")
   strikeCount                   Int       @default(0) @map("strike_count")
   isBanned                      Boolean   @default(false) @map("is_banned")
   bannedAt                      DateTime? @map("banned_at") @db.Timestamptz(3)
@@ -48,7 +47,6 @@ model Athlete {
   zoneFloorPrices  ZoneFloorPrice[]
   raceEntries      RaceEntry[]
   strikes          Strike[]
-  trustScoreEvents TrustScoreEvent[]
   refreshTokens    RefreshToken[]
   emailVerificationTokens EmailVerificationToken[]
 
@@ -449,20 +447,6 @@ model Strike {
   @@unique([triggeringAuctionId])
   @@index([athleteId])
   @@map("strikes")
-}
-
-model TrustScoreEvent {
-  id        String   @id @default(cuid())
-  athleteId String   @map("athlete_id")
-  oldValue  Int      @map("old_value")
-  newValue  Int      @map("new_value")
-  reason    String
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-
-  athlete Athlete @relation(fields: [athleteId], references: [id])
-
-  @@index([athleteId])
-  @@map("trust_score_events")
 }
 
 enum StripeWebhookChannel {
