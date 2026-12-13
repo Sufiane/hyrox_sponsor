@@ -17,6 +17,7 @@
     | 'declined'
     | 'error'
     | 'token_required'
+    | 'recovery_requested'
     | 'unconfigured';
 
   interface Props {
@@ -25,6 +26,8 @@
     tokenStore: BidderTokenStore;
   }
 
+  const RECOVERY_REQUESTED_MESSAGE =
+    'If this email has a saved card, a sign-in link is on its way. It expires in 15 minutes.';
   const FINALIZE_FAILED_MESSAGE = 'Your card is saved, but we could not finish signing you in.';
 
   let { api, stripeLoader, tokenStore }: Props = $props();
@@ -32,6 +35,7 @@
   let phase = $state<Phase>('idle');
   let email = $state('');
   let message = $state<string | null>(null);
+  let sendingLink = $state(false);
   let savedCard = $state<{ brand: string; last4: string } | null>(null);
   let container = $state<HTMLDivElement>();
 
@@ -124,6 +128,32 @@
     } catch {
       fail('error', bidderErrorMessage('request_failed'));
     }
+  }
+
+  async function requestLink(): Promise<void> {
+    if (sendingLink) {
+      return;
+    }
+
+    sendingLink = true;
+    message = null;
+
+    const result = await api.requestRecovery(email.trim());
+
+    sendingLink = false;
+
+    if (result.ok) {
+      phase = 'recovery_requested';
+
+      return;
+    }
+
+    message = bidderErrorMessage(result.code, result.status);
+  }
+
+  function startOver(): void {
+    message = null;
+    phase = 'idle';
   }
 
   async function save(): Promise<void> {
@@ -235,13 +265,13 @@
           autocomplete="email"
           required
           bind:value={email}
-          disabled={phase === 'loading'}
+          disabled={phase === 'loading' || sendingLink}
         />
       </label>
       <button
         class="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
         type="submit"
-        disabled={phase === 'loading'}
+        disabled={phase === 'loading' || sendingLink}
       >
         {phase === 'loading' ? 'Loading…' : 'Continue'}
       </button>
@@ -272,6 +302,22 @@
 
   {#if showMessage}
     <p class="text-sm text-red-800" role="alert">{message}</p>
+  {/if}
+
+  {#if phase === 'token_required'}
+    <button
+      class="self-start rounded border border-slate-300 px-4 py-2 disabled:opacity-50"
+      type="button"
+      onclick={(): void => void requestLink()}
+      disabled={sendingLink}
+    >
+      {sendingLink ? 'Sending…' : 'Email me a sign-in link'}
+    </button>
+  {/if}
+
+  {#if phase === 'recovery_requested'}
+    <p class="text-sm text-slate-800" role="status">{RECOVERY_REQUESTED_MESSAGE}</p>
+    <button class="self-start underline" type="button" onclick={startOver}>Use a different email</button>
   {/if}
 
   {#if phase === 'error' || phase === 'declined'}

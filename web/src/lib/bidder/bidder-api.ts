@@ -12,9 +12,14 @@ export interface BidderTokenResponse {
   bidderTokenExpiresAt: string;
 }
 
+export interface RecoveryRequestResponse {
+  status: 'recovery_pending';
+}
+
 export interface BidderApi {
   createSetupIntent(email: string, token: string | null): Promise<ApiResult<SetupIntentResponse>>;
   reissueToken(setupIntentClientSecret: string, token: string | null): Promise<ApiResult<BidderTokenResponse>>;
+  requestRecovery(email: string): Promise<ApiResult<RecoveryRequestResponse>>;
 }
 
 function bidderHeaders(token: string | null): Record<string, string> {
@@ -42,6 +47,14 @@ export function createBidderApi(baseUrl: string, fetchImpl: typeof fetch): Bidde
         method: 'POST',
         headers: bidderHeaders(token),
         body: JSON.stringify({ setupIntentClientSecret }),
+      });
+    },
+
+    requestRecovery(email: string): Promise<ApiResult<RecoveryRequestResponse>> {
+      return sendJson(fetchImpl, `${baseUrl}/bidders/recovery-requests`, {
+        method: 'POST',
+        headers: bidderHeaders(null),
+        body: JSON.stringify({ email }),
       });
     },
   };

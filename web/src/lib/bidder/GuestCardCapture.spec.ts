@@ -20,6 +20,7 @@ const SETUP = {
 describe('GuestCardCapture', () => {
   let createSetupIntent: Mock<BidderApi['createSetupIntent']>;
   let reissueToken: Mock<BidderApi['reissueToken']>;
+  let requestRecovery: Mock<BidderApi['requestRecovery']>;
   let tokenStore: BidderTokenStore;
   let card: CardElementLike;
   let saveCard: Mock<StripeClient['saveCard']>;
@@ -36,12 +37,19 @@ describe('GuestCardCapture', () => {
   }
 
   function renderComponent(): ReturnType<typeof render> {
-    return render(GuestCardCapture, { api: { createSetupIntent, reissueToken }, stripeLoader, tokenStore });
+    return render(GuestCardCapture, {
+      api: { createSetupIntent, reissueToken, requestRecovery },
+      stripeLoader,
+      tokenStore,
+    });
   }
 
   beforeEach(() => {
     createSetupIntent = vi.fn<BidderApi['createSetupIntent']>().mockResolvedValue({ ok: true, value: SETUP });
     reissueToken = vi.fn<BidderApi['reissueToken']>().mockResolvedValue({ ok: true, value: REISSUED });
+    requestRecovery = vi
+      .fn<BidderApi['requestRecovery']>()
+      .mockResolvedValue({ ok: true, value: { status: 'recovery_pending' } });
     let stored: string | null = null;
     tokenStore = {
       get: vi.fn(() => stored),
@@ -366,6 +374,105 @@ describe('GuestCardCapture', () => {
 
       await waitFor(() => expect(createSetupIntent).toHaveBeenLastCalledWith('other@example.com', null));
       expect(createSetupIntent).toHaveBeenCalledTimes(2);
+    });
+
+    describe('and the guest asks for a sign-in link', () => {
+      async function openTokenRequired(): Promise<void> {
+        renderComponent();
+        await submitEmail();
+        await screen.findByRole('alert');
+      }
+
+      function linkButton(): HTMLElement {
+        return screen.getByRole('button', { name: 'Email me a sign-in link' });
+      }
+
+      it('requests a link for the typed email without creating a setup intent', async () => {
+        await openTokenRequired();
+
+        await userEvent.click(linkButton());
+
+        await waitFor(() => expect(requestRecovery).toHaveBeenCalledWith('guest@example.com'));
+        expect(createSetupIntent).toHaveBeenCalledTimes(1);
+      });
+
+      it('shows the fixed confirmation copy', async () => {
+        await openTokenRequired();
+
+        await userEvent.click(linkButton());
+
+        expect(await screen.findByRole('status')).toHaveTextContent(
+          'If this email has a saved card, a sign-in link is on its way. It expires in 15 minutes.',
+        );
+        expect(screen.queryByRole('button', { name: 'Email me a sign-in link' })).not.toBeInTheDocument();
+      });
+
+      it('lets the guest start over with a different email', async () => {
+        await openTokenRequired();
+        await userEvent.click(linkButton());
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Use a different email' }));
+
+        expect(screen.getByLabelText('Email')).toBeEnabled();
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      });
+
+      describe('while the request is pending', () => {
+        beforeEach(() => {
+          requestRecovery.mockReturnValue(new Promise(() => {}));
+        });
+
+        it('locks the email input and Continue', async () => {
+          await openTokenRequired();
+
+          await userEvent.click(linkButton());
+
+          expect(screen.getByLabelText('Email')).toBeDisabled();
+          expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+        });
+
+        it('disables the button and sends one request', async () => {
+          await openTokenRequired();
+
+          await userEvent.click(linkButton());
+          await userEvent.click(screen.getByRole('button', { name: 'Sending…' }));
+
+          expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+          expect(requestRecovery).toHaveBeenCalledTimes(1);
+        });
+      });
+
+      describe('when the API throttles', () => {
+        beforeEach(() => {
+          requestRecovery.mockResolvedValue({ ok: false, status: 429, code: 'throttler_exception' });
+        });
+
+        it('shows the throttle message and keeps the button', async () => {
+          await openTokenRequired();
+
+          await userEvent.click(linkButton());
+
+          await waitFor(() =>
+            expect(screen.getByRole('alert')).toHaveTextContent('Too many attempts. Wait a minute and try again.'),
+          );
+          expect(linkButton()).toBeEnabled();
+        });
+      });
+
+      describe('when the request fails', () => {
+        beforeEach(() => {
+          requestRecovery.mockResolvedValue({ ok: false, status: 0, code: 'request_failed' });
+        });
+
+        it('shows the connection message and allows retry', async () => {
+          await openTokenRequired();
+
+          await userEvent.click(linkButton());
+
+          await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('We could not reach the server'));
+          expect(linkButton()).toBeEnabled();
+        });
+      });
     });
   });
 
