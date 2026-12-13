@@ -226,7 +226,7 @@ export class SettleAuctionsUsecase {
 
     if (charge.outcome === 'processing') {
       this.logger.warn(
-        `Auction ${settlement.auctionId} bid ${winner.bidId} close charge ${charge.paymentIntentId} is processing, waiting`,
+        `settlement_close_charge_processing: Auction ${settlement.auctionId} bid ${winner.bidId} close charge ${charge.paymentIntentId} is processing, waiting`,
       );
 
       return { outcome: 'pending' };
@@ -267,7 +267,11 @@ export class SettleAuctionsUsecase {
 
     const where = `Auction ${settlement.auctionId} bid ${winner.bidId} earlier close charge ${earlier.id}`;
 
-    this.logger.warn(`${where} found with status ${earlier.status}, not charging again`);
+    if (earlier.status === 'processing') {
+      this.logger.warn(`settlement_close_charge_processing: ${where} is processing, waiting`);
+    } else {
+      this.logger.warn(`${where} found with status ${earlier.status}, not charging again`);
+    }
 
     if (isAdoptable(earlier, winner.amountCents)) {
       return { outcome: 'paid', paymentIntentId: earlier.id };

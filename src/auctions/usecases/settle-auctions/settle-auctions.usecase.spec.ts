@@ -1031,6 +1031,19 @@ describe('SettleAuctionsUsecase', () => {
 
         expect(error).not.toHaveBeenCalled();
       });
+
+      it('logs the processing code once', async () => {
+        await usecase.execute(now);
+
+        const coded = warn.mock.calls.filter(([message]) =>
+          String(message).startsWith(
+            `settlement_close_charge_processing: Auction ${auctionId} bid ${bidId} earlier close charge ${chargePi}`,
+          ),
+        );
+
+        expect(coded).toHaveLength(1);
+        expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('found with status processing'));
+      });
     });
 
     describe.each([['requires_payment_method'], ['canceled']] as const)('when the earlier charge is %s', (status) => {
@@ -1199,6 +1212,16 @@ describe('SettleAuctionsUsecase', () => {
 
         expect(stripe.findCloseCharges).not.toHaveBeenCalled();
       });
+    });
+
+    it('logs the processing code', async () => {
+      await usecase.execute(now);
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(
+          new RegExp(`^settlement_close_charge_processing: Auction ${auctionId} bid ${bidId} close charge ${chargePi}`),
+        ),
+      );
     });
 
     it('defers without canceling, settling or failing the payer', async () => {
