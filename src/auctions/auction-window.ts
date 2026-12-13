@@ -6,6 +6,7 @@ export const CLOSE_DAYS_BEFORE_RACE = 5;
 export const PROOF_WINDOW_HOURS = 48;
 export const PROOF_REJECTION_GRACE_HOURS = 24;
 export const PAYMENT_ACTION_WINDOW_HOURS = 24;
+export const EARLIER_CHARGE_WAIT_HOURS = 72;
 
 const MILLIS_PER_HOUR = 3_600_000;
 const MILLIS_PER_DAY = 86_400_000;
@@ -29,6 +30,12 @@ export function proofDeadline(raceDate: Date): Date {
 
 export function paymentActionDeadline(now: Date, raceDate: Date): Date {
   const windowEnd = new Date(now.getTime() + PAYMENT_ACTION_WINDOW_HOURS * MILLIS_PER_HOUR);
+
+  return windowEnd.getTime() < raceDate.getTime() ? windowEnd : raceDate;
+}
+
+export function earlierChargeWaitDeadline(createdAt: Date, raceDate: Date): Date {
+  const windowEnd = new Date(createdAt.getTime() + EARLIER_CHARGE_WAIT_HOURS * MILLIS_PER_HOUR);
 
   return windowEnd.getTime() < raceDate.getTime() ? windowEnd : raceDate;
 }

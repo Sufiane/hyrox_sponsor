@@ -66,9 +66,9 @@ Kept as-is so existing searches keep working.
 | `Auction <id> expiry deferred` | error | Transient expiry or refund failure, retried after lease. |
 | `proof reminder deferred` | error | Athlete reminder email failed, retried. |
 | `payout blocked` | error | Athlete not eligible (email or Connect). Resolves when they finish. |
-| `settlement_earlier_charge_unadoptable` | error | An earlier close charge cannot be reused (other amount, refunded, disputed, unexpected status). Auction stays `PAYMENT_PENDING` and waits until the deadline (S2). A staff exit arrives in S3. Check Stripe, escalate. |
+| `settlement_earlier_charge_unadoptable` | error | An earlier close charge cannot be reused (other amount, refunded, disputed, unexpected status). Auction stays `PAYMENT_PENDING` and waits until the earlier-charge deadline (72 hours after the charge was created, or the race start if sooner). A staff exit arrives in S3. Check Stripe, escalate. |
 | `settlement_close_charge_processing` | warn | A close charge is still `processing` at Stripe. Expected to clear in minutes. Page only through `settlement_stuck`. |
-| `settlement_earlier_charge_wait_expired` | error | Ships with S2. The wait on an earlier close charge ran out and the bid was failed. |
+| `settlement_earlier_charge_wait_expired` | error | The wait on an earlier close charge ran out and the bid was failed without recording a FAILED escrow row. Check Stripe for money held on the intent in the log (refund or release it), then confirm the runner-up or failed outcome. |
 | `payment_reconciliation_duplicate_charge` | error | More than one unrefunded succeeded close charge for a bid. Nothing refunded automatically. Refund the extra manually in Stripe, escalate. |
 | `settlement_cas_lost_after_capture` | error | Money collected but another writer settled the auction first. Check the escrow row and Stripe, escalate. Message text after the code is the old `money already collected on <pi> ...` line. |
 | `idempotency key was already used with a different card` | error | Retry used a different card than the pinned one. Escalate. |
@@ -90,7 +90,7 @@ Once the log platform is chosen, create these. Platform-specific search syntax i
 5. Any line containing `payment_reconciliation_duplicate_charge`.
 6. Any line containing `settlement_earlier_charge_unadoptable`.
 7. Any line containing `settlement_close_charge_processing`, to the low-urgency channel.
-8. Any line containing `settlement_earlier_charge_wait_expired` at error (ships with S2).
+8. Any line containing `settlement_earlier_charge_wait_expired` at error.
 
 Route `warn` `job_alert` lines (`payment_failed_recent`, `refund_blocked_pending_proof`) to a lower-urgency channel.
 

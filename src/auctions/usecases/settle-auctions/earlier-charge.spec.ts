@@ -12,6 +12,7 @@ function intent(id: string, status: IntentStatus, overrides: Partial<IntentSnaps
     amountCents: bidAmount,
     refundedCents: cents(0),
     disputed: false,
+    createdAt: new Date('2026-12-01T00:00:00.000Z'),
     origin: { kind: 'unknown' },
     ...overrides,
   };

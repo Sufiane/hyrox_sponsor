@@ -115,6 +115,7 @@ function rawCharge(overrides: Record<string, unknown> = {}): Record<string, unkn
     id: 'pi_close',
     status: 'succeeded',
     amount: 5_000,
+    created: 1_800_000_000,
     latest_charge: { amount_refunded: 0, disputed: false },
     metadata: { auctionId: 'auction-1', bidId: 'bid-1', bidderId: 'bidder-1', purpose: 'auction_close_charge' },
     ...overrides,
@@ -1665,6 +1666,7 @@ describe('StripeAdapter', () => {
             amountCents: 5_000,
             refundedCents: 0,
             disputed: false,
+            createdAt: new Date(1_800_000_000_000),
             origin: { kind: 'close_charge', auctionId: 'auction-1', bidId: 'bid-1', bidderId: 'bidder-1' },
           },
         ]);
@@ -1884,6 +1886,7 @@ describe('StripeAdapter', () => {
               amountCents: 5_000,
               refundedCents: 0,
               disputed: false,
+              createdAt: new Date(1_800_000_000_000),
               origin: { kind: 'bid_hold', auctionId: 'auction-1', bidderId: 'bidder-1' },
             },
           ],

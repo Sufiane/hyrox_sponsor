@@ -643,6 +643,7 @@ export class StripeAdapter implements StripeGateway {
       amountCents: cents(intent.amount),
       refundedCents: cents(expanded?.amount_refunded ?? 0),
       disputed: charge != null && expanded?.disputed !== false,
+      createdAt: secondsToDate(intent.created),
       origin: intentOrigin(intent),
     };
   }

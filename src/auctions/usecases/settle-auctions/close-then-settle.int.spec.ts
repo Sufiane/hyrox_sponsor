@@ -40,6 +40,7 @@ function earlierRequiresAction(paymentIntent: string): IntentSnapshot {
     amountCents: cents(5_000),
     refundedCents: cents(0),
     disputed: false,
+    createdAt: new Date('2026-12-01T00:00:00.000Z'),
     origin: { kind: 'unknown' },
   };
 }
@@ -440,6 +441,7 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
           amountCents: cents(5_000),
           refundedCents: cents(0),
           disputed: false,
+          createdAt: new Date('2026-12-01T00:00:00.000Z'),
           origin: { kind: 'unknown' },
         },
       ]);
@@ -455,6 +457,65 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
       expect(auction.outcome).toBe('AWAITING_PROOF');
       expect(captured.map((row) => row.stripePaymentIntentId)).toEqual([`pi_slow_${auctionId}`]);
       expect(stripe.chargeSavedCard).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('when an earlier close charge was refunded more than 72 hours ago', () => {
+    const SEVENTY_THREE_HOURS_MILLIS = 262_800_000;
+
+    beforeEach(() => {
+      stripe.captureHold.mockResolvedValue({ outcome: 'hold_unavailable', reason: 'charge_expired_for_capture' });
+      stripe.cancelHold.mockResolvedValue(undefined);
+      stripe.chargeSavedCard.mockRejectedValueOnce(new StripeUnavailableError());
+    });
+
+    async function findRefundedChargeAfterFirstTick(): Promise<void> {
+      await runTick(close, settle);
+      stripe.chargeSavedCard.mockClear();
+      stripe.findCloseCharges.mockResolvedValue([
+        {
+          ...earlierRequiresAction(`pi_refunded_${auctionId}`),
+          status: 'succeeded',
+          refundedCents: cents(5_000),
+          createdAt: new Date(Date.now() - SEVENTY_THREE_HOURS_MILLIS),
+        },
+      ]);
+      await prisma.auction.update({
+        where: { id: auctionId },
+        data: { settlementClaimedAt: new Date(Date.now() - TEN_MINUTES_MILLIS) },
+      });
+    }
+
+    describe('when a consenting runner-up exists', () => {
+      beforeEach(async () => {
+        await addRunnerUp(4_000, '2026-12-03');
+        await findRefundedChargeAfterFirstTick();
+      });
+
+      it('hands over to the runner-up and goes back to payment pending', async () => {
+        await runTick(close, settle);
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(auction.outcome).toBe('PAYMENT_PENDING');
+        expect(await bidStatuses()).toEqual({ 5_000: 'PAYMENT_FAILED', 4_000: 'WON' });
+        expect(stripe.chargeSavedCard).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when nobody can take over', () => {
+      beforeEach(async () => {
+        await findRefundedChargeAfterFirstTick();
+      });
+
+      it('ends payment failed', async () => {
+        await runTick(close, settle);
+
+        const auction = await prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+
+        expect(auction.outcome).toBe('PAYMENT_FAILED');
+        expect(await bidStatuses()).toEqual({ 5_000: 'PAYMENT_FAILED' });
+      });
     });
   });
 

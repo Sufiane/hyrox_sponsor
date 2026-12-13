@@ -1,5 +1,11 @@
 import type { IanaTimezone } from '../common/iana-timezone';
-import { auctionWindow, paymentActionDeadline, proofDeadline, proofDeadlineAfterRejection } from './auction-window';
+import {
+  auctionWindow,
+  earlierChargeWaitDeadline,
+  paymentActionDeadline,
+  proofDeadline,
+  proofDeadlineAfterRejection,
+} from './auction-window';
 
 const chicago = 'America/Chicago' as IanaTimezone;
 
@@ -75,6 +81,32 @@ describe('paymentActionDeadline', () => {
   describe('when the race starts within 24 hours', () => {
     it('returns the race date', () => {
       const deadline = paymentActionDeadline(new Date('2026-11-14T06:00:00Z'), new Date('2026-11-14T15:00:00Z'));
+
+      expect(deadline).toEqual(new Date('2026-11-14T15:00:00Z'));
+    });
+  });
+});
+
+describe('earlierChargeWaitDeadline', () => {
+  describe('when the race is more than 72 hours after creation', () => {
+    it('returns creation plus 72 hours', () => {
+      const deadline = earlierChargeWaitDeadline(new Date('2026-11-09T06:00:00Z'), new Date('2026-11-14T15:00:00Z'));
+
+      expect(deadline).toEqual(new Date('2026-11-12T06:00:00Z'));
+    });
+  });
+
+  describe('when the race is sooner than that', () => {
+    it('returns the race date', () => {
+      const deadline = earlierChargeWaitDeadline(new Date('2026-11-13T06:00:00Z'), new Date('2026-11-14T15:00:00Z'));
+
+      expect(deadline).toEqual(new Date('2026-11-14T15:00:00Z'));
+    });
+  });
+
+  describe('when both are equal', () => {
+    it('returns that instant', () => {
+      const deadline = earlierChargeWaitDeadline(new Date('2026-11-11T15:00:00Z'), new Date('2026-11-14T15:00:00Z'));
 
       expect(deadline).toEqual(new Date('2026-11-14T15:00:00Z'));
     });

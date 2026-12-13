@@ -20,7 +20,15 @@ const charge: IntentOrigin = {
 const release = { bidId: bidId('bid-1'), paymentIntentId: id, amountCents: cents(5_000) };
 
 function intent(status: IntentStatus, origin: IntentOrigin = hold): IntentSnapshot {
-  return { id, status, amountCents: cents(5_000), refundedCents: cents(0), disputed: false, origin };
+  return {
+    id,
+    status,
+    amountCents: cents(5_000),
+    refundedCents: cents(0),
+    disputed: false,
+    createdAt: new Date('2026-12-01T00:00:00.000Z'),
+    origin,
+  };
 }
 
 function ledger(overrides: Partial<IntentLedger> = {}): IntentLedger {
