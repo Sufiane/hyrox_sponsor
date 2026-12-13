@@ -11,6 +11,7 @@ export type RaceResultId = Brand<string, 'RaceResultId'>;
 export type SponsorshipProofId = Brand<string, 'SponsorshipProofId'>;
 export type DisputeId = Brand<string, 'DisputeId'>;
 export type StaffId = Brand<string, 'StaffId'>;
+export type StrikeId = Brand<string, 'StrikeId'>;
 export type StaffRefreshTokenId = Brand<string, 'StaffRefreshTokenId'>;
 
 const ID_MAX_LENGTH = 64;
@@ -51,6 +52,10 @@ export function disputeId(value: string): DisputeId {
 
 export function staffId(value: string): StaffId {
   return validatedId(value, 'staff_id_invalid') as StaffId;
+}
+
+export function strikeId(value: string): StrikeId {
+  return validatedId(value, 'strike_id_invalid') as StrikeId;
 }
 
 export function auctionId(value: string): AuctionId {
