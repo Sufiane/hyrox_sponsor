@@ -11,7 +11,7 @@ import {
   requireReachableInCi,
   type ThrowawayDatabase,
 } from '../../../testing/throwaway-database';
-import { ExpireProofsUsecaseDb } from './expire-proofs.usecase.db';
+import { ExpireProofsUsecaseDb, type MarkExpiredInput } from './expire-proofs.usecase.db';
 
 const adminUrl = process.env.TEST_ADMIN_DATABASE_URL ?? DEFAULT_ADMIN_DATABASE_URL;
 const reachable = requireReachableInCi(await isPostgresReachable(adminUrl), process.env);
@@ -46,6 +46,27 @@ describe.skipIf(!reachable)('ExpireProofsUsecaseDb (postgres)', () => {
     });
 
     return auction;
+  }
+
+  async function claimedInput(auction: Auction): Promise<MarkExpiredInput> {
+    const now = new Date();
+    const staleBefore = new Date(now.getTime() - FIVE_MINUTES_MILLIS);
+    await db.claim(auction.id as AuctionId, now, staleBefore);
+    const target = await db.loadExpireTarget(auction.id as AuctionId);
+    const captured = target?.captured;
+
+    return {
+      auctionId: auction.id as AuctionId,
+      refund:
+        target?.wonBid === null || target?.wonBid === undefined || captured === null || captured === undefined
+          ? null
+          : { bidId: target.wonBid.bidId, paymentIntentId: captured.paymentIntentId, amountCents: cents(9_680) },
+      processingFeeCents: cents(320),
+      refundCents: cents(9_680),
+      athleteId,
+      deadlineAt: target?.proofDeadlineAt as Date,
+      claimedAt: now,
+    };
   }
 
   async function createProof(auctionId: string, reviewStatus: 'PENDING' | 'REJECTED'): Promise<void> {
@@ -253,27 +274,10 @@ describe.skipIf(!reachable)('ExpireProofsUsecaseDb (postgres)', () => {
   describe('when marked expired twice', () => {
     it('writes one refunded row, one strike and one outcome flip', async () => {
       const auction = await createAwaitingAuction(new Date(Date.now() - FIVE_MINUTES_MILLIS));
-      const now = new Date();
-      const staleBefore = new Date(now.getTime() - FIVE_MINUTES_MILLIS);
-      await db.claim(auction.id as AuctionId, now, staleBefore);
-      const target = await db.loadExpireTarget(auction.id as AuctionId);
-      const captured = target?.captured;
+      const input = await claimedInput(auction);
 
-      const input = {
-        auctionId: auction.id as AuctionId,
-        refund:
-          target?.wonBid === null || target?.wonBid === undefined || captured === null || captured === undefined
-            ? null
-            : { bidId: target.wonBid.bidId, paymentIntentId: captured.paymentIntentId, amountCents: cents(9_680) },
-        processingFeeCents: cents(320),
-        refundCents: cents(9_680),
-        athleteId,
-        deadlineAt: target?.proofDeadlineAt as Date,
-        claimedAt: now,
-      };
-
-      await expect(db.markExpired(input)).resolves.toBe(true);
-      await expect(db.markExpired(input)).resolves.toBe(false);
+      await expect(db.markExpired(input)).resolves.toEqual({ moved: true, newlyBanned: false });
+      await expect(db.markExpired(input)).resolves.toEqual({ moved: false });
 
       const expired = await prisma.auction.findUniqueOrThrow({ where: { id: auction.id } });
       const refunded = await prisma.escrowTransaction.findMany({
@@ -286,6 +290,60 @@ describe.skipIf(!reachable)('ExpireProofsUsecaseDb (postgres)', () => {
       expect(refunded[0]).toMatchObject({ amountCents: 9_680 });
       expect(strikes).toHaveLength(1);
       expect(strikes[0]).toMatchObject({ athleteId, reason: 'proof_missed_deadline' });
+    });
+
+    it('updates the athlete strike count through the recorder', async () => {
+      const input = await claimedInput(await createAwaitingAuction(new Date(Date.now() - FIVE_MINUTES_MILLIS)));
+
+      await db.markExpired(input);
+
+      await expect(prisma.athlete.findUniqueOrThrow({ where: { id: athleteId } })).resolves.toMatchObject({
+        strikeCount: 1,
+        isBanned: false,
+      });
+    });
+  });
+
+  describe('when the expiry is the third active strike', () => {
+    it('bans the athlete and revokes refresh tokens', async () => {
+      await prisma.strike.createMany({
+        data: [
+          { athleteId, reason: 'proof_missed_deadline' },
+          { athleteId, reason: 'proof_missed_deadline' },
+        ],
+      });
+      await prisma.athlete.update({ where: { id: athleteId }, data: { strikeCount: 2 } });
+      await prisma.refreshToken.create({
+        data: { athleteId, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + TWELVE_HOURS_MILLIS) },
+      });
+      const input = await claimedInput(await createAwaitingAuction(new Date(Date.now() - FIVE_MINUTES_MILLIS)));
+
+      await expect(db.markExpired(input)).resolves.toEqual({ moved: true, newlyBanned: true });
+
+      await expect(prisma.athlete.findUniqueOrThrow({ where: { id: athleteId } })).resolves.toMatchObject({
+        strikeCount: 3,
+        isBanned: true,
+      });
+      await expect(prisma.refreshToken.count({ where: { athleteId, revokedAt: null } })).resolves.toBe(0);
+    });
+  });
+
+  describe('when the recorder throws', () => {
+    it('rolls back the outcome flip, the refund row and the strike together', async () => {
+      const auction = await createAwaitingAuction(new Date(Date.now() - FIVE_MINUTES_MILLIS));
+      const input = await claimedInput(auction);
+
+      await expect(db.markExpired({ ...input, athleteId: 'missing-athlete' as AthleteId })).rejects.toThrow(
+        'athlete_not_found',
+      );
+
+      const unchanged = await prisma.auction.findUniqueOrThrow({ where: { id: auction.id } });
+      const refunded = await prisma.escrowTransaction.count({ where: { type: 'REFUNDED' } });
+      const strikes = await prisma.strike.count({ where: { triggeringAuctionId: auction.id } });
+
+      expect(unchanged).toMatchObject({ outcome: 'AWAITING_PROOF', processingFeeCents: null });
+      expect(refunded).toBe(0);
+      expect(strikes).toBe(0);
     });
   });
 
@@ -309,7 +367,7 @@ describe.skipIf(!reachable)('ExpireProofsUsecaseDb (postgres)', () => {
         claimedAt: now,
       };
 
-      await expect(db.markExpired(input)).resolves.toBe(false);
+      await expect(db.markExpired(input)).resolves.toEqual({ moved: false });
 
       const unchanged = await prisma.auction.findUniqueOrThrow({ where: { id: auction.id } });
       const strikes = await prisma.strike.findMany({ where: { triggeringAuctionId: auction.id } });
