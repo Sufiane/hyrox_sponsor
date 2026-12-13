@@ -6,6 +6,7 @@ const MESSAGES: Record<string, string> = {
   setup_intent_not_succeeded: 'Your card is still being confirmed. Try again in a moment.',
   card_not_saved: 'We could not save this card. Try a different card.',
   stripe_unavailable: 'Our payment provider is unavailable right now. Try again shortly.',
+  bidder_recovery_link_invalid: 'This link has expired or was already used. Request a new one.',
   request_failed: 'We could not reach the server. Check your connection and try again.',
 };
 

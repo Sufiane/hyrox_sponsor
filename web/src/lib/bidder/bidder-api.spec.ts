@@ -157,4 +157,45 @@ describe('createBidderApi', () => {
       });
     });
   });
+
+  describe('redeemRecovery', () => {
+    describe('when the server accepts', () => {
+      beforeEach(() => {
+        fetchImpl.mockResolvedValue(
+          jsonResponse({ bidderToken: 'n.e.w', bidderTokenExpiresAt: '2026-11-29T00:00:00.000Z' }, 201),
+        );
+      });
+
+      it('posts the token without a bidder header', async () => {
+        await createBidderApi('http://api.test', fetchImpl).redeemRecovery('raw-token');
+
+        expect(fetchImpl).toHaveBeenCalledWith('http://api.test/bidders/recovery-redemptions', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token: 'raw-token' }),
+        });
+      });
+
+      it('returns the parsed body', async () => {
+        await expect(createBidderApi('http://api.test', fetchImpl).redeemRecovery('raw-token')).resolves.toEqual({
+          ok: true,
+          value: { bidderToken: 'n.e.w', bidderTokenExpiresAt: '2026-11-29T00:00:00.000Z' },
+        });
+      });
+    });
+
+    describe('when the link is invalid', () => {
+      beforeEach(() => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'bidder_recovery_link_invalid' }, 401));
+      });
+
+      it('returns the error code', async () => {
+        await expect(createBidderApi('http://api.test', fetchImpl).redeemRecovery('raw-token')).resolves.toEqual({
+          ok: false,
+          status: 401,
+          code: 'bidder_recovery_link_invalid',
+        });
+      });
+    });
+  });
 });
