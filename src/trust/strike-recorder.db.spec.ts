@@ -59,7 +59,12 @@ describe('recordStrike', () => {
     });
 
     it('reports a recorded strike that did not ban', async () => {
-      await expect(recordStrike(tx, input)).resolves.toEqual({ recorded: true, activeCount: 1, newlyBanned: false });
+      await expect(recordStrike(tx, input)).resolves.toEqual({
+        recorded: true,
+        activeCount: 1,
+        newlyBanned: false,
+        bannedAt: null,
+      });
     });
   });
 
@@ -87,7 +92,12 @@ describe('recordStrike', () => {
     });
 
     it('reports the new ban', async () => {
-      await expect(recordStrike(tx, input)).resolves.toEqual({ recorded: true, activeCount: 3, newlyBanned: true });
+      await expect(recordStrike(tx, input)).resolves.toEqual({
+        recorded: true,
+        activeCount: 3,
+        newlyBanned: true,
+        bannedAt: expect.any(Date),
+      });
     });
   });
 
@@ -110,7 +120,12 @@ describe('recordStrike', () => {
     });
 
     it('reports no new ban', async () => {
-      await expect(recordStrike(tx, input)).resolves.toEqual({ recorded: true, activeCount: 4, newlyBanned: false });
+      await expect(recordStrike(tx, input)).resolves.toEqual({
+        recorded: true,
+        activeCount: 4,
+        newlyBanned: false,
+        bannedAt: null,
+      });
     });
   });
 
@@ -128,7 +143,12 @@ describe('recordStrike', () => {
     });
 
     it('reports nothing recorded', async () => {
-      await expect(recordStrike(tx, input)).resolves.toEqual({ recorded: false, activeCount: 3, newlyBanned: false });
+      await expect(recordStrike(tx, input)).resolves.toEqual({
+        recorded: false,
+        activeCount: 3,
+        newlyBanned: false,
+        bannedAt: null,
+      });
     });
   });
 

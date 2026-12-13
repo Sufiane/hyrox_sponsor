@@ -57,6 +57,7 @@ describe('ExpireProofsUsecase', () => {
     notifier = mockDeep<ExpireNotifier>();
     notifier.notifyReminder.mockResolvedValue(undefined);
     notifier.notifyRefund.mockResolvedValue(undefined);
+    notifier.notifyBan.mockResolvedValue(undefined);
     const moduleRef = await Test.createTestingModule({
       providers: [
         ExpireProofsUsecase,
@@ -70,7 +71,7 @@ describe('ExpireProofsUsecase', () => {
     db.findExpirable.mockResolvedValueOnce([target()]).mockResolvedValue([]);
     db.claim.mockResolvedValue(true);
     db.loadExpireTarget.mockResolvedValue(target());
-    db.markExpired.mockResolvedValue({ moved: true, newlyBanned: false });
+    db.markExpired.mockResolvedValue({ moved: true, ban: null });
     stripe.refundPaymentIntent.mockResolvedValue({ outcome: 'refunded' });
   });
 
@@ -349,11 +350,13 @@ describe('ExpireProofsUsecase', () => {
   });
 
   describe('when the expiry bans the athlete', () => {
+    const ban = { bannedAt: new Date('2026-11-09T06:00:01Z'), activeCount: 3 };
+
     let warn: MockInstance;
 
     beforeEach(() => {
       warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-      db.markExpired.mockResolvedValue({ moved: true, newlyBanned: true });
+      db.markExpired.mockResolvedValue({ moved: true, ban });
     });
 
     afterEach(() => {
@@ -366,10 +369,17 @@ describe('ExpireProofsUsecase', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('athlete-1'));
     });
 
-    it('still notifies the refund and counts it forfeited', async () => {
-      await expect(usecase.execute(now)).resolves.toEqual({ remindersSent: 0, forfeited: 1, deferred: 0 });
+    it('sends the ban notice after the refund notice', async () => {
+      await usecase.execute(now);
 
-      expect(notifier.notifyRefund).toHaveBeenCalled();
+      expect(notifier.notifyBan).toHaveBeenCalledWith(expect.objectContaining({ auctionId: 'auction-1' }), ban);
+      expect(notifier.notifyRefund.mock.invocationCallOrder[0]).toBeLessThan(
+        notifier.notifyBan.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('counts the auction forfeited', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ remindersSent: 0, forfeited: 1, deferred: 0 });
     });
   });
 
@@ -378,11 +388,16 @@ describe('ExpireProofsUsecase', () => {
 
     beforeEach(() => {
       warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-      db.markExpired.mockResolvedValue({ moved: true, newlyBanned: false });
     });
 
     afterEach(() => {
       warn.mockRestore();
+    });
+
+    it('sends no ban notice', async () => {
+      await usecase.execute(now);
+
+      expect(notifier.notifyBan).not.toHaveBeenCalled();
     });
 
     it('does not log a ban warning', async () => {

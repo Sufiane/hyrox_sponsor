@@ -166,13 +166,15 @@ export class ExpireProofsUsecase {
       return 'lost_race';
     }
 
-    if (expired.newlyBanned) {
+    await this.notifier.notifyRefund(target, feeCents, refundCents);
+
+    if (expired.ban !== null) {
       this.logger.warn(
         `Athlete ${target.athlete.athleteId} was banned by the missed deadline on auction ${target.auctionId}`,
       );
-    }
 
-    await this.notifier.notifyRefund(target, feeCents, refundCents);
+      await this.notifier.notifyBan(target, expired.ban);
+    }
 
     return 'forfeited';
   }

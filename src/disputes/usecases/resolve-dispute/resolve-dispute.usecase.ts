@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { normalizeEmail } from '../../../common/email';
 import { ConflictError, InvalidValueError, NotFoundError } from '../../../common/domain-error';
 import type { DisputeId } from '../../../common/ids';
+import { Notifier } from '../../../notifications/notifier';
+import { athleteBanMessage } from '../../../trust/athlete-ban-message';
+import type { NewBan } from '../../../trust/new-ban';
 import { StripeGateway } from '../../../stripe/stripe-gateway';
 import type { ResolveDisputeInput } from './resolve-dispute-input';
 import { ResolveDisputeUsecaseDb, type ResolveContext } from './resolve-dispute.usecase.db';
@@ -12,6 +16,7 @@ export class ResolveDisputeUsecase {
   constructor(
     private readonly db: ResolveDisputeUsecaseDb,
     private readonly stripe: StripeGateway,
+    private readonly notifier: Notifier,
   ) {}
 
   async execute(input: ResolveDisputeInput): Promise<void> {
@@ -93,10 +98,12 @@ export class ResolveDisputeUsecase {
     if (outcome.resolved) {
       this.logger.log(`Dispute ${disputeId} resolved with a refund on auction ${context.auctionId}`);
 
-      if (outcome.newlyBanned) {
+      if (outcome.ban !== null) {
         this.logger.warn(
           `Athlete ${context.athleteId} was banned by the refunded dispute ${disputeId} on auction ${context.auctionId}`,
         );
+
+        await this.notifyBan(context, outcome.ban);
       }
 
       return;
@@ -148,6 +155,24 @@ export class ResolveDisputeUsecase {
     }
 
     await this.throwForMiss(disputeId);
+  }
+
+  private async notifyBan(context: ResolveContext, ban: NewBan): Promise<void> {
+    try {
+      await this.notifier.send(
+        athleteBanMessage({
+          athleteId: context.athleteId,
+          athleteName: context.athleteName,
+          athleteEmail: normalizeEmail(context.athleteEmail),
+          activeCount: ban.activeCount,
+          bannedAt: ban.bannedAt,
+        }),
+      );
+    } catch (error) {
+      const errorClass = error instanceof Error ? error.constructor.name : typeof error;
+
+      this.logger.warn(`Athlete ${context.athleteId} ban notification skipped: ${errorClass}`);
+    }
   }
 
   private async throwForMiss(disputeId: DisputeId): Promise<never> {

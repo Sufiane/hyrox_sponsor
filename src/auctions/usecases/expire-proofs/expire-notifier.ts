@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import type { Cents } from '../../../common/money';
 import type { EnvironmentVariables } from '../../../config/env.validation';
 import { Notifier } from '../../../notifications/notifier';
+import { athleteBanMessage } from '../../../trust/athlete-ban-message';
+import type { NewBan } from '../../../trust/new-ban';
 import type { ExpireTarget, RemindTarget } from './expire-proofs.usecase.db';
 import {
   proofDeadlineReminderMessage,
@@ -40,6 +42,22 @@ export class ExpireNotifier {
       );
     } catch (error) {
       this.logger.warn(`Auction ${target.auctionId} reminder notification skipped: ${errorClass(error)}`);
+    }
+  }
+
+  async notifyBan(target: ExpireTarget, ban: NewBan): Promise<void> {
+    try {
+      await this.notifier.send(
+        athleteBanMessage({
+          athleteId: target.athlete.athleteId,
+          athleteName: target.athlete.name,
+          athleteEmail: target.athlete.email,
+          activeCount: ban.activeCount,
+          bannedAt: ban.bannedAt,
+        }),
+      );
+    } catch (error) {
+      this.logger.warn(`Athlete ${target.athlete.athleteId} ban notification skipped: ${errorClass(error)}`);
     }
   }
 

@@ -114,6 +114,38 @@ describe('ExpireNotifier', () => {
     });
   });
 
+  describe('when sending a ban notice', () => {
+    const ban = { bannedAt: new Date('2026-11-09T06:00:01Z'), activeCount: 3 };
+
+    it('sends the athlete_banned message to the athlete', async () => {
+      await expireNotifier.notifyBan(expireTarget(), ban);
+
+      expect(notifier.send).toHaveBeenCalledTimes(1);
+      expect(notifier.send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'athlete_banned',
+          to: 'alex@example.com',
+          idempotencyKey: `athlete-1:athlete_banned:${ban.bannedAt.getTime()}`,
+        }),
+      );
+    });
+
+    describe('when the send fails', () => {
+      beforeEach(() => {
+        notifier.send.mockRejectedValue(new Error('provider said alex@example.com is bad'));
+      });
+
+      it('resolves without logging the recipient', async () => {
+        await expect(expireNotifier.notifyBan(expireTarget(), ban)).resolves.toBeUndefined();
+
+        const logged = warn.mock.calls.flat().join(' ');
+
+        expect(logged).toContain('Error');
+        expect(logged).not.toContain('alex@example.com');
+      });
+    });
+  });
+
   describe('when sending fails', () => {
     beforeEach(() => {
       notifier.send.mockRejectedValue(new Error('provider said alex@example.com is bad'));
