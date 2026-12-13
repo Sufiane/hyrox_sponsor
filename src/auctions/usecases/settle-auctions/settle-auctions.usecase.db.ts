@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { AuctionOutcome, Prisma } from '@prisma/client';
+import type { AuctionOutcome, AuctionStatus, Prisma } from '@prisma/client';
 import { InvalidValueError } from '../../../common/domain-error';
 import { normalizeEmail } from '../../../common/email';
 import {
@@ -57,6 +57,8 @@ export type HandOver = {
   failedCharge: StaleHold | null;
   nextBidId: BidId;
 };
+
+export type LeaseState = { status: AuctionStatus; outcome: AuctionOutcome; settlementClaimedAt: Date | null };
 
 export type HandOverResult = 'handed_over' | 'conflict' | 'candidate_unavailable';
 
@@ -179,6 +181,20 @@ export class SettleAuctionsUsecaseDb {
     });
 
     return claimed.count === 1;
+  }
+
+  async releaseLease(auctionId: AuctionId): Promise<void> {
+    await this.prisma.auction.updateMany({
+      where: { id: auctionId, status: 'CLOSED', outcome: 'PAYMENT_PENDING' },
+      data: { settlementClaimedAt: null },
+    });
+  }
+
+  findLeaseState(auctionId: AuctionId): Promise<LeaseState | null> {
+    return this.prisma.auction.findUnique({
+      where: { id: auctionId },
+      select: { status: true, outcome: true, settlementClaimedAt: true },
+    });
   }
 
   async loadSettlement(auctionId: AuctionId): Promise<Settlement | null> {

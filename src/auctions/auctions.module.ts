@@ -14,6 +14,7 @@ import { OpenAuctionsModule } from './usecases/open-auctions/open-auctions.modul
 import { PayoutAuctionsModule } from './usecases/payout-auctions/payout-auctions.module';
 import { ReconcilePaymentsModule } from './usecases/reconcile-payments/reconcile-payments.module';
 import { ResolvePaymentActionsModule } from './usecases/resolve-payment-actions/resolve-payment-actions.module';
+import { ResolveStuckSettlementModule } from './usecases/resolve-stuck-settlement/resolve-stuck-settlement.module';
 import { SettleAuctionsModule } from './usecases/settle-auctions/settle-auctions.module';
 
 @Module({
@@ -23,6 +24,7 @@ import { SettleAuctionsModule } from './usecases/settle-auctions/settle-auctions
     OpenAuctionsModule,
     CloseAuctionsModule,
     SettleAuctionsModule,
+    ResolveStuckSettlementModule,
     ResolvePaymentActionsModule,
     OpenPaymentRecoveryModule,
     PayoutAuctionsModule,
