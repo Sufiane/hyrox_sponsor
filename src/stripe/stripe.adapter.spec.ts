@@ -14,7 +14,12 @@ import {
   stripeTransferId,
 } from '../common/stripe-ids';
 import type { EnvironmentVariables } from '../config/env.validation';
-import { StripeMisconfiguredError, StripeRejectedError, StripeUnavailableError } from '../common/stripe-errors';
+import {
+  StripeIdempotencyConflictError,
+  StripeMisconfiguredError,
+  StripeRejectedError,
+  StripeUnavailableError,
+} from '../common/stripe-errors';
 import { PAYOUT_SCHEDULE, STRIPE_API_VERSION, StripeAdapter } from './stripe.adapter';
 
 const mocks = vi.hoisted(() => ({
@@ -1185,18 +1190,29 @@ describe('StripeAdapter', () => {
       });
     });
 
-    describe.each([['StripeCardError'], ['StripeInvalidRequestError'], ['StripeIdempotencyError']])(
-      'when stripe fails with %s',
-      (type) => {
-        beforeEach(() => {
-          sdkMethod.mockRejectedValue(stripeFailure(type));
-        });
+    describe.each([['StripeCardError'], ['StripeInvalidRequestError']])('when stripe fails with %s', (type) => {
+      beforeEach(() => {
+        sdkMethod.mockRejectedValue(stripeFailure(type));
+      });
 
-        it('maps to stripe_request_rejected', async () => {
-          await expect(invoke(adapter)).rejects.toBeInstanceOf(StripeRejectedError);
-        });
-      },
-    );
+      it('maps to stripe_request_rejected', async () => {
+        await expect(invoke(adapter)).rejects.toBeInstanceOf(StripeRejectedError);
+      });
+    });
+
+    describe('when stripe fails with StripeIdempotencyError', () => {
+      beforeEach(() => {
+        sdkMethod.mockRejectedValue(stripeFailure('StripeIdempotencyError'));
+      });
+
+      it('maps to stripe_idempotency_conflict', async () => {
+        await expect(invoke(adapter)).rejects.toBeInstanceOf(StripeIdempotencyConflictError);
+      });
+
+      it('is not a plain rejected error', async () => {
+        await expect(invoke(adapter)).rejects.not.toBeInstanceOf(StripeRejectedError);
+      });
+    });
 
     describe('when a non-stripe error is thrown', () => {
       beforeEach(() => {
@@ -1615,6 +1631,16 @@ describe('StripeAdapter', () => {
           outcome: 'payment_method_unusable',
           reason: 'resource_missing',
         });
+      });
+    });
+
+    describe('when the idempotency key was reused with different parameters', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsCreate.mockRejectedValue(stripeFailure('StripeIdempotencyError'));
+      });
+
+      it('throws stripe_idempotency_conflict', async () => {
+        await expect(adapter.chargeSavedCard(input)).rejects.toBeInstanceOf(StripeIdempotencyConflictError);
       });
     });
 

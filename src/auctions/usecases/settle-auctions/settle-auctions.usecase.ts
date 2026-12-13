@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AuctionId } from '../../../common/ids';
-import { StripeRejectedError } from '../../../common/stripe-errors';
+import { StripeIdempotencyConflictError } from '../../../common/stripe-errors';
 import type { StripePaymentIntentId } from '../../../common/stripe-ids';
 import type { EnvironmentVariables } from '../../../config/env.validation';
 import { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
@@ -386,7 +386,7 @@ export class SettleAuctionsUsecase {
         bidderId: winner.bidderId,
       });
     } catch (error) {
-      if (error instanceof StripeRejectedError) {
+      if (error instanceof StripeIdempotencyConflictError) {
         this.logger.error(
           `Auction ${settlement.auctionId} bid ${winner.bidId} close charge rejected: the idempotency key was already used with a different card, which card pinning should make unreachable (pre-deploy window or pin bug)`,
         );
