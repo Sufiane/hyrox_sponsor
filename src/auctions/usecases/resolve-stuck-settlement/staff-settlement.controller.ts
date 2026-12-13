@@ -1,7 +1,8 @@
-import { Controller, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import type { StaffId } from '../../../common/ids';
 import { CurrentStaffId } from '../../../staff-auth/current-staff-id.decorator';
 import { StaffGuard } from '../../../staff-auth/staff.guard';
+import { AdoptChargeDto } from './dto/adopt-charge.dto';
 import { SettlementParamsDto } from './dto/settlement-params.dto';
 import { ResolveStuckSettlementUsecase } from './resolve-stuck-settlement.usecase';
 
@@ -14,5 +15,15 @@ export class StaffSettlementController {
   @HttpCode(204)
   failPayment(@CurrentStaffId() staffId: StaffId, @Param() params: SettlementParamsDto): Promise<void> {
     return this.usecase.fail(params.auctionId, staffId, new Date());
+  }
+
+  @Post(':auctionId/adopt-charge')
+  @HttpCode(204)
+  adoptCharge(
+    @CurrentStaffId() staffId: StaffId,
+    @Param() params: SettlementParamsDto,
+    @Body() body: AdoptChargeDto,
+  ): Promise<void> {
+    return this.usecase.adopt(params.auctionId, body.paymentIntentId, staffId, new Date());
   }
 }
