@@ -121,4 +121,40 @@ describe('createBidderApi', () => {
       });
     });
   });
+
+  describe('requestRecovery', () => {
+    describe('when the server accepts', () => {
+      beforeEach(() => {
+        fetchImpl.mockResolvedValue(jsonResponse({ status: 'recovery_pending' }, 202));
+      });
+
+      it('posts the email without a token header', async () => {
+        await createBidderApi('http://api.test', fetchImpl).requestRecovery('guest@example.com');
+
+        expect(fetchImpl).toHaveBeenCalledWith('http://api.test/bidders/recovery-requests', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: 'guest@example.com' }),
+        });
+      });
+
+      it('returns the parsed body', async () => {
+        await expect(
+          createBidderApi('http://api.test', fetchImpl).requestRecovery('guest@example.com'),
+        ).resolves.toEqual({ ok: true, value: { status: 'recovery_pending' } });
+      });
+    });
+
+    describe('when the server throttles', () => {
+      beforeEach(() => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'ThrottlerException: Too Many Requests' }, 429));
+      });
+
+      it('returns the status', async () => {
+        await expect(
+          createBidderApi('http://api.test', fetchImpl).requestRecovery('guest@example.com'),
+        ).resolves.toMatchObject({ ok: false, status: 429 });
+      });
+    });
+  });
 });
