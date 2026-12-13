@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { AuctionOutcome, DisputeStatus } from '@prisma/client';
-import type { AuctionId, BidId, DisputeId } from '../../../common/ids';
-import { auctionId, bidId, disputeId } from '../../../common/ids';
+import type { AthleteId, AuctionId, BidId, DisputeId } from '../../../common/ids';
+import { athleteId, auctionId, bidId, disputeId } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
 import type { SponsorshipProofStatusCode } from '../../../common/sponsorship-proof-status';
+import { STRIKE_REASON } from '../../../common/strike-reason';
 import {
   stripePaymentIntentId,
   stripeTransferId,
@@ -11,11 +12,13 @@ import {
   type StripeTransferId,
 } from '../../../common/stripe-ids';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { recordStrike } from '../../../trust/strike-recorder.db';
 
 export type ResolveContext = {
   disputeId: DisputeId;
   status: DisputeStatus;
   auctionId: AuctionId;
+  athleteId: AthleteId;
   outcome: AuctionOutcome;
   transferId: StripeTransferId | null;
   wonBid: { bidId: BidId; amountCents: Cents } | null;
@@ -27,6 +30,7 @@ export type ResolveContext = {
 export type RefundInput = {
   disputeId: DisputeId;
   auctionId: AuctionId;
+  athleteId: AthleteId;
   bidId: BidId;
   paymentIntentId: StripePaymentIntentId;
   amountCents: Cents;
@@ -42,6 +46,8 @@ export type UpholdInput = {
   resolutionNotes: string | null;
   at: Date;
 };
+
+export type RefundOutcome = { resolved: true; newlyBanned: boolean } | { resolved: false };
 
 export type ResolvedOutcome = { resolved: true } | { resolved: false; blocked?: boolean };
 
@@ -65,6 +71,7 @@ export class ResolveDisputeUsecaseDb {
         auction: {
           select: {
             outcome: true,
+            raceEntry: { select: { athleteId: true } },
             stripeTransferId: true,
             bids: {
               where: { status: 'WON' },
@@ -99,6 +106,7 @@ export class ResolveDisputeUsecaseDb {
       disputeId: disputeId(dispute.id),
       status: dispute.status,
       auctionId: auctionId(dispute.auctionId),
+      athleteId: athleteId(dispute.auction.raceEntry.athleteId),
       outcome: dispute.auction.outcome,
       transferId: dispute.auction.stripeTransferId == null ? null : stripeTransferId(dispute.auction.stripeTransferId),
       wonBid:
@@ -115,9 +123,9 @@ export class ResolveDisputeUsecaseDb {
     };
   }
 
-  async refund(input: RefundInput): Promise<ResolvedOutcome> {
+  async refund(input: RefundInput): Promise<RefundOutcome> {
     try {
-      await this.prisma.$transaction(async (tx): Promise<void> => {
+      return await this.prisma.$transaction(async (tx): Promise<RefundOutcome> => {
         const dispute = await tx.dispute.updateMany({
           where: { id: input.disputeId, status: { in: ACTIONABLE_STATUSES } },
           data: { status: 'RESOLVED_REFUND', resolutionNotes: input.resolutionNotes, resolvedAt: input.at },
@@ -147,9 +155,15 @@ export class ResolveDisputeUsecaseDb {
         if (auction.count !== 1) {
           throw new ResolveMissed();
         }
-      });
 
-      return { resolved: true };
+        const strike = await recordStrike(tx, {
+          athleteId: input.athleteId,
+          auctionId: input.auctionId,
+          reason: STRIKE_REASON.DISPUTE_REFUNDED,
+        });
+
+        return { resolved: true, newlyBanned: strike.newlyBanned };
+      });
     } catch (error) {
       if (error instanceof ResolveMissed) {
         return { resolved: false };

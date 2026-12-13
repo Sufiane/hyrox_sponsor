@@ -82,6 +82,7 @@ export class ResolveDisputeUsecase {
     const outcome = await this.db.refund({
       disputeId,
       auctionId: context.auctionId,
+      athleteId: context.athleteId,
       bidId: context.wonBid.bidId,
       paymentIntentId: context.captured.paymentIntentId,
       amountCents: context.captured.amountCents,
@@ -91,6 +92,12 @@ export class ResolveDisputeUsecase {
 
     if (outcome.resolved) {
       this.logger.log(`Dispute ${disputeId} resolved with a refund on auction ${context.auctionId}`);
+
+      if (outcome.newlyBanned) {
+        this.logger.warn(
+          `Athlete ${context.athleteId} was banned by the refunded dispute ${disputeId} on auction ${context.auctionId}`,
+        );
+      }
 
       return;
     }

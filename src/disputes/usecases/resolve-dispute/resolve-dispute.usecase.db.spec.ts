@@ -1,10 +1,14 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
-import type { AuctionId, BidId, DisputeId } from '../../../common/ids';
+import { athleteId, type AuctionId, type BidId, type DisputeId } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import type { PrismaService } from '../../../prisma/prisma.service';
+import { recordStrike } from '../../../trust/strike-recorder.db';
 import { ResolveDisputeUsecaseDb } from './resolve-dispute.usecase.db';
 
+vi.mock('../../../trust/strike-recorder.db', () => ({ recordStrike: vi.fn() }));
+
+const athleteIdValue = athleteId('athlete-1');
 const disputeIdValue = 'dispute-1' as DisputeId;
 const auctionIdValue = 'auction-1' as AuctionId;
 const bidIdValue = 'bid-1' as BidId;
@@ -37,6 +41,7 @@ describe('ResolveDisputeUsecaseDb', () => {
           auctionId: auctionIdValue,
           auction: {
             outcome: 'DISPUTED',
+            raceEntry: { athleteId: athleteIdValue },
             stripeTransferId: null,
             bids: [
               {
@@ -53,6 +58,7 @@ describe('ResolveDisputeUsecaseDb', () => {
           disputeId: disputeIdValue,
           status: 'OPEN',
           auctionId: auctionIdValue,
+          athleteId: athleteIdValue,
           outcome: 'DISPUTED',
           transferId: null,
           wonBid: { bidId: bidIdValue, amountCents: 15_000 },
@@ -71,6 +77,7 @@ describe('ResolveDisputeUsecaseDb', () => {
           auctionId: auctionIdValue,
           auction: {
             outcome: 'DISPUTED',
+            raceEntry: { athleteId: athleteIdValue },
             stripeTransferId: null,
             bids: [
               {
@@ -102,7 +109,13 @@ describe('ResolveDisputeUsecaseDb', () => {
           id: disputeIdValue,
           status: 'OPEN',
           auctionId: auctionIdValue,
-          auction: { outcome: 'DISPUTED', stripeTransferId: 'tr_123', bids: [], sponsorshipProof: null },
+          auction: {
+            outcome: 'DISPUTED',
+            raceEntry: { athleteId: athleteIdValue },
+            stripeTransferId: 'tr_123',
+            bids: [],
+            sponsorshipProof: null,
+          },
         } as never);
 
         const found = await db.findResolveContext(disputeIdValue);
@@ -119,6 +132,7 @@ describe('ResolveDisputeUsecaseDb', () => {
     const input = {
       disputeId: disputeIdValue,
       auctionId: auctionIdValue,
+      athleteId: athleteIdValue,
       bidId: bidIdValue,
       paymentIntentId: stripePaymentIntentId('pi_123'),
       amountCents: capturedAmount,
@@ -130,6 +144,8 @@ describe('ResolveDisputeUsecaseDb', () => {
       prisma.$transaction.mockImplementation((callback: unknown) =>
         (callback as (tx: unknown) => Promise<unknown>)(prisma),
       );
+      vi.mocked(recordStrike).mockReset();
+      vi.mocked(recordStrike).mockResolvedValue({ recorded: true, activeCount: 1, newlyBanned: false });
     });
 
     describe('when all three writes match', () => {
@@ -139,8 +155,46 @@ describe('ResolveDisputeUsecaseDb', () => {
         prisma.auction.updateMany.mockResolvedValue({ count: 1 });
       });
 
-      it('returns resolved', async () => {
-        await expect(db.refund(input)).resolves.toEqual({ resolved: true });
+      it('returns resolved without a new ban', async () => {
+        await expect(db.refund(input)).resolves.toEqual({ resolved: true, newlyBanned: false });
+      });
+
+      it('records the dispute_refunded strike through the recorder in the same transaction', async () => {
+        await db.refund(input);
+
+        expect(recordStrike).toHaveBeenCalledWith(prisma, {
+          athleteId: athleteIdValue,
+          auctionId: auctionIdValue,
+          reason: 'dispute_refunded',
+        });
+      });
+
+      it('records the strike after the auction flip', async () => {
+        await db.refund(input);
+
+        expect(prisma.auction.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+          vi.mocked(recordStrike).mock.invocationCallOrder[0],
+        );
+      });
+
+      describe('when the strike bans the athlete', () => {
+        beforeEach(() => {
+          vi.mocked(recordStrike).mockResolvedValue({ recorded: true, activeCount: 3, newlyBanned: true });
+        });
+
+        it('returns resolved with the new ban', async () => {
+          await expect(db.refund(input)).resolves.toEqual({ resolved: true, newlyBanned: true });
+        });
+      });
+
+      describe('when the recorder throws', () => {
+        beforeEach(() => {
+          vi.mocked(recordStrike).mockRejectedValue(new Error('athlete_not_found'));
+        });
+
+        it('rejects so the transaction rolls back', async () => {
+          await expect(db.refund(input)).rejects.toThrow('athlete_not_found');
+        });
       });
 
       it('resolves the dispute with the notes and timestamp', async () => {
@@ -178,6 +232,7 @@ describe('ResolveDisputeUsecaseDb', () => {
         await expect(db.refund(input)).resolves.toEqual({ resolved: false });
         expect(prisma.escrowTransaction.createMany).not.toHaveBeenCalled();
         expect(prisma.auction.updateMany).not.toHaveBeenCalled();
+        expect(recordStrike).not.toHaveBeenCalled();
       });
     });
 
@@ -188,6 +243,7 @@ describe('ResolveDisputeUsecaseDb', () => {
         prisma.auction.updateMany.mockResolvedValue({ count: 0 });
 
         await expect(db.refund(input)).resolves.toEqual({ resolved: false });
+        expect(recordStrike).not.toHaveBeenCalled();
       });
     });
 
@@ -215,6 +271,7 @@ describe('ResolveDisputeUsecaseDb', () => {
         (callback as (tx: unknown) => Promise<unknown>)(prisma),
       );
       prisma.escrowTransaction.count.mockResolvedValue(0);
+      vi.mocked(recordStrike).mockReset();
     });
 
     describe('when both writes match', () => {
@@ -238,6 +295,7 @@ describe('ResolveDisputeUsecaseDb', () => {
           data: { outcome: 'PROOF_APPROVED' },
         });
         expect(prisma.escrowTransaction.createMany).not.toHaveBeenCalled();
+        expect(recordStrike).not.toHaveBeenCalled();
       });
     });
 
