@@ -82,7 +82,7 @@ Two staff endpoints under `@Controller('staff/settlements')` with `@UseGuards(St
 Safety rules (this is the money-sensitive part):
 
 1. **Live re-check, never trust the database.** Each action loads the settlement, calls `findCloseCharges` again, and classifies the picked charge with the same pure function settlement uses (extracted in S3a to `earlier-charge.ts`: `classifyEarlierCharge`).
-2. **fail-payment is allowed only when the classification is `needs_staff`** (unadoptable). If the charge is `processing` the answer is 409 `charge_still_processing`. If it is adoptable it is 409 `charge_adoptable` (the job will pick it up; staff must not fail a paid bid). No earlier charge found: 409 `no_earlier_charge`.
+2. **fail-payment is allowed only when the classification is `needs_staff`** (unadoptable). If the charge is `processing` the answer is 409 `charge_still_processing`. If it is adoptable it is 409 `charge_not_failable` (the job will pick it up; staff must not fail a paid bid). No earlier charge found: 409 `no_earlier_charge`.
 3. **adopt-charge is allowed only when** the supplied id equals the picked charge, status `succeeded`, amount equals the winning bid, `refundedCents === 0`. The `disputed` flag is the one check it overrides. Anything else is 409 `charge_not_adoptable`.
 4. **Lease.** The action takes the settlement lease (`claim`) so it cannot run beside the job. If held: 409 `settlement_busy`; staff retry in a minute.
 5. **Outcome gate.** Auction must be `CLOSED` and `PAYMENT_PENDING`; otherwise 409 `settlement_not_waiting`. Unknown id: 404 `auction_not_found`.

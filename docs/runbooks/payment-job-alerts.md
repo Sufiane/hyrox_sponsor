@@ -45,7 +45,46 @@ FROM auctions WHERE id IN ('<id>');
 2. Search for `settlement_earlier_charge_unadoptable` and `payment_reconciliation_duplicate_charge` for that auction.
 3. In Stripe, list PaymentIntents for the bidder's customer and compare with the auction.
 4. A retry runs automatically every 5 min once the lease lapses. Wait for it unless an earlier charge is unadoptable.
-5. Never edit the outcome by hand without checking Stripe first. Escalate to engineering for unadoptable or duplicate charges.
+5. Never edit the outcome by hand without checking Stripe first. Escalate to engineering for duplicate charges.
+
+#### Settlement waiting on an earlier charge
+
+List waiting auctions:
+
+```sql
+SELECT id, close_at, settlement_attempts, settlement_claimed_at
+FROM auctions
+WHERE outcome = 'PAYMENT_PENDING' AND settlement_attempts >= 1
+ORDER BY close_at;
+```
+
+Check Stripe for money held on the intent named in the log, then pick the action:
+
+| Earlier charge in Stripe | Action |
+|---|---|
+| `processing` | Wait. The deadline (72 hours after the charge was created, or race start if sooner) fails the bid. |
+| Refunded, lost dispute, other amount | `fail-payment` |
+| Won dispute, funds back with us, otherwise sound | `adopt-charge` |
+| Open dispute | Wait for the deadline, or `fail-payment` to drop the bidder now |
+
+```bash
+curl -X POST "$API/staff/settlements/<auctionId>/fail-payment" -H "Authorization: Bearer $STAFF_TOKEN"
+curl -X POST "$API/staff/settlements/<auctionId>/adopt-charge" -H "Authorization: Bearer $STAFF_TOKEN" \
+  -H "Content-Type: application/json" -d '{"paymentIntentId":"pi_..."}'
+```
+
+Both return 204. 409 codes:
+
+| Code | Meaning |
+|---|---|
+| `settlement_not_waiting` | Auction is no longer `CLOSED` and `PAYMENT_PENDING`, or another writer settled it first |
+| `settlement_busy` | The settle job holds the lease. Retry in a few minutes |
+| `no_earlier_charge` | No earlier close charge found for the winner |
+| `charge_still_processing` | Charge is `processing`. Wait |
+| `charge_not_failable` | The job handles this charge itself (adoptable or needs authentication) |
+| `charge_not_adoptable` | Supplied id is not the earlier charge, or it is not a succeeded, same-amount, unrefunded payment |
+
+Each action logs `settlement_staff_action` with the staff id.
 
 ### Payout (`payout_stuck`, `payout_attempts_high`)
 
@@ -66,7 +105,7 @@ Kept as-is so existing searches keep working.
 | `Auction <id> expiry deferred` | error | Transient expiry or refund failure, retried after lease. |
 | `proof reminder deferred` | error | Athlete reminder email failed, retried. |
 | `payout blocked` | error | Athlete not eligible (email or Connect). Resolves when they finish. |
-| `settlement_earlier_charge_unadoptable` | error | An earlier close charge cannot be reused (other amount, refunded, disputed, unexpected status). Auction stays `PAYMENT_PENDING` and waits until the earlier-charge deadline (72 hours after the charge was created, or the race start if sooner). A staff exit arrives in S3. Check Stripe, escalate. |
+| `settlement_earlier_charge_unadoptable` | error | An earlier close charge cannot be reused (other amount, refunded, disputed, unexpected status). Auction stays `PAYMENT_PENDING` and waits until the earlier-charge deadline (72 hours after the charge was created, or the race start if sooner). Staff exit: `fail-payment` or `adopt-charge`. Check Stripe, escalate. |
 | `settlement_close_charge_processing` | warn | A close charge is still `processing` at Stripe. Expected to clear in minutes. Page only through `settlement_stuck`. |
 | `settlement_earlier_charge_wait_expired` | error | The wait on an earlier close charge ran out and the bid was failed without recording a FAILED escrow row. Check Stripe for money held on the intent in the log (refund or release it), then confirm the runner-up or failed outcome. |
 | `payment_reconciliation_duplicate_charge` | error | More than one unrefunded succeeded close charge for a bid. Nothing refunded automatically. Refund the extra manually in Stripe, escalate. |
