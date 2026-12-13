@@ -62,4 +62,45 @@ describe('TrustScoreService', () => {
       });
     });
   });
+
+  describe('getPublicForAthlete', () => {
+    describe('when the athlete does not exist', () => {
+      it('throws athlete_not_found', async () => {
+        db.loadSignals.mockResolvedValue(null);
+
+        await expect(service.getPublicForAthlete(id)).rejects.toThrow(new NotFoundError('athlete_not_found'));
+      });
+    });
+
+    describe('when the athlete has strikes', () => {
+      it('returns only score and band', async () => {
+        db.loadSignals.mockResolvedValue({
+          isBanned: false,
+          verifiedEntries: 1,
+          verifiedResults: 0,
+          completedSponsorships: 0,
+          activeStrikes: 1,
+        });
+
+        const result = await service.getPublicForAthlete(id);
+
+        expect(Object.keys(result).sort()).toEqual(['band', 'score']);
+        expect(result).toEqual({ score: 35, band: 'building' });
+      });
+    });
+
+    describe('when the athlete is banned', () => {
+      it('returns score 0 and band low', async () => {
+        db.loadSignals.mockResolvedValue({
+          isBanned: true,
+          verifiedEntries: 3,
+          verifiedResults: 0,
+          completedSponsorships: 0,
+          activeStrikes: 0,
+        });
+
+        await expect(service.getPublicForAthlete(id)).resolves.toEqual({ score: 0, band: 'low' });
+      });
+    });
+  });
 });

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { NotFoundError } from '../common/domain-error';
 import type { AthleteId } from '../common/ids';
 import type { AthleteTrust } from './dto/athlete-trust-response';
+import type { PublicAthleteTrust } from './dto/public-athlete-trust-response';
 import { bandFor, computeTrustScore } from './trust-score-policy';
 import { TrustSignalsDb } from './trust-signals.db';
 
@@ -11,7 +12,17 @@ export class TrustScoreService {
 
   constructor(private readonly signalsDb: TrustSignalsDb) {}
 
-  async getForAthlete(athleteId: AthleteId): Promise<AthleteTrust> {
+  getForAthlete(athleteId: AthleteId): Promise<AthleteTrust> {
+    return this.compute(athleteId);
+  }
+
+  async getPublicForAthlete(athleteId: AthleteId): Promise<PublicAthleteTrust> {
+    const trust = await this.compute(athleteId);
+
+    return { score: trust.score, band: trust.band };
+  }
+
+  private async compute(athleteId: AthleteId): Promise<AthleteTrust> {
     const signals = await this.signalsDb.loadSignals(athleteId);
 
     if (signals == null) {
