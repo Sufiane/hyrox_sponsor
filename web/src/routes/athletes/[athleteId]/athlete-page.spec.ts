@@ -1,0 +1,74 @@
+import { render, screen } from '@testing-library/svelte';
+import type { AthleteProfile } from '../../../lib/athletes/athlete-profile-api.ts';
+import AthletePage from './+page.svelte';
+
+const DATA: AthleteProfile = {
+  displayName: 'Sam K.',
+  trust: { score: 65, band: 'good' },
+  lifetimeSponsorshipCents: 1_250_000,
+  entriesTruncated: false,
+  entries: [],
+};
+
+describe('athlete public profile page', () => {
+  beforeEach(() => {
+    render(AthletePage, { data: DATA });
+  });
+
+  it('asks search engines not to index the page', () => {
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+  });
+
+  it('sets the title from the display name', () => {
+    expect(document.title).toBe('Sam K. on Hyrox Sponsor');
+  });
+
+  it('shows name, sponsorship total and race history heading', () => {
+    expect(screen.getByRole('heading', { level: 1, name: 'Sam K.' })).toBeInTheDocument();
+    expect(screen.getByText('$12,500')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Race history' })).toBeInTheDocument();
+  });
+});
+
+describe('athlete public profile page with race entries', () => {
+  const BASE_ENTRY = {
+    raceId: 'race-1',
+    raceName: 'Hyrox Berlin',
+    location: 'Berlin',
+    date: '2025-01-18T09:00:00.000Z',
+    timezone: 'Europe/Berlin',
+    division: 'SINGLE_OPEN_MEN',
+    result: null,
+  };
+
+  beforeEach(() => {
+    render(AthletePage, {
+      data: {
+        ...DATA,
+        entries: [
+          { ...BASE_ENTRY, result: { finishTimeSeconds: 4321, verified: true } },
+          {
+            ...BASE_ENTRY,
+            raceId: 'race-2',
+            raceName: 'Hyrox Paris',
+            result: { finishTimeSeconds: 5400, verified: false },
+          },
+          { ...BASE_ENTRY, raceId: 'race-3', raceName: 'Hyrox Tokyo', date: '2999-01-01T09:00:00.000Z' },
+        ],
+      },
+    });
+  });
+
+  it('shows the sponsorship total', () => {
+    expect(screen.getByText('$12,500')).toBeInTheDocument();
+  });
+
+  it('shows each race with its result state', () => {
+    expect(screen.getByRole('link', { name: 'Hyrox Berlin' })).toBeInTheDocument();
+    expect(screen.getByText('1:12:01')).toBeInTheDocument();
+    expect(screen.getByText(/Verified/)).toBeInTheDocument();
+    expect(screen.getByText('1:30:00')).toBeInTheDocument();
+    expect(screen.getByText(/Unverified/)).toBeInTheDocument();
+    expect(screen.getByText('Upcoming')).toBeInTheDocument();
+  });
+});
