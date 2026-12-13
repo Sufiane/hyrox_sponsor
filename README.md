@@ -79,6 +79,8 @@ npm run staff -- deactivate --email jane@example.com
 | `POST /staff/auth/refresh` | refresh token in body (10/min/IP) | 200 `{ accessToken, refreshToken, expiresIn }` (rotates, reuse revokes all) |
 | `POST /staff/auth/logout` | refresh token in body | 204 |
 | `GET /staff/auth/me` | `Authorization: Bearer <staff access jwt>` | 200 `{ id, name, email }` |
+| `POST /staff/settlements/:auctionId/fail-payment` | staff access jwt | 204 (fails a bid stuck on an unadoptable earlier charge) |
+| `POST /staff/settlements/:auctionId/adopt-charge` | staff access jwt, body `{ paymentIntentId }` | 204 (adopts a verified earlier charge) |
 
 Access token 15 min, refresh token 7 days. Staff-only controllers live under `/staff/*`, use `@UseGuards(StaffGuard)` and receive the reviewer via `@CurrentStaffId()`. Athlete and staff tokens are not interchangeable.
 
