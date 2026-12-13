@@ -20,6 +20,9 @@
       {#if session.athlete != null}
         <p class="text-sm font-medium">{session.athlete.name}</p>
         <p class="text-sm text-slate-700">{session.athlete.email}</p>
+        <p class="text-sm">
+          <a class="underline" href={`/athletes/${encodeURIComponent(session.athlete.id)}`}>View public profile</a>
+        </p>
       {/if}
     </header>
 
