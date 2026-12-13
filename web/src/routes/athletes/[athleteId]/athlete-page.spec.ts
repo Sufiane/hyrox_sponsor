@@ -2,6 +2,13 @@ import { render, screen } from '@testing-library/svelte';
 import type { AthleteProfile } from '../../../lib/athletes/athlete-profile-api.ts';
 import AthletePage from './+page.svelte';
 
+vi.mock('$app/state', () => ({
+  page: {
+    url: new URL('https://hyrox.example/athletes/ath_1?division=x#top'),
+    params: { athleteId: 'ath_1' },
+  },
+}));
+
 const DATA: AthleteProfile = {
   displayName: 'Sam K.',
   trust: { score: 65, band: 'good' },
@@ -27,6 +34,28 @@ describe('athlete public profile page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Sam K.' })).toBeInTheDocument();
     expect(screen.getByText('$12,500')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Race history' })).toBeInTheDocument();
+  });
+});
+
+describe('athlete public profile page sharing', () => {
+  beforeEach(() => {
+    render(AthletePage, { data: DATA });
+  });
+
+  it('shows a share button', () => {
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+  });
+
+  it('sets open graph tags from the route id without query or hash', () => {
+    const content = (property: string): string | null =>
+      document.head.querySelector(`meta[property="${property}"]`)?.getAttribute('content') ?? null;
+
+    expect(content('og:title')).toBe('Sam K. on Hyrox Sponsor');
+    expect(content('og:description')).toBe(
+      "Sponsor Sam K.'s Hyrox race on Hyrox Sponsor. See their verified results and trust score.",
+    );
+    expect(content('og:url')).toBe('https://hyrox.example/athletes/ath_1');
+    expect(content('og:type')).toBe('website');
   });
 });
 
