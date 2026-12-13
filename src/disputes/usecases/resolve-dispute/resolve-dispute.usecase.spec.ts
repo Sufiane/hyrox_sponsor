@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import { type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { ConflictError, InvalidValueError, NotFoundError } from '../../../common/domain-error';
-import type { AuctionId, BidId, DisputeId } from '../../../common/ids';
+import { athleteId, type AuctionId, type BidId, type DisputeId } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
 import { stripePaymentIntentId, stripeTransferId } from '../../../common/stripe-ids';
 import { StripeGateway } from '../../../stripe/stripe-gateway';
@@ -11,6 +11,7 @@ import type { ResolveDisputeInput } from './resolve-dispute-input';
 import { ResolveDisputeUsecase } from './resolve-dispute.usecase';
 import { ResolveDisputeUsecaseDb, type ResolveContext } from './resolve-dispute.usecase.db';
 
+const athleteIdValue = athleteId('athlete-1');
 const disputeIdValue = 'dispute-1' as DisputeId;
 const auctionIdValue = 'auction-1' as AuctionId;
 const bidIdValue = 'bid-1' as BidId;
@@ -22,6 +23,7 @@ function context(overrides: Partial<ResolveContext> = {}): ResolveContext {
     disputeId: disputeIdValue,
     status: 'OPEN',
     auctionId: auctionIdValue,
+    athleteId: athleteIdValue,
     outcome: 'DISPUTED',
     transferId: null,
     wonBid: { bidId: bidIdValue, amountCents: capturedAmount },
@@ -55,7 +57,7 @@ describe('ResolveDisputeUsecase', () => {
     db.findResolveContext.mockResolvedValue(context());
     stripe.createRefund.mockResolvedValue(undefined);
     stripe.hasRefund.mockResolvedValue(false);
-    db.refund.mockResolvedValue({ resolved: true });
+    db.refund.mockResolvedValue({ resolved: true, newlyBanned: false });
     db.uphold.mockResolvedValue({ resolved: true });
   });
 
@@ -117,6 +119,7 @@ describe('ResolveDisputeUsecase', () => {
       expect(refundArgs).toMatchObject({
         disputeId: disputeIdValue,
         auctionId: auctionIdValue,
+        athleteId: athleteIdValue,
         bidId: bidIdValue,
         paymentIntentId: stripePaymentIntentId('pi_123'),
         amountCents: 15_000,
@@ -129,6 +132,27 @@ describe('ResolveDisputeUsecase', () => {
 
       expect(stripeOrder).toBeLessThan(refundOrder);
       expect(stripeArgs).toBeDefined();
+    });
+
+    describe('when the refund strike bans the athlete', () => {
+      beforeEach(() => {
+        db.refund.mockResolvedValue({ resolved: true, newlyBanned: true });
+      });
+
+      it('logs a warning naming the athlete and the auction', async () => {
+        await usecase.execute(base);
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('athlete-1'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('auction-1'));
+      });
+    });
+
+    describe('when the refund strike does not ban the athlete', () => {
+      it('logs no warning', async () => {
+        await usecase.execute(base);
+
+        expect(warn).not.toHaveBeenCalled();
+      });
     });
 
     it('trims the resolution notes before the db write', async () => {
