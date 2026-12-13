@@ -70,7 +70,7 @@ describe('ExpireProofsUsecase', () => {
     db.findExpirable.mockResolvedValueOnce([target()]).mockResolvedValue([]);
     db.claim.mockResolvedValue(true);
     db.loadExpireTarget.mockResolvedValue(target());
-    db.markExpired.mockResolvedValue(true);
+    db.markExpired.mockResolvedValue({ moved: true, newlyBanned: false });
     stripe.refundPaymentIntent.mockResolvedValue({ outcome: 'refunded' });
   });
 
@@ -338,13 +338,57 @@ describe('ExpireProofsUsecase', () => {
 
   describe('when another writer expired the auction first', () => {
     beforeEach(() => {
-      db.markExpired.mockResolvedValue(false);
+      db.markExpired.mockResolvedValue({ moved: false });
     });
 
     it('counts nothing and skips the notification', async () => {
       await expect(usecase.execute(now)).resolves.toEqual({ remindersSent: 0, forfeited: 0, deferred: 0 });
 
       expect(notifier.notifyRefund).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the expiry bans the athlete', () => {
+    let warn: MockInstance;
+
+    beforeEach(() => {
+      warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      db.markExpired.mockResolvedValue({ moved: true, newlyBanned: true });
+    });
+
+    afterEach(() => {
+      warn.mockRestore();
+    });
+
+    it('logs a warning with the athlete id', async () => {
+      await usecase.execute(now);
+
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('athlete-1'));
+    });
+
+    it('still notifies the refund and counts it forfeited', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ remindersSent: 0, forfeited: 1, deferred: 0 });
+
+      expect(notifier.notifyRefund).toHaveBeenCalled();
+    });
+  });
+
+  describe('when the expiry does not ban the athlete', () => {
+    let warn: MockInstance;
+
+    beforeEach(() => {
+      warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      db.markExpired.mockResolvedValue({ moved: true, newlyBanned: false });
+    });
+
+    afterEach(() => {
+      warn.mockRestore();
+    });
+
+    it('does not log a ban warning', async () => {
+      await usecase.execute(now);
+
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 

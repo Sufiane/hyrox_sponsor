@@ -12,8 +12,10 @@ import {
   type BidderId,
 } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
+import { STRIKE_REASON } from '../../../common/strike-reason';
 import { stripePaymentIntentId, type StripePaymentIntentId } from '../../../common/stripe-ids';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { recordStrike } from '../../../trust/strike-recorder.db';
 
 export type ExpireAthlete = { athleteId: AthleteId; name: string; email: NormalizedEmail };
 
@@ -38,6 +40,8 @@ export type RemindTarget = {
   proofDeadlineAt: Date;
   athlete: ExpireAthlete;
 };
+
+export type MarkExpiredResult = { moved: false } | { moved: true; newlyBanned: boolean };
 
 export type MarkExpiredInput = {
   auctionId: AuctionId;
@@ -174,8 +178,8 @@ export class ExpireProofsUsecaseDb {
     return claimed.count === 1;
   }
 
-  markExpired(input: MarkExpiredInput): Promise<boolean> {
-    return this.prisma.$transaction(async (tx): Promise<boolean> => {
+  markExpired(input: MarkExpiredInput): Promise<MarkExpiredResult> {
+    return this.prisma.$transaction(async (tx): Promise<MarkExpiredResult> => {
       const moved = await tx.auction.updateMany({
         where: {
           id: input.auctionId,
@@ -191,7 +195,7 @@ export class ExpireProofsUsecaseDb {
       });
 
       if (moved.count !== 1) {
-        return false;
+        return { moved: false };
       }
 
       if (input.refund !== null) {
@@ -208,15 +212,13 @@ export class ExpireProofsUsecaseDb {
         });
       }
 
-      await tx.strike.create({
-        data: {
-          athleteId: input.athleteId,
-          reason: 'proof_missed_deadline',
-          triggeringAuctionId: input.auctionId,
-        },
+      const strike = await recordStrike(tx, {
+        athleteId: input.athleteId,
+        auctionId: input.auctionId,
+        reason: STRIKE_REASON.PROOF_MISSED_DEADLINE,
       });
 
-      return true;
+      return { moved: true, newlyBanned: strike.newlyBanned };
     });
   }
 

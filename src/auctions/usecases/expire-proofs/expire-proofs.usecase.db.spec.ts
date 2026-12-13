@@ -3,7 +3,10 @@ import { athleteId, type AuctionId, type BidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import type { PrismaService } from '../../../prisma/prisma.service';
+import { recordStrike } from '../../../trust/strike-recorder.db';
 import { ExpireProofsUsecaseDb } from './expire-proofs.usecase.db';
+
+vi.mock('../../../trust/strike-recorder.db', () => ({ recordStrike: vi.fn() }));
 
 const now = new Date('2026-11-09T06:00:00Z');
 const staleBefore = new Date('2026-11-09T05:55:00Z');
@@ -348,7 +351,8 @@ describe('ExpireProofsUsecaseDb', () => {
     beforeEach(() => {
       tx.auction.updateMany.mockResolvedValue({ count: 1 });
       tx.escrowTransaction.createMany.mockResolvedValue({ count: 1 });
-      tx.strike.create.mockResolvedValue({ id: 'strike-1' } as never);
+      vi.mocked(recordStrike).mockReset();
+      vi.mocked(recordStrike).mockResolvedValue({ recorded: true, activeCount: 1, newlyBanned: false });
     });
 
     it('flips the outcome with the processing fee under the lease and deadline predicates', async () => {
@@ -369,21 +373,73 @@ describe('ExpireProofsUsecaseDb', () => {
       });
     });
 
-    it('records the missed-deadline strike', async () => {
+    it('records the missed-deadline strike through the recorder in the same transaction', async () => {
       await db.markExpired({ ...input, refund: { ...input.refund } });
 
-      expect(tx.strike.create).toHaveBeenCalledWith({
-        data: { athleteId: targetAthleteId, reason: 'proof_missed_deadline', triggeringAuctionId: targetId },
+      expect(recordStrike).toHaveBeenCalledWith(tx, {
+        athleteId: targetAthleteId,
+        auctionId: targetId,
+        reason: 'proof_missed_deadline',
       });
     });
 
-    it('returns true', async () => {
-      await expect(db.markExpired({ ...input, refund: { ...input.refund } })).resolves.toBe(true);
+    it('records the strike after the outcome flip and the refund row', async () => {
+      await db.markExpired({ ...input, refund: { ...input.refund } });
+
+      const strikeOrder = vi.mocked(recordStrike).mock.invocationCallOrder[0];
+
+      expect(tx.auction.updateMany.mock.invocationCallOrder[0]).toBeLessThan(strikeOrder);
+      expect(tx.escrowTransaction.createMany.mock.invocationCallOrder[0]).toBeLessThan(strikeOrder);
+    });
+
+    describe('when the strike does not ban the athlete', () => {
+      it('returns moved without a new ban', async () => {
+        await expect(db.markExpired({ ...input, refund: { ...input.refund } })).resolves.toEqual({
+          moved: true,
+          newlyBanned: false,
+        });
+      });
+    });
+
+    describe('when the strike bans the athlete', () => {
+      beforeEach(() => {
+        vi.mocked(recordStrike).mockResolvedValue({ recorded: true, activeCount: 3, newlyBanned: true });
+      });
+
+      it('returns moved with the new ban', async () => {
+        await expect(db.markExpired({ ...input, refund: { ...input.refund } })).resolves.toEqual({
+          moved: true,
+          newlyBanned: true,
+        });
+      });
+    });
+
+    describe('when the strike was already recorded', () => {
+      beforeEach(() => {
+        vi.mocked(recordStrike).mockResolvedValue({ recorded: false, activeCount: 1, newlyBanned: false });
+      });
+
+      it('still returns moved', async () => {
+        await expect(db.markExpired({ ...input, refund: { ...input.refund } })).resolves.toEqual({
+          moved: true,
+          newlyBanned: false,
+        });
+      });
+    });
+
+    describe('when the recorder throws', () => {
+      beforeEach(() => {
+        vi.mocked(recordStrike).mockRejectedValue(new Error('athlete_not_found'));
+      });
+
+      it('rejects so the transaction rolls back', async () => {
+        await expect(db.markExpired({ ...input, refund: { ...input.refund } })).rejects.toThrow('athlete_not_found');
+      });
     });
 
     describe('when the refund is null', () => {
       it('skips the escrow row and still commits', async () => {
-        await expect(db.markExpired({ ...input, refund: null })).resolves.toBe(true);
+        await expect(db.markExpired({ ...input, refund: null })).resolves.toMatchObject({ moved: true });
 
         expect(tx.escrowTransaction.createMany).not.toHaveBeenCalled();
       });
@@ -394,11 +450,11 @@ describe('ExpireProofsUsecaseDb', () => {
         tx.auction.updateMany.mockResolvedValue({ count: 0 });
       });
 
-      it('returns false and writes nothing else', async () => {
-        await expect(db.markExpired({ ...input, refund: { ...input.refund } })).resolves.toBe(false);
+      it('returns not moved and writes nothing else', async () => {
+        await expect(db.markExpired({ ...input, refund: { ...input.refund } })).resolves.toEqual({ moved: false });
 
         expect(tx.escrowTransaction.createMany).not.toHaveBeenCalled();
-        expect(tx.strike.create).not.toHaveBeenCalled();
+        expect(recordStrike).not.toHaveBeenCalled();
       });
     });
   });

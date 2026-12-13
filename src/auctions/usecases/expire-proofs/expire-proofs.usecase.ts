@@ -147,7 +147,7 @@ export class ExpireProofsUsecase {
       }
     }
 
-    const moved = await this.db.markExpired({
+    const expired = await this.db.markExpired({
       auctionId: target.auctionId,
       refund:
         refundCents > 0
@@ -160,10 +160,16 @@ export class ExpireProofsUsecase {
       claimedAt: now,
     });
 
-    if (!moved) {
+    if (!expired.moved) {
       this.logger.warn(`Auction ${target.auctionId} was expired by another writer`);
 
       return 'lost_race';
+    }
+
+    if (expired.newlyBanned) {
+      this.logger.warn(
+        `Athlete ${target.athlete.athleteId} was banned by the missed deadline on auction ${target.auctionId}`,
+      );
     }
 
     await this.notifier.notifyRefund(target, feeCents, refundCents);

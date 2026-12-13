@@ -99,6 +99,17 @@ describe.skipIf(!reachable)('expire then refund (postgres)', () => {
       expect(strikes[0].reason).toBe('proof_missed_deadline');
     });
 
+    it('updates the athlete strike count', async () => {
+      await expire.execute(new Date());
+
+      const auction = await prisma.auction.findUniqueOrThrow({
+        where: { id: auctionId },
+        select: { raceEntry: { select: { athlete: { select: { strikeCount: true, isBanned: true } } } } },
+      });
+
+      expect(auction.raceEntry.athlete).toEqual({ strikeCount: 1, isBanned: false });
+    });
+
     it('notifies the bidder and the athlete once', async () => {
       await expire.execute(new Date());
 
