@@ -10,6 +10,7 @@ import {
   raceResultId,
   sponsorshipProofId,
   staffId,
+  strikeId,
 } from './ids';
 
 describe('athleteId', () => {
@@ -189,6 +190,26 @@ describe('sponsorshipProofId', () => {
   describe('when the value is longer than 64 characters', () => {
     it('throws sponsorship_proof_id_invalid', () => {
       expect(() => sponsorshipProofId('x'.repeat(65))).toThrow(new InvalidValueError('sponsorship_proof_id_invalid'));
+    });
+  });
+});
+
+describe('strikeId', () => {
+  describe('when the value is a non-blank string', () => {
+    it('returns the trimmed value', () => {
+      expect(strikeId(' strike_1 ')).toBe('strike_1');
+    });
+  });
+
+  describe('when the value is blank', () => {
+    it('throws strike_id_invalid', () => {
+      expect(() => strikeId('')).toThrow(new InvalidValueError('strike_id_invalid'));
+    });
+  });
+
+  describe('when the value is longer than 64 characters', () => {
+    it('throws strike_id_invalid', () => {
+      expect(() => strikeId('x'.repeat(65))).toThrow(new InvalidValueError('strike_id_invalid'));
     });
   });
 });

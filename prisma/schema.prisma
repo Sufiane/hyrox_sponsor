@@ -33,6 +33,8 @@ model Athlete {
   trustScore                    Int       @default(50) @map("trust_score")
   strikeCount                   Int       @default(0) @map("strike_count")
   isBanned                      Boolean   @default(false) @map("is_banned")
+  bannedAt                      DateTime? @map("banned_at") @db.Timestamptz(3)
+  banReason                     String?   @map("ban_reason")
   lifetimeSponsorshipCents      Int       @default(0) @map("lifetime_sponsorship_cents")
   stripeConnectAccountId        String?   @unique @map("stripe_connect_account_id")
   stripeConnectDetailsSubmitted Boolean   @default(false) @map("stripe_connect_details_submitted")
@@ -432,18 +434,20 @@ model Dispute {
 }
 
 model Strike {
-  id                  String   @id @default(cuid())
-  athleteId           String   @map("athlete_id")
+  id                  String    @id @default(cuid())
+  athleteId           String    @map("athlete_id")
   reason              String
-  triggeringAuctionId String?  @map("triggering_auction_id")
-  excludedFromCount   Boolean? @map("excluded_from_count")
-  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  triggeringAuctionId String?   @map("triggering_auction_id")
+  excludedFromCount   Boolean?  @map("excluded_from_count")
+  reversedAt          DateTime? @map("reversed_at") @db.Timestamptz(3)
+  reversedBy          String?   @map("reversed_by")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   athlete           Athlete  @relation(fields: [athleteId], references: [id])
   triggeringAuction Auction? @relation(fields: [triggeringAuctionId], references: [id], onDelete: SetNull)
 
+  @@unique([triggeringAuctionId])
   @@index([athleteId])
-  @@index([triggeringAuctionId])
   @@map("strikes")
 }
 
