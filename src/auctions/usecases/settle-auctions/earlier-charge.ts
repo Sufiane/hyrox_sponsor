@@ -11,13 +11,12 @@ const RANK: Record<IntentStatus, number> = {
   canceled: 6,
 };
 
+export function isAdoptableIgnoringDispute(intent: IntentSnapshot, amountCents: Cents): boolean {
+  return intent.status === 'succeeded' && intent.amountCents === amountCents && intent.refundedCents === 0;
+}
+
 export function isAdoptable(intent: IntentSnapshot, amountCents: Cents): boolean {
-  return (
-    intent.status === 'succeeded' &&
-    intent.amountCents === amountCents &&
-    intent.refundedCents === 0 &&
-    !intent.disputed
-  );
+  return isAdoptableIgnoringDispute(intent, amountCents) && !intent.disputed;
 }
 
 export function pickEarlierCharge(intents: readonly IntentSnapshot[], amountCents: Cents): IntentSnapshot | null {

@@ -1,7 +1,7 @@
 import { cents } from '../../../common/money';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import type { IntentSnapshot, IntentStatus } from '../../../stripe/stripe-gateway';
-import { classifyEarlierCharge, pickEarlierCharge } from './earlier-charge';
+import { classifyEarlierCharge, isAdoptableIgnoringDispute, pickEarlierCharge } from './earlier-charge';
 
 const bidAmount = cents(5_000);
 
@@ -112,6 +112,24 @@ describe('classifyEarlierCharge', () => {
   ])('when a succeeded charge %s', (_label, overrides) => {
     it('returns needs_staff', () => {
       expect(classifyEarlierCharge(intent('pi_a', 'succeeded', overrides), bidAmount)).toBe('needs_staff');
+    });
+  });
+});
+
+describe('isAdoptableIgnoringDispute', () => {
+  describe('when a succeeded charge matches the amount with no refund', () => {
+    it.each([false, true])('is true with disputed=%s', (disputed) => {
+      expect(isAdoptableIgnoringDispute(intent('pi_a', 'succeeded', { disputed }), bidAmount)).toBe(true);
+    });
+  });
+
+  describe.each([
+    ['is not succeeded', intent('pi_a', 'processing')],
+    ['was partly refunded', intent('pi_a', 'succeeded', { refundedCents: cents(1) })],
+    ['has another amount', intent('pi_a', 'succeeded', { amountCents: cents(4_000) })],
+  ])('when the charge %s', (_label, found) => {
+    it('is false', () => {
+      expect(isAdoptableIgnoringDispute(found, bidAmount)).toBe(false);
     });
   });
 });
