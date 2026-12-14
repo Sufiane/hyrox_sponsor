@@ -7,12 +7,14 @@ import { cents, type Cents } from '../common/money';
 import {
   stripeConnectAccountId,
   stripeCustomerId,
+  stripeDisputeId,
   stripePaymentIntentId,
   stripePaymentMethodId,
   stripeSetupIntentId,
   stripeTransferId,
   type StripeConnectAccountId,
   type StripeCustomerId,
+  type StripeDisputeId,
   type StripePaymentIntentId,
   type StripePaymentMethodId,
   type StripeSetupIntentId,
@@ -32,6 +34,8 @@ import {
   type CardCharge,
   type ChargeSavedCardInput,
   type ConnectAccountSnapshot,
+  type DisputeSnapshot,
+  type DisputeStatus,
   type CreateCustomerInput,
   type CreateExpressAccountInput,
   type CreateRefundInput,
@@ -89,6 +93,14 @@ const INTENT_STATUSES: ReadonlyMap<string, IntentStatus> = new Map([
   ['canceled', 'canceled'],
   ['requires_action', 'requires_action'],
   ['requires_payment_method', 'requires_payment_method'],
+]);
+const DISPUTE_STATUSES: ReadonlyMap<string, DisputeStatus> = new Map([
+  ['needs_response', 'open'],
+  ['under_review', 'open'],
+  ['warning_needs_response', 'open'],
+  ['warning_under_review', 'open'],
+  ['won', 'won'],
+  ['lost', 'lost'],
 ]);
 const TRANSFER_CURRENCY = 'usd';
 const DESTINATION_PARAM = 'destination';
@@ -452,6 +464,23 @@ export class StripeAdapter implements StripeGateway {
     );
 
     return this.toIntentSnapshot(intent);
+  }
+
+  async retrieveDispute(disputeId: StripeDisputeId): Promise<DisputeSnapshot> {
+    const dispute = await this.call('retrieveDispute', () => this.client.disputes.retrieve(disputeId));
+    const intent = dispute.payment_intent;
+    const rawIntentId = typeof intent === 'string' ? intent : (intent?.id ?? null);
+    const dueBy = dispute.evidence_details?.due_by ?? null;
+
+    return {
+      id: this.brandReturnedId('dispute', dispute.id, stripeDisputeId),
+      paymentIntentId:
+        rawIntentId === null ? null : this.brandReturnedId('payment intent', rawIntentId, stripePaymentIntentId),
+      amountCents: cents(dispute.amount),
+      status: DISPUTE_STATUSES.get(dispute.status) ?? 'other',
+      evidenceDueBy: dueBy === null ? null : secondsToDate(dueBy),
+      reason: dispute.reason,
+    };
   }
 
   async retrieveRecoveryIntent(paymentIntentId: StripePaymentIntentId): Promise<RecoveryIntent> {

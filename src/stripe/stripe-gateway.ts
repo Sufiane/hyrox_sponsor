@@ -4,6 +4,7 @@ import type { Cents } from '../common/money';
 import type {
   StripeConnectAccountId,
   StripeCustomerId,
+  StripeDisputeId,
   StripePaymentIntentId,
   StripePaymentMethodId,
   StripeSetupIntentId,
@@ -136,6 +137,17 @@ export type IntentSnapshot = {
   origin: IntentOrigin;
 };
 
+export type DisputeStatus = 'open' | 'won' | 'lost' | 'other';
+
+export type DisputeSnapshot = {
+  id: StripeDisputeId;
+  paymentIntentId: StripePaymentIntentId | null;
+  amountCents: Cents;
+  status: DisputeStatus;
+  evidenceDueBy: Date | null;
+  reason: string;
+};
+
 export type ListIntentsInput = {
   createdAfter: Date;
   createdBefore: Date;
@@ -199,6 +211,7 @@ export abstract class StripeGateway {
   abstract findCloseCharges(customerId: StripeCustomerId, bidId: BidId): Promise<IntentSnapshot[]>;
   abstract listIntents(input: ListIntentsInput): Promise<IntentPage>;
   abstract retrieveIntent(paymentIntentId: StripePaymentIntentId): Promise<IntentSnapshot>;
+  abstract retrieveDispute(disputeId: StripeDisputeId): Promise<DisputeSnapshot>;
   abstract retrieveRecoveryIntent(paymentIntentId: StripePaymentIntentId): Promise<RecoveryIntent>;
   abstract createTransfer(input: CreateTransferInput): Promise<TransferCreation>;
   abstract createRefund(input: CreateRefundInput): Promise<void>;

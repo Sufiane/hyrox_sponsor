@@ -3,6 +3,7 @@ import {
   setupIntentIdFromClientSecret,
   stripeConnectAccountId,
   stripeCustomerId,
+  stripeDisputeId,
   stripePaymentIntentId,
   stripePaymentMethodId,
   stripeSetupIntentId,
@@ -39,6 +40,12 @@ const cases = [
     build: stripePaymentMethodId,
     prefix: 'pm_',
     code: 'stripe_payment_method_id_invalid',
+  },
+  {
+    name: 'stripeDisputeId',
+    build: stripeDisputeId,
+    prefix: 'dp_',
+    code: 'stripe_dispute_id_invalid',
   },
   {
     name: 'stripeTransferId',

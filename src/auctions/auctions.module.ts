@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuctionDb } from './auction.db';
+import { ChargeDisputeDb } from './charge-dispute.db';
+import { ChargeDisputeHandler } from './charge-dispute.handler';
 import { AuctionSchedulerTask } from './auction-scheduler.task';
 import { PaymentIntentHandler } from './payment-intent.handler';
 import { PaymentReconciliationTask } from './payment-reconciliation.task';
@@ -32,7 +34,15 @@ import { SettleAuctionsModule } from './usecases/settle-auctions/settle-auctions
     ReconcilePaymentsModule,
     StripeModule,
   ],
-  providers: [AuctionService, AuctionDb, AuctionSchedulerTask, PaymentReconciliationTask, PaymentIntentHandler],
+  providers: [
+    AuctionService,
+    AuctionDb,
+    AuctionSchedulerTask,
+    PaymentReconciliationTask,
+    PaymentIntentHandler,
+    ChargeDisputeHandler,
+    ChargeDisputeDb,
+  ],
   exports: [AuctionService],
 })
 export class AuctionsModule {}
