@@ -316,6 +316,7 @@ All five are required; the app refuses to boot (`env_invalid`) if any is missing
 
 | Variable | Format |
 |---|---|
+| `STRIPE_MODE` | `test` or `live`; required. Must match the `STRIPE_SECRET_KEY` prefix (`sk_test_`/`rk_test_` vs `sk_live_`/`rk_live_`) or boot fails with `env_invalid`. Webhook events whose `livemode` disagrees are dropped with a warning |
 | `STRIPE_SECRET_KEY` | `sk_...` or restricted `rk_...` |
 | `STRIPE_PLATFORM_WEBHOOK_SECRET` | `whsec_...` from the Platform endpoint |
 | `STRIPE_CONNECT_WEBHOOK_SECRET` | `whsec_...` from the Connect endpoint; must differ from the platform one |

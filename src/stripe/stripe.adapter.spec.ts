@@ -20,7 +20,8 @@ import {
   StripeRejectedError,
   StripeUnavailableError,
 } from '../common/stripe-errors';
-import { PAYOUT_SCHEDULE, STRIPE_API_VERSION, StripeAdapter } from './stripe.adapter';
+import { PAYOUT_SCHEDULE, StripeAdapter } from './stripe.adapter';
+import { STRIPE_API_VERSION } from './stripe-api-version';
 
 const mocks = vi.hoisted(() => ({
   constructorArgs: vi.fn(),
@@ -786,6 +787,8 @@ describe('StripeAdapter', () => {
         type: 'account.updated',
         created: 1_800_000_000,
         account: 'acct_123',
+        livemode: false,
+        api_version: STRIPE_API_VERSION,
         data: { object: { id: 'acct_123' } },
       });
     });
@@ -811,7 +814,30 @@ describe('StripeAdapter', () => {
           type: 'account.updated',
           created: new Date(1_800_000_000_000),
           accountId: 'acct_123',
+          livemode: false,
+          apiVersion: STRIPE_API_VERSION,
           data: { id: 'acct_123' },
+        });
+      });
+
+      describe('when the event is live with no api version', () => {
+        beforeEach(() => {
+          mocks.constructEvent.mockReturnValue({
+            id: 'evt_5',
+            type: 'account.updated',
+            created: 1_800_000_000,
+            account: 'acct_123',
+            livemode: true,
+            api_version: null,
+            data: { object: {} },
+          });
+        });
+
+        it('maps livemode and a null api version', () => {
+          expect(adapter.constructWebhookEvent(body, 'sig', 'connect')).toMatchObject({
+            livemode: true,
+            apiVersion: null,
+          });
         });
       });
     });

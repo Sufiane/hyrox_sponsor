@@ -12,6 +12,8 @@ const event: StripeEvent = {
   type: 'account.updated',
   created: new Date('2026-11-01T09:00:00Z'),
   accountId,
+  livemode: false,
+  apiVersion: null,
   data: {},
 };
 

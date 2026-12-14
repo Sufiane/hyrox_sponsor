@@ -13,6 +13,7 @@ import {
   MinLength,
   validateSync,
 } from 'class-validator';
+import { stripeKeyMode, type StripeMode } from '../common/stripe-mode';
 
 const MIN_SECRET_LENGTH = 32;
 const DEFAULT_ACCESS_TTL_SECONDS = 900;
@@ -147,6 +148,9 @@ export class EnvironmentVariables {
   @IsUrl({ require_tld: false })
   STORAGE_ENDPOINT?: string;
 
+  @IsIn(['test', 'live'])
+  STRIPE_MODE!: StripeMode;
+
   @IsString()
   @Matches(/^(sk|rk)_.+/)
   STRIPE_SECRET_KEY!: string;
@@ -235,6 +239,12 @@ export function validateEnv(raw: Record<string, unknown>): EnvironmentVariables 
 
   if (env.STRIPE_PLATFORM_WEBHOOK_SECRET === env.STRIPE_CONNECT_WEBHOOK_SECRET) {
     new Logger('Env').error('stripe_webhook_secrets_must_differ');
+
+    throw new Error('env_invalid');
+  }
+
+  if (stripeKeyMode(env.STRIPE_SECRET_KEY) !== env.STRIPE_MODE) {
+    new Logger('Env').error('stripe_mode_mismatch');
 
     throw new Error('env_invalid');
   }
