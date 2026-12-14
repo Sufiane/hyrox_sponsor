@@ -8,6 +8,7 @@ import { cents } from '../common/money';
 import {
   stripeConnectAccountId,
   stripeCustomerId,
+  stripeDisputeId,
   stripePaymentIntentId,
   stripePaymentMethodId,
   stripeSetupIntentId,
@@ -37,6 +38,7 @@ const mocks = vi.hoisted(() => ({
   paymentIntentsRetrieve: vi.fn(),
   paymentIntentsCapture: vi.fn(),
   paymentIntentsList: vi.fn(),
+  disputesRetrieve: vi.fn(),
   transfersCreate: vi.fn(),
   transfersList: vi.fn(),
   refundsCreate: vi.fn(),
@@ -58,6 +60,7 @@ vi.mock('stripe', () => ({
       capture: mocks.paymentIntentsCapture,
       list: mocks.paymentIntentsList,
     };
+    disputes = { retrieve: mocks.disputesRetrieve };
     transfers = { create: mocks.transfersCreate, list: mocks.transfersList };
     refunds = { create: mocks.refundsCreate, list: mocks.refundsList };
     webhooks = { constructEvent: mocks.constructEvent };
@@ -2010,6 +2013,104 @@ describe('StripeAdapter', () => {
 
       expect(mocks.paymentIntentsRetrieve).toHaveBeenCalledWith('pi_1', { expand: ['latest_charge'] });
       expect(intent.refundedCents).toBe(5_000);
+    });
+  });
+
+  describe('when retrieving a dispute', () => {
+    function rawDispute(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+      return {
+        id: 'dp_1',
+        payment_intent: 'pi_1',
+        amount: 5_000,
+        status: 'needs_response',
+        reason: 'fraudulent',
+        evidence_details: { due_by: 1_800_000_000 },
+        ...overrides,
+      };
+    }
+
+    beforeEach(() => {
+      mocks.disputesRetrieve.mockResolvedValue(rawDispute());
+    });
+
+    it('reads the dispute by id', async () => {
+      await adapter.retrieveDispute(stripeDisputeId('dp_1'));
+
+      expect(mocks.disputesRetrieve).toHaveBeenCalledWith('dp_1');
+    });
+
+    it('maps the fields onto the snapshot', async () => {
+      await expect(adapter.retrieveDispute(stripeDisputeId('dp_1'))).resolves.toEqual({
+        id: 'dp_1',
+        paymentIntentId: 'pi_1',
+        amountCents: 5_000,
+        status: 'open',
+        evidenceDueBy: new Date(1_800_000_000_000),
+        reason: 'fraudulent',
+      });
+    });
+
+    describe.each([
+      ['needs_response', 'open'],
+      ['under_review', 'open'],
+      ['warning_needs_response', 'open'],
+      ['warning_under_review', 'open'],
+      ['won', 'won'],
+      ['lost', 'lost'],
+      ['warning_closed', 'other'],
+      ['charge_refunded', 'other'],
+    ])('when the stripe status is %s', (stripeStatus, expected) => {
+      it(`reports ${expected}`, async () => {
+        mocks.disputesRetrieve.mockResolvedValue(rawDispute({ status: stripeStatus }));
+
+        await expect(adapter.retrieveDispute(stripeDisputeId('dp_1'))).resolves.toMatchObject({ status: expected });
+      });
+    });
+
+    describe('when the payment intent is expanded', () => {
+      it('brands the expanded id', async () => {
+        mocks.disputesRetrieve.mockResolvedValue(rawDispute({ payment_intent: { id: 'pi_2' } }));
+
+        await expect(adapter.retrieveDispute(stripeDisputeId('dp_1'))).resolves.toMatchObject({
+          paymentIntentId: 'pi_2',
+        });
+      });
+    });
+
+    describe('when the dispute has no payment intent', () => {
+      it('reports null', async () => {
+        mocks.disputesRetrieve.mockResolvedValue(rawDispute({ payment_intent: null }));
+
+        await expect(adapter.retrieveDispute(stripeDisputeId('dp_1'))).resolves.toMatchObject({
+          paymentIntentId: null,
+        });
+      });
+    });
+
+    describe('when the dispute has no evidence due date', () => {
+      it('reports null', async () => {
+        mocks.disputesRetrieve.mockResolvedValue(rawDispute({ evidence_details: { due_by: null } }));
+
+        await expect(adapter.retrieveDispute(stripeDisputeId('dp_1'))).resolves.toMatchObject({
+          evidenceDueBy: null,
+        });
+      });
+    });
+
+    describe('when stripe returns a malformed payment intent id', () => {
+      it('throws stripe_unavailable', async () => {
+        mocks.disputesRetrieve.mockResolvedValue(rawDispute({ payment_intent: 'bogus' }));
+
+        await expect(adapter.retrieveDispute(stripeDisputeId('dp_1'))).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
+    });
+
+    describe('when stripe fails', () => {
+      it('throws stripe_unavailable', async () => {
+        mocks.disputesRetrieve.mockRejectedValue(stripeFailure('StripeConnectionError'));
+
+        await expect(adapter.retrieveDispute(stripeDisputeId('dp_1'))).rejects.toBeInstanceOf(StripeUnavailableError);
+      });
     });
   });
 

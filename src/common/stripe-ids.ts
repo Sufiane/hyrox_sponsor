@@ -7,6 +7,7 @@ export type StripeConnectAccountId = Brand<string, 'StripeConnectAccountId'>;
 export type StripeSetupIntentId = Brand<string, 'StripeSetupIntentId'>;
 export type StripePaymentMethodId = Brand<string, 'StripePaymentMethodId'>;
 export type StripeTransferId = Brand<string, 'StripeTransferId'>;
+export type StripeDisputeId = Brand<string, 'StripeDisputeId'>;
 
 const STRIPE_ID_MAX_LENGTH = 255;
 const CLIENT_SECRET_MARKER = '_secret_';
@@ -43,6 +44,10 @@ export function stripePaymentMethodId(value: string): StripePaymentMethodId {
 
 export function stripeTransferId(value: string): StripeTransferId {
   return prefixedStripeId(value, 'tr_', 'stripe_transfer_id_invalid');
+}
+
+export function stripeDisputeId(value: string): StripeDisputeId {
+  return prefixedStripeId(value, 'dp_', 'stripe_dispute_id_invalid');
 }
 
 export function setupIntentIdFromClientSecret(clientSecret: string): StripeSetupIntentId {
