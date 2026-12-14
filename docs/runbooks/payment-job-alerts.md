@@ -116,6 +116,18 @@ Kept as-is so existing searches keep working.
 | `refund not ready` | error | Refund precondition missing during expiry. Check escrow and Stripe. |
 | `already has a refunded ledger row` | error | Dispute refund found an existing refund row. Check the ledger and Stripe. |
 | `refunded before the uphold tx` | error | Dispute uphold found a prior refund. Check the ledger and Stripe. |
+| `stripe_dispute_opened` | error | A cardholder opened a chargeback on a close charge. Line has `dispute`, `auction`, `amount_cents`, `reason`, `evidence_due_by` and `already_paid_out`. Follow the chargeback procedure below before the evidence deadline. |
+| `stripe_dispute_closed` | error if `status=lost`, else log | Dispute resolved. `lost` means the funds are gone. If `already_paid_out` was true at open, see the Transfer reversal steps. |
+| `stripe_dispute_lost_update` | error | An update event already shows status `lost`. Treat like a lost close. |
+| `stripe_dispute_unmatched` | warn | Dispute on a payment intent that is not a close charge in this database (test leftover, other product, or data gap). Check the dashboard; nothing is changed automatically. |
+| `payout_blocked_charge_refunded` | error | Payout skipped: the close charge has refunded cents. Auction stays `PROOF_APPROVED`, claim released. Check Stripe, decide by hand. |
+| `payout_blocked_charge_disputed` | error | Payout skipped: the charge has an open or lost dispute, or a dispute whose Stripe status the code does not recognize (mapped to `other`, which blocks, fail closed). A won dispute does not block. See the chargeback procedure. |
+| `connect_readiness_sweep` | log | Hourly (minute 41) Connect readiness sweep totals: `scanned`, `synced`, `failed`. Runs where `PAYMENT_RECONCILIATION_ENABLED=true`. |
+| `connect_readiness_sweep_failed` | error | One athlete's readiness could not be refreshed (`athlete`, `account`, `reason`). Retried next hour. Persistent for one account: check the account in Stripe. |
+| `connect_readiness_sweep_error` | error | The whole sweep threw. Check the database and Stripe reachability. |
+| `settlement_hold_fallback_charge` | log | Close charge fell back to a fresh saved-card charge instead of capturing the bid hold. `reason` is `no_hold`, `hold_expired` or `hold_unavailable`. A rising `hold_expired` share means holds lapse before close (D4 in the launch checklist). |
+| `stripe_event_mode_mismatch` | warn | A webhook with the wrong `livemode` for `STRIPE_MODE` was dropped. Usually a test endpoint pointed at the live app or the reverse. Fix the endpoint. |
+| `stripe_event_api_version_mismatch` | warn | Webhook endpoint API version differs from `STRIPE_API_VERSION`. Logged once per version per process. Align the endpoint version. |
 | `Auction tick: ...` | log | 16 counters, written only when a counter is non-zero. Silence is not proof of health. |
 
 ## 4. External alert rules to create
@@ -130,9 +142,28 @@ Once the log platform is chosen, create these. Platform-specific search syntax i
 6. Any line containing `settlement_earlier_charge_unadoptable`.
 7. Any line containing `settlement_close_charge_processing`, to the low-urgency channel.
 8. Any line containing `settlement_earlier_charge_wait_expired` at error.
+9. Any line containing `stripe_dispute_opened`, to the page channel (evidence deadline is short).
+10. Any `stripe_dispute_closed` or `stripe_dispute_lost_update` at error.
+11. Any line containing `payout_blocked_charge_refunded` or `payout_blocked_charge_disputed`.
+12. Any line containing `connect_readiness_sweep_failed` or `connect_readiness_sweep_error`, low urgency.
+13. Any line containing `stripe_event_mode_mismatch` or `stripe_event_api_version_mismatch`, low urgency.
+14. `stripe_dispute_unmatched`, low urgency.
+15. `settlement_hold_fallback_charge` is informational: chart the rate, no page.
 
 Route `warn` `job_alert` lines (`payment_failed_recent`, `refund_blocked_pending_proof`) to a lower-urgency channel.
 
-## 5. Not covered yet
+## 5. Chargeback procedure
 
-Reconciliation sweep signals (HYR-73), `PAYMENT_ACTION_REQUIRED` overdue (HYR-70), dispute backlog, `/health`, metrics.
+Disputes are only logged. No code changes auction state or reverses money.
+
+1. On `stripe_dispute_opened`, open the dispute in the Stripe dashboard (Payments > Disputes). Note `evidence_due_by`; missing it loses the dispute. [Stripe's window is usually about 7-21 days, unverified]
+2. Submit evidence in the dashboard before the deadline: the proof photo (staff proof review, `proof` for the auction), the bid record (bid amount, time, bidder), and the ToS acceptance record (`tosVersion`, acceptance time) for the bidder. The bid form authorization disclosure counts too once it ships.
+3. Decider: the platform owner (the on-call named in launch checklist D2) decides whether to contest or accept. Default is contest when proof was approved.
+4. Payout is held automatically: while the dispute is open or lost, the payout step logs `payout_blocked_charge_disputed` and leaves the auction `PROOF_APPROVED`. If the dispute is won, the next payout tick transfers normally.
+5. Lost dispute before payout: the auction stays blocked. Refund nothing (Stripe already took the funds). Decide by hand whether the athlete is paid (platform absorbs) and, if so, create the Transfer manually in the dashboard.
+6. Lost dispute after payout (`already_paid_out=true`): the platform has paid twice for one charge. Reverse the Transfer in the dashboard (Connect > Transfers > the auction's transfer > Reverse), which pulls funds back from the athlete's connected account if it has balance. Reversal can fail if the athlete already withdrew; then the platform absorbs it. This is manual until the F9 follow-up automates it.
+7. Record the outcome on the Linear ticket or incident note. Never edit the auction outcome by hand.
+
+## 6. Not covered yet
+
+Reconciliation sweep signals (HYR-73), `PAYMENT_ACTION_REQUIRED` overdue (HYR-70), automatic Transfer reversal (F9), `/health`, metrics.
