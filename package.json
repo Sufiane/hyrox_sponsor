@@ -13,6 +13,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
     "start": "node dist/main.js",
+    "stripe:smoke": "npm run build && node dist/stripe/smoke/stripe-smoke.js",
     "lint": "eslint \"src/**/*.ts\" \"shared/src/**/*.ts\" \"web/src/**/*.ts\"",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",

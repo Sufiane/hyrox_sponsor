@@ -40,11 +40,11 @@ module.exports = {
     },
     {
       name: 'no-stripe-sdk-outside-stripe-adapter',
-      comment: 'Only the Stripe adapter may import the Stripe SDK; everything else uses the StripeGateway port.',
+      comment: 'Only the Stripe adapter and the operator-run smoke script may import the Stripe SDK; everything else uses the StripeGateway port.',
       severity: 'error',
       from: {
         path: '^src/',
-        pathNot: '^src/stripe/stripe\\.adapter\\.ts$',
+        pathNot: '^src/stripe/(stripe\\.adapter|smoke/stripe-smoke)\\.ts$',
       },
       to: {
         path: 'node_modules/stripe',
