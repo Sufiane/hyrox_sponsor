@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { AuctionId } from '../../../common/ids';
+import type { AuctionId, BidId } from '../../../common/ids';
 import { StripeIdempotencyConflictError } from '../../../common/stripe-errors';
 import type { StripePaymentIntentId } from '../../../common/stripe-ids';
 import type { EnvironmentVariables } from '../../../config/env.validation';
@@ -185,14 +185,27 @@ export class SettleAuctionsUsecase {
       this.logger.warn(
         `Auction ${settlement.auctionId} hold ${hold.paymentIntentId} unavailable (${capture.reason}, capture before ${hold.captureBefore?.toISOString() ?? 'unknown'}), charging the saved card`,
       );
+      this.logFallbackCharge(settlement.auctionId, winner.bidId, capture.reason);
       await this.escrow.releaseHold({
         bidId: winner.bidId,
         paymentIntentId: hold.paymentIntentId,
         amountCents: hold.amountCents,
       });
+    } else {
+      this.logFallbackCharge(settlement.auctionId, winner.bidId, null);
     }
 
     return this.chargeSavedCard(settlement, winner, now);
+  }
+
+  private logFallbackCharge(auctionId: AuctionId, bidId: BidId, captureReason: string | null): void {
+    let reason = 'no_hold';
+
+    if (captureReason !== null) {
+      reason = captureReason === 'charge_expired_for_capture' ? 'hold_expired' : 'hold_unavailable';
+    }
+
+    this.logger.log(`settlement_hold_fallback_charge auction=${auctionId} bid=${bidId} reason=${reason}`);
   }
 
   private async chargeSavedCard(settlement: Settlement, winner: WinningBid, now: Date): Promise<Collection> {

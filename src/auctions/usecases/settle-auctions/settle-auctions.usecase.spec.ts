@@ -390,6 +390,16 @@ describe('SettleAuctionsUsecase', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('charge_expired_for_capture'));
     });
 
+    describe('when the hold expired', () => {
+      it('logs the coded fallback line', async () => {
+        await usecase.execute(now);
+
+        expect(log).toHaveBeenCalledWith(
+          `settlement_hold_fallback_charge auction=${auctionId} bid=${bidId} reason=hold_expired`,
+        );
+      });
+    });
+
     describe('when the capture failed with a card error', () => {
       beforeEach(() => {
         stripe.captureHold.mockResolvedValue({ outcome: 'hold_unavailable', reason: 'card_declined' });
@@ -406,6 +416,14 @@ describe('SettleAuctionsUsecase', () => {
 
         expect(escrow.releaseHold).toHaveBeenCalledTimes(1);
         expect(stripe.chargeSavedCard).toHaveBeenCalledTimes(1);
+      });
+
+      it('logs the coded fallback line', async () => {
+        await usecase.execute(now);
+
+        expect(log).toHaveBeenCalledWith(
+          `settlement_hold_fallback_charge auction=${auctionId} bid=${bidId} reason=hold_unavailable`,
+        );
       });
     });
 
@@ -545,6 +563,14 @@ describe('SettleAuctionsUsecase', () => {
 
         expect(stripe.captureHold).not.toHaveBeenCalled();
         expect(escrow.releaseHold).not.toHaveBeenCalled();
+      });
+
+      it('logs the coded fallback line', async () => {
+        await usecase.execute(now);
+
+        expect(log).toHaveBeenCalledWith(
+          `settlement_hold_fallback_charge auction=${auctionId} bid=${bidId} reason=no_hold`,
+        );
       });
 
       it('counts it paid', async () => {
