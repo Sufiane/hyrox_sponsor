@@ -10,5 +10,6 @@ import { ConnectService } from './connect.service';
   imports: [AthletesModule, AuthModule, StripeModule],
   controllers: [ConnectController],
   providers: [ConnectService, ConnectAccountUpdatedHandler],
+  exports: [ConnectService],
 })
 export class ConnectModule {}
