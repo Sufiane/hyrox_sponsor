@@ -86,6 +86,7 @@ describe.skipIf(!reachable)('adopt a won-dispute charge (postgres)', () => {
         amountCents: cents(5_000),
         refundedCents: cents(0),
         disputed: true,
+        dispute: null,
         createdAt: new Date('2026-12-01T00:00:00.000Z'),
         origin: { kind: 'unknown' },
       },

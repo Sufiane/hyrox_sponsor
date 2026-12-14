@@ -40,6 +40,7 @@ function earlierRequiresAction(paymentIntent: string): IntentSnapshot {
     amountCents: cents(5_000),
     refundedCents: cents(0),
     disputed: false,
+    dispute: null,
     createdAt: new Date('2026-12-01T00:00:00.000Z'),
     origin: { kind: 'unknown' },
   };
@@ -441,6 +442,7 @@ describe.skipIf(!reachable)('close then settle (postgres)', () => {
           amountCents: cents(5_000),
           refundedCents: cents(0),
           disputed: false,
+          dispute: null,
           createdAt: new Date('2026-12-01T00:00:00.000Z'),
           origin: { kind: 'unknown' },
         },

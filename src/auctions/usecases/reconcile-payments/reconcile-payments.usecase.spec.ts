@@ -16,6 +16,7 @@ function intent(id: string): IntentSnapshot {
     amountCents: cents(5_000),
     refundedCents: cents(0),
     disputed: false,
+    dispute: null,
     createdAt: new Date('2026-12-01T00:00:00.000Z'),
     origin: { kind: 'unknown' },
   };
