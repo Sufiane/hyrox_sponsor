@@ -56,8 +56,8 @@ import {
   type TransferCreation,
   type WebhookChannel,
 } from './stripe-gateway';
+import { STRIPE_API_VERSION } from './stripe-api-version';
 
-export const STRIPE_API_VERSION = '2026-10-28.endive';
 export const PAYOUT_SCHEDULE = { interval: 'daily' } as const;
 
 const MILLIS_PER_SECOND = 1000;
@@ -620,6 +620,8 @@ export class StripeAdapter implements StripeGateway {
       type: event.type,
       created: secondsToDate(event.created),
       accountId: event.account == null ? null : this.brandReturnedId('account', event.account, stripeConnectAccountId),
+      livemode: event.livemode,
+      apiVersion: event.api_version,
       data: event.data.object as unknown as Record<string, unknown>,
     };
   }

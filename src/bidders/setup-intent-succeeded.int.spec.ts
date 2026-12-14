@@ -1,4 +1,6 @@
 import { Logger } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import type { EnvironmentVariables } from '../config/env.validation';
 import { stripeConnectAccountId, stripeCustomerId, stripePaymentMethodId } from '../common/stripe-ids';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { StripeEvent, StripeGateway } from '../stripe/stripe-gateway';
@@ -32,6 +34,8 @@ function setupIntentEvent(id: string, customer: string, paymentMethod: string): 
     type: 'setup_intent.succeeded',
     created: new Date(),
     accountId: null,
+    livemode: false,
+    apiVersion: null,
     data: { id: 'seti_1', customer, payment_method: paymentMethod, payment_method_types: ['card'] },
   };
 }
@@ -59,7 +63,9 @@ describe.skipIf(!reachable)('setup_intent.succeeded webhook (postgres)', () => {
 
     new SetupIntentSucceededHandler(bidders, registry).onModuleInit();
 
-    return new StripeWebhookService(gateway, new StripeWebhookEventDb(prisma), registry);
+    const config = { get: (): string => 'test' } as unknown as ConfigService<EnvironmentVariables, true>;
+
+    return new StripeWebhookService(gateway, new StripeWebhookEventDb(prisma), registry, config);
   }
 
   function deliver(event: StripeEvent): Promise<void> {

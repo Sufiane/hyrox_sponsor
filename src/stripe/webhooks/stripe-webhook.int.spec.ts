@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import type { EnvironmentVariables } from '../../config/env.validation';
 import type { PrismaService } from '../../prisma/prisma.service';
 import {
   createThrowawayDatabase,
@@ -20,7 +22,15 @@ const CONCURRENT_DELIVERIES = 8;
 const EXPIRED_CLAIM_AGE_MS = 120_000;
 
 function eventWithId(id: string): StripeEvent {
-  return { id, type: 'account.updated', created: new Date(), accountId: null, data: {} };
+  return {
+    id,
+    type: 'account.updated',
+    created: new Date(),
+    accountId: null,
+    livemode: false,
+    apiVersion: null,
+    data: {},
+  };
 }
 
 describe.skipIf(!reachable)('StripeWebhookService (postgres)', () => {
@@ -39,7 +49,9 @@ describe.skipIf(!reachable)('StripeWebhookService (postgres)', () => {
 
     registry.register(handler);
 
-    return new StripeWebhookService(gateway, db, registry);
+    const config = { get: (): string => 'test' } as unknown as ConfigService<EnvironmentVariables, true>;
+
+    return new StripeWebhookService(gateway, db, registry, config);
   }
 
   beforeAll(async () => {

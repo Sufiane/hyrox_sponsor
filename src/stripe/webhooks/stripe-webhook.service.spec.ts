@@ -1,6 +1,9 @@
 import { InternalServerErrorException, Logger } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { mock, type MockProxy } from 'vitest-mock-extended';
+import type { EnvironmentVariables } from '../../config/env.validation';
 import { InvalidValueError } from '../../common/domain-error';
+import { STRIPE_API_VERSION } from '../stripe-api-version';
 import type { StripeEvent, StripeGateway } from '../stripe-gateway';
 import type { StripeEventHandler } from './stripe-event-handler';
 import type { StripeWebhookEventDb } from './stripe-webhook-event.db';
@@ -13,6 +16,8 @@ const event: StripeEvent = {
   type: 'account.updated',
   created: new Date('2026-11-01T09:00:00Z'),
   accountId: null,
+  livemode: false,
+  apiVersion: STRIPE_API_VERSION,
   data: {},
 };
 
@@ -21,6 +26,12 @@ describe('StripeWebhookService', () => {
   let db: MockProxy<StripeWebhookEventDb>;
   let handler: MockProxy<StripeEventHandler>;
   let debug: ReturnType<typeof vi.spyOn>;
+  let warn: ReturnType<typeof vi.spyOn>;
+  let stripeMode: 'test' | 'live';
+
+  function versionWarnings(): unknown[][] {
+    return warn.mock.calls.filter((call: unknown[]) => String(call[0]).includes('stripe_event_api_version_mismatch'));
+  }
 
   function build(handlers: readonly StripeEventHandler[]): StripeWebhookService {
     const registry = new StripeEventHandlerRegistry();
@@ -29,10 +40,13 @@ describe('StripeWebhookService', () => {
       registry.register(registered);
     }
 
-    return new StripeWebhookService(gateway, db, registry);
+    const config = { get: (): string => stripeMode } as unknown as ConfigService<EnvironmentVariables, true>;
+
+    return new StripeWebhookService(gateway, db, registry, config);
   }
 
   beforeEach(() => {
+    stripeMode = 'test';
     gateway = mock<StripeGateway>();
     db = mock<StripeWebhookEventDb>();
     handler = mock<StripeEventHandler>();
@@ -43,7 +57,7 @@ describe('StripeWebhookService', () => {
     db.claim.mockResolvedValue(true);
     db.release.mockResolvedValue(undefined);
     vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
-    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     debug = vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
   });
@@ -73,6 +87,82 @@ describe('StripeWebhookService', () => {
       await build([handler]).receive({ rawBody, signature: 'sig', channel: 'platform' });
 
       expect(handler.handle).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the event livemode disagrees with STRIPE_MODE', () => {
+    beforeEach(() => {
+      stripeMode = 'live';
+      db.insertIfNew.mockResolvedValue(true);
+    });
+
+    it('returns without inserting, claiming or dispatching', async () => {
+      await expect(
+        build([handler]).receive({ rawBody, signature: 'sig', channel: 'platform' }),
+      ).resolves.toBeUndefined();
+
+      expect(db.insertIfNew).not.toHaveBeenCalled();
+      expect(db.claim).not.toHaveBeenCalled();
+      expect(handler.handle).not.toHaveBeenCalled();
+    });
+
+    it('warns with the event id and type', async () => {
+      await build([handler]).receive({ rawBody, signature: 'sig', channel: 'platform' });
+
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('stripe_event_mode_mismatch'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('evt_1'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('account.updated'));
+    });
+  });
+
+  describe('when the event livemode matches a live STRIPE_MODE', () => {
+    it('dispatches', async () => {
+      stripeMode = 'live';
+      gateway.constructWebhookEvent.mockReturnValue({ ...event, livemode: true });
+      db.insertIfNew.mockResolvedValue(true);
+
+      await build([handler]).receive({ rawBody, signature: 'sig', channel: 'platform' });
+
+      expect(handler.handle).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('when the event api version differs', () => {
+    beforeEach(() => {
+      gateway.constructWebhookEvent.mockImplementation(() => ({ ...event, apiVersion: '2020-01-01' }));
+      db.insertIfNew.mockResolvedValue(true);
+    });
+
+    it('dispatches and warns once across two events', async () => {
+      const service = build([handler]);
+
+      await service.receive({ rawBody, signature: 'sig', channel: 'platform' });
+      await service.receive({ rawBody, signature: 'sig', channel: 'platform' });
+
+      expect(handler.handle).toHaveBeenCalledTimes(2);
+      expect(versionWarnings()).toHaveLength(1);
+    });
+
+    it('warns again for a different version', async () => {
+      const service = build([handler]);
+
+      await service.receive({ rawBody, signature: 'sig', channel: 'platform' });
+      gateway.constructWebhookEvent.mockImplementation(() => ({ ...event, apiVersion: '2021-01-01' }));
+      await service.receive({ rawBody, signature: 'sig', channel: 'platform' });
+
+      expect(versionWarnings()).toHaveLength(2);
+    });
+  });
+
+  describe('when the event api version is null', () => {
+    it('dispatches without warning about the version', async () => {
+      gateway.constructWebhookEvent.mockReturnValue({ ...event, apiVersion: null });
+      db.insertIfNew.mockResolvedValue(true);
+
+      await build([handler]).receive({ rawBody, signature: 'sig', channel: 'platform' });
+
+      expect(handler.handle).toHaveBeenCalledTimes(1);
+      expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('stripe_event_api_version_mismatch'));
     });
   });
 

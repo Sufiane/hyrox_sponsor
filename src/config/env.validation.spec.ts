@@ -13,6 +13,7 @@ const storageEnv = {
 const staffSecret = 't'.repeat(32);
 const bidderSecret = 'b'.repeat(32);
 const stripeEnv = {
+  STRIPE_MODE: 'test',
   STRIPE_SECRET_KEY: 'sk_test_0123456789abcdef',
   STRIPE_PLATFORM_WEBHOOK_SECRET: 'whsec_platform0123456789',
   STRIPE_CONNECT_WEBHOOK_SECRET: 'whsec_connect0123456789',
@@ -209,6 +210,52 @@ describe('validateEnv', () => {
     it('logs the reason without the value', () => {
       expect(error).toHaveBeenCalledWith(expect.stringContaining('stripe_webhook_secrets_must_differ'));
       expect(JSON.stringify(error.mock.calls)).not.toContain(stripeEnv.STRIPE_PLATFORM_WEBHOOK_SECRET);
+    });
+  });
+
+  describe('when STRIPE_MODE is test and the key is sk_live_', () => {
+    it('rejects with env_invalid and logs the reason', () => {
+      expect(() =>
+        validateEnv({ ...validEnv, STRIPE_MODE: 'test', STRIPE_SECRET_KEY: 'sk_live_0123456789abcdef' }),
+      ).toThrow('env_invalid');
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('stripe_mode_mismatch'));
+      expect(JSON.stringify(error.mock.calls)).not.toContain('sk_live_0123456789abcdef');
+    });
+  });
+
+  describe('when STRIPE_MODE is live and the key is rk_live_', () => {
+    it('accepts', () => {
+      const env = validateEnv({ ...validEnv, STRIPE_MODE: 'live', STRIPE_SECRET_KEY: 'rk_live_0123456789abcdef' });
+
+      expect(env.STRIPE_MODE).toBe('live');
+    });
+  });
+
+  describe('when STRIPE_MODE is live and the key is sk_test_', () => {
+    it('rejects with env_invalid', () => {
+      expect(() => validateEnv({ ...validEnv, STRIPE_MODE: 'live' })).toThrow('env_invalid');
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('stripe_mode_mismatch'));
+    });
+  });
+
+  describe('when STRIPE_MODE is missing', () => {
+    it('rejects with env_invalid', () => {
+      const { STRIPE_MODE: _omitted, ...withoutMode } = validEnv;
+
+      expect(() => validateEnv(withoutMode)).toThrow('env_invalid');
+    });
+  });
+
+  describe('when STRIPE_MODE is not test or live', () => {
+    it('rejects with env_invalid', () => {
+      expect(() => validateEnv({ ...validEnv, STRIPE_MODE: 'staging' })).toThrow('env_invalid');
+    });
+  });
+
+  describe('when the key prefix is unknown', () => {
+    it('rejects with env_invalid', () => {
+      expect(() => validateEnv({ ...validEnv, STRIPE_SECRET_KEY: 'sk_0123456789abcdef' })).toThrow('env_invalid');
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('stripe_mode_mismatch'));
     });
   });
 

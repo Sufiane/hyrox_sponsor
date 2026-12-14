@@ -11,7 +11,15 @@ function eventWith(
   data: Record<string, unknown> = { id: 'pi_1' },
   accountId: StripeEvent['accountId'] = null,
 ): StripeEvent {
-  return { id: 'evt_1', type, created: new Date('2026-12-11T10:00:00Z'), accountId, data };
+  return {
+    id: 'evt_1',
+    type,
+    created: new Date('2026-12-11T10:00:00Z'),
+    accountId,
+    livemode: false,
+    apiVersion: null,
+    data,
+  };
 }
 
 describe('PaymentIntentHandler', () => {

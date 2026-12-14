@@ -31,6 +31,8 @@ export type StripeEvent = {
   type: string;
   created: Date;
   accountId: StripeConnectAccountId | null;
+  livemode: boolean;
+  apiVersion: string | null;
   data: Record<string, unknown>;
 };
 

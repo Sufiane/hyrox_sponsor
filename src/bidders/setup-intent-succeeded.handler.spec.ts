@@ -7,7 +7,15 @@ import type { BidderService } from './bidder.service';
 import { SetupIntentSucceededHandler } from './setup-intent-succeeded.handler';
 
 function eventWith(data: Record<string, unknown>, accountId: StripeEvent['accountId'] = null): StripeEvent {
-  return { id: 'evt_1', type: 'setup_intent.succeeded', created: new Date('2026-11-16T10:00:00Z'), accountId, data };
+  return {
+    id: 'evt_1',
+    type: 'setup_intent.succeeded',
+    created: new Date('2026-11-16T10:00:00Z'),
+    accountId,
+    livemode: false,
+    apiVersion: null,
+    data,
+  };
 }
 
 const validData = { id: 'seti_1', customer: 'cus_1', payment_method: 'pm_1', payment_method_types: ['card'] };
