@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
   paymentIntentsCapture: vi.fn(),
   paymentIntentsList: vi.fn(),
   disputesRetrieve: vi.fn(),
+  disputesList: vi.fn(),
   transfersCreate: vi.fn(),
   transfersList: vi.fn(),
   refundsCreate: vi.fn(),
@@ -60,7 +61,7 @@ vi.mock('stripe', () => ({
       capture: mocks.paymentIntentsCapture,
       list: mocks.paymentIntentsList,
     };
-    disputes = { retrieve: mocks.disputesRetrieve };
+    disputes = { retrieve: mocks.disputesRetrieve, list: mocks.disputesList };
     transfers = { create: mocks.transfersCreate, list: mocks.transfersList };
     refunds = { create: mocks.refundsCreate, list: mocks.refundsList };
     webhooks = { constructEvent: mocks.constructEvent };
@@ -1721,6 +1722,7 @@ describe('StripeAdapter', () => {
             amountCents: 5_000,
             refundedCents: 0,
             disputed: false,
+            dispute: null,
             createdAt: new Date(1_800_000_000_000),
             origin: { kind: 'close_charge', auctionId: 'auction-1', bidId: 'bid-1', bidderId: 'bidder-1' },
           },
@@ -1941,6 +1943,7 @@ describe('StripeAdapter', () => {
               amountCents: 5_000,
               refundedCents: 0,
               disputed: false,
+              dispute: null,
               createdAt: new Date(1_800_000_000_000),
               origin: { kind: 'bid_hold', auctionId: 'auction-1', bidderId: 'bidder-1' },
             },
@@ -2013,6 +2016,108 @@ describe('StripeAdapter', () => {
 
       expect(mocks.paymentIntentsRetrieve).toHaveBeenCalledWith('pi_1', { expand: ['latest_charge'] });
       expect(intent.refundedCents).toBe(5_000);
+    });
+
+    describe('when the charge has no dispute', () => {
+      it('reports no dispute status without listing disputes', async () => {
+        const intent = await adapter.retrieveIntent(stripePaymentIntentId('pi_1'));
+
+        expect(intent.dispute).toBeNull();
+        expect(mocks.disputesList).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the charge was disputed and the dispute is not asked for', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue(
+          rawCharge({ id: 'pi_1', latest_charge: { amount_refunded: 0, disputed: true }, metadata: {} }),
+        );
+      });
+
+      it('reports it disputed without listing disputes', async () => {
+        const intent = await adapter.retrieveIntent(stripePaymentIntentId('pi_1'));
+
+        expect(intent.disputed).toBe(true);
+        expect(intent.dispute).toBeNull();
+        expect(mocks.disputesList).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the charge was disputed and the dispute is asked for', () => {
+      beforeEach(() => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue(
+          rawCharge({ id: 'pi_1', latest_charge: { amount_refunded: 0, disputed: true }, metadata: {} }),
+        );
+        mocks.disputesList.mockResolvedValue({ data: [{ id: 'dp_1', status: 'needs_response' }] });
+      });
+
+      it('lists the disputes of the intent', async () => {
+        await adapter.retrieveIntent(stripePaymentIntentId('pi_1'), { withDispute: true });
+
+        expect(mocks.disputesList).toHaveBeenCalledWith({ payment_intent: 'pi_1', limit: 10 });
+      });
+
+      describe.each([
+        ['needs_response', 'open'],
+        ['under_review', 'open'],
+        ['won', 'won'],
+        ['lost', 'lost'],
+        ['warning_closed', 'other'],
+      ])('when the dispute is %s', (stripeStatus, expected) => {
+        beforeEach(() => {
+          mocks.disputesList.mockResolvedValue({ data: [{ id: 'dp_1', status: stripeStatus }] });
+        });
+
+        it(`reports ${expected}`, async () => {
+          const intent = await adapter.retrieveIntent(stripePaymentIntentId('pi_1'), { withDispute: true });
+
+          expect(intent.dispute).toBe(expected);
+          expect(intent.disputed).toBe(true);
+        });
+      });
+
+      describe('when there are several disputes', () => {
+        beforeEach(() => {
+          mocks.disputesList.mockResolvedValue({
+            data: [
+              { id: 'dp_1', status: 'won' },
+              { id: 'dp_2', status: 'needs_response' },
+              { id: 'dp_3', status: 'lost' },
+            ],
+          });
+        });
+
+        it('reports the most severe one', async () => {
+          const intent = await adapter.retrieveIntent(stripePaymentIntentId('pi_1'), { withDispute: true });
+
+          expect(intent.dispute).toBe('open');
+        });
+      });
+
+      describe('when no dispute is listed', () => {
+        beforeEach(() => {
+          mocks.disputesList.mockResolvedValue({ data: [] });
+        });
+
+        it('reports no dispute status while still disputed', async () => {
+          const intent = await adapter.retrieveIntent(stripePaymentIntentId('pi_1'), { withDispute: true });
+
+          expect(intent.dispute).toBeNull();
+          expect(intent.disputed).toBe(true);
+        });
+      });
+
+      describe('when listing the disputes fails', () => {
+        beforeEach(() => {
+          mocks.disputesList.mockRejectedValue(stripeFailure('StripeConnectionError'));
+        });
+
+        it('throws stripe_unavailable', async () => {
+          await expect(
+            adapter.retrieveIntent(stripePaymentIntentId('pi_1'), { withDispute: true }),
+          ).rejects.toBeInstanceOf(StripeUnavailableError);
+        });
+      });
     });
   });
 

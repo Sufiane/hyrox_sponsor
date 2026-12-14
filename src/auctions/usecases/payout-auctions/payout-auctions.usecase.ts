@@ -12,7 +12,9 @@ export const PAYOUT_LEASE_MILLIS = 300_000;
 
 export type PayoutTotals = { paidOut: number; deferred: number };
 
-type PayoutOutcome = 'paid' | 'deferred' | 'ineligible' | 'already_completed';
+type PayoutOutcome = 'paid' | 'deferred' | 'blocked' | 'ineligible' | 'already_completed';
+
+type ChargeBlock = 'refunded' | 'disputed';
 
 type TransferInput = {
   bidId: BidId;
@@ -83,7 +85,7 @@ export class PayoutAuctionsUsecase {
         totals.paidOut += 1;
       }
 
-      if (outcome === 'deferred') {
+      if (outcome === 'deferred' || outcome === 'blocked') {
         totals.deferred += 1;
       }
     } catch (error) {
@@ -134,7 +136,22 @@ export class PayoutAuctionsUsecase {
       commissionCents,
       payoutCents,
     };
-    const transferId = await this.resolveTransfer(target, transferInput);
+    let transferId = await this.findExistingTransfer(target);
+
+    if (transferId === null) {
+      const block = await this.chargeBlock(captured.paymentIntentId);
+
+      if (block !== null) {
+        this.logger.error(
+          `payout_blocked_charge_${block} auction=${target.auctionId} intent=${captured.paymentIntentId}`,
+        );
+        await this.db.releaseClaim(target.auctionId);
+
+        return 'blocked';
+      }
+
+      transferId = await this.createTransfer(target, transferInput);
+    }
 
     if (transferId === null) {
       return 'deferred';
@@ -158,15 +175,33 @@ export class PayoutAuctionsUsecase {
     return 'paid';
   }
 
-  private async resolveTransfer(target: PayoutTarget, input: TransferInput): Promise<StripeTransferId | null> {
-    if (target.attempt > 1) {
-      const existingTransferId = await this.stripe.findTransferForAuction(target.auctionId);
-
-      if (existingTransferId !== null) {
-        return existingTransferId;
-      }
+  private async findExistingTransfer(target: PayoutTarget): Promise<StripeTransferId | null> {
+    if (target.attempt <= 1) {
+      return null;
     }
 
+    return this.stripe.findTransferForAuction(target.auctionId);
+  }
+
+  private async chargeBlock(paymentIntentId: StripePaymentIntentId): Promise<ChargeBlock | null> {
+    const intent = await this.stripe.retrieveIntent(paymentIntentId, { withDispute: true });
+
+    if (intent.refundedCents > 0) {
+      return 'refunded';
+    }
+
+    if (intent.dispute === 'won') {
+      return null;
+    }
+
+    if (intent.disputed) {
+      return 'disputed';
+    }
+
+    return null;
+  }
+
+  private async createTransfer(target: PayoutTarget, input: TransferInput): Promise<StripeTransferId | null> {
     const creation = await this.stripe.createTransfer({
       auctionId: target.auctionId,
       bidId: input.bidId,

@@ -133,9 +133,12 @@ export type IntentSnapshot = {
   amountCents: Cents;
   refundedCents: Cents;
   disputed: boolean;
+  dispute: DisputeStatus | null;
   createdAt: Date;
   origin: IntentOrigin;
 };
+
+export type RetrieveIntentOptions = { withDispute: boolean };
 
 export type DisputeStatus = 'open' | 'won' | 'lost' | 'other';
 
@@ -210,7 +213,10 @@ export abstract class StripeGateway {
   abstract chargeSavedCard(input: ChargeSavedCardInput): Promise<CardCharge>;
   abstract findCloseCharges(customerId: StripeCustomerId, bidId: BidId): Promise<IntentSnapshot[]>;
   abstract listIntents(input: ListIntentsInput): Promise<IntentPage>;
-  abstract retrieveIntent(paymentIntentId: StripePaymentIntentId): Promise<IntentSnapshot>;
+  abstract retrieveIntent(
+    paymentIntentId: StripePaymentIntentId,
+    options?: RetrieveIntentOptions,
+  ): Promise<IntentSnapshot>;
   abstract retrieveDispute(disputeId: StripeDisputeId): Promise<DisputeSnapshot>;
   abstract retrieveRecoveryIntent(paymentIntentId: StripePaymentIntentId): Promise<RecoveryIntent>;
   abstract createTransfer(input: CreateTransferInput): Promise<TransferCreation>;

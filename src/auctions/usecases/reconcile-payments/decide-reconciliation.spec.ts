@@ -23,6 +23,7 @@ function intent(status: IntentStatus, origin: IntentOrigin = hold, refunded = 0)
     amountCents: cents(5_000),
     refundedCents: cents(refunded),
     disputed: false,
+    dispute: null,
     createdAt: new Date('2026-12-01T00:00:00.000Z'),
     origin,
   };

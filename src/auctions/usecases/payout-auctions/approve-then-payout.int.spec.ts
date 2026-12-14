@@ -1,5 +1,6 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { Notifier } from '../../../notifications/notifier';
+import { cents } from '../../../common/money';
 import { stripeTransferId } from '../../../common/stripe-ids';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import type { StripeGateway } from '../../../stripe/stripe-gateway';
@@ -49,6 +50,16 @@ describe.skipIf(!reachable)('approve then payout (postgres)', () => {
     notifier = mockDeep<Notifier>();
     notifier.send.mockResolvedValue(undefined);
     stripe.findTransferForAuction.mockResolvedValue(null);
+    stripe.retrieveIntent.mockImplementation(async (paymentIntentId) => ({
+      id: paymentIntentId,
+      status: 'succeeded',
+      amountCents: cents(GROSS_CENTS),
+      refundedCents: cents(0),
+      disputed: false,
+      dispute: null,
+      createdAt: new Date(),
+      origin: { kind: 'unknown' },
+    }));
     stripe.createTransfer.mockImplementation(async (input) => ({
       outcome: 'transferred',
       transferId: stripeTransferId(`tr_${input.auctionId}`),

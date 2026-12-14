@@ -47,6 +47,7 @@ function charge(status: IntentStatus, overrides: Partial<IntentSnapshot> = {}): 
     amountCents: cents(5_000),
     refundedCents: cents(0),
     disputed: false,
+    dispute: null,
     createdAt: new Date('2026-11-05T00:00:00.000Z'),
     origin: { kind: 'unknown' },
     ...overrides,

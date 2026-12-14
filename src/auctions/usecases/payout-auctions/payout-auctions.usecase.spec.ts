@@ -6,7 +6,7 @@ import { normalizeEmail } from '../../../common/email';
 import { athleteId as toAthleteId, auctionId as toAuctionId, bidId as toBidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
 import { stripeConnectAccountId, stripePaymentIntentId, stripeTransferId } from '../../../common/stripe-ids';
-import { StripeGateway } from '../../../stripe/stripe-gateway';
+import { StripeGateway, type DisputeStatus, type IntentSnapshot } from '../../../stripe/stripe-gateway';
 import { BATCH_SIZE } from '../../process-in-batches';
 import { PAYOUT_LEASE_MILLIS, PayoutAuctionsUsecase } from './payout-auctions.usecase';
 import { PayoutAuctionsUsecaseDb, type PayoutTarget } from './payout-auctions.usecase.db';
@@ -34,6 +34,20 @@ function target(overrides: Partial<PayoutTarget> = {}): PayoutTarget {
     },
     wonBid: { bidId: toBidId('bid-1'), amountCents: cents(10_000) },
     captured: { paymentIntentId: stripePaymentIntentId('pi_1'), amountCents: cents(10_000) },
+    ...overrides,
+  };
+}
+
+function intent(overrides: Partial<IntentSnapshot> = {}): IntentSnapshot {
+  return {
+    id: stripePaymentIntentId('pi_1'),
+    status: 'succeeded',
+    amountCents: cents(10_000),
+    refundedCents: cents(0),
+    disputed: false,
+    dispute: null,
+    createdAt: new Date('2026-11-01T00:00:00Z'),
+    origin: { kind: 'unknown' },
     ...overrides,
   };
 }
@@ -69,6 +83,7 @@ describe('PayoutAuctionsUsecase', () => {
     db.loadPayout.mockResolvedValue(target());
     db.markCompleted.mockResolvedValue(true);
     stripe.findTransferForAuction.mockResolvedValue(null);
+    stripe.retrieveIntent.mockResolvedValue(intent());
     stripe.createTransfer.mockResolvedValue({ outcome: 'transferred', transferId: stripeTransferId('tr_1') });
   });
 
@@ -218,6 +233,12 @@ describe('PayoutAuctionsUsecase', () => {
   });
 
   describe('when everything is eligible', () => {
+    it('reads the captured intent with its dispute before transferring', async () => {
+      await usecase.execute(now);
+
+      expect(stripe.retrieveIntent).toHaveBeenCalledWith('pi_1', { withDispute: true });
+    });
+
     it('creates the transfer for the net amount on the captured intent', async () => {
       await usecase.execute(now);
 
@@ -259,6 +280,103 @@ describe('PayoutAuctionsUsecase', () => {
     });
   });
 
+  describe('when the charge was refunded', () => {
+    beforeEach(() => {
+      stripe.retrieveIntent.mockResolvedValue(intent({ refundedCents: cents(2_500) }));
+    });
+
+    it('does not transfer and releases the claim', async () => {
+      await usecase.execute(now);
+
+      expect(stripe.createTransfer).not.toHaveBeenCalled();
+      expect(db.markCompleted).not.toHaveBeenCalled();
+      expect(db.releaseClaim).toHaveBeenCalledWith(auctionId);
+    });
+
+    it('counts it deferred', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ paidOut: 0, deferred: 1 });
+    });
+
+    it('logs payout_blocked_charge_refunded at error level', async () => {
+      await usecase.execute(now);
+
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('payout_blocked_charge_refunded'));
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('auction-1'));
+    });
+  });
+
+  describe.each<DisputeStatus>(['open', 'lost', 'other'])('when the dispute is %s', (dispute) => {
+    beforeEach(() => {
+      stripe.retrieveIntent.mockResolvedValue(intent({ disputed: true, dispute }));
+    });
+
+    it('does not transfer and releases the claim', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ paidOut: 0, deferred: 1 });
+
+      expect(stripe.createTransfer).not.toHaveBeenCalled();
+      expect(db.releaseClaim).toHaveBeenCalledWith(auctionId);
+    });
+
+    it('logs payout_blocked_charge_disputed at error level', async () => {
+      await usecase.execute(now);
+
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('payout_blocked_charge_disputed'));
+    });
+  });
+
+  describe('when the dispute was won', () => {
+    beforeEach(() => {
+      stripe.retrieveIntent.mockResolvedValue(intent({ disputed: true, dispute: 'won' }));
+    });
+
+    it('pays out', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ paidOut: 1, deferred: 0 });
+
+      expect(stripe.createTransfer).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('when disputed is true but the dispute status is unknown', () => {
+    beforeEach(() => {
+      stripe.retrieveIntent.mockResolvedValue(intent({ disputed: true, dispute: null }));
+    });
+
+    it('blocks the payout', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ paidOut: 0, deferred: 1 });
+
+      expect(stripe.createTransfer).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('payout_blocked_charge_disputed'));
+    });
+  });
+
+  describe('when the charge is both refunded and disputed', () => {
+    beforeEach(() => {
+      stripe.retrieveIntent.mockResolvedValue(
+        intent({ refundedCents: cents(10_000), disputed: true, dispute: 'lost' }),
+      );
+    });
+
+    it('logs the refund and releases the claim once', async () => {
+      await usecase.execute(now);
+
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('payout_blocked_charge_refunded'));
+      expect(db.releaseClaim).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('when retrieving the intent throws', () => {
+    beforeEach(() => {
+      stripe.retrieveIntent.mockRejectedValue(new Error('network'));
+    });
+
+    it('counts it deferred, keeps the lease and creates no transfer', async () => {
+      await expect(usecase.execute(now)).resolves.toEqual({ paidOut: 0, deferred: 1 });
+
+      expect(stripe.createTransfer).not.toHaveBeenCalled();
+      expect(db.releaseClaim).not.toHaveBeenCalled();
+    });
+  });
+
   describe('when the destination is not ready', () => {
     beforeEach(() => {
       stripe.createTransfer.mockResolvedValue({ outcome: 'destination_not_ready', reason: 'account_restricted' });
@@ -296,6 +414,18 @@ describe('PayoutAuctionsUsecase', () => {
       await expect(usecase.execute(now)).resolves.toEqual({ paidOut: 1, deferred: 0 });
 
       expect(db.markCompleted).toHaveBeenCalledWith(expect.objectContaining({ stripeTransferId: 'tr_existing' }));
+    });
+
+    describe('when the charge was since refunded', () => {
+      beforeEach(() => {
+        stripe.retrieveIntent.mockResolvedValue(intent({ refundedCents: cents(10_000) }));
+      });
+
+      it('skips the check and completes', async () => {
+        await expect(usecase.execute(now)).resolves.toEqual({ paidOut: 1, deferred: 0 });
+
+        expect(stripe.retrieveIntent).not.toHaveBeenCalled();
+      });
     });
   });
 

@@ -45,6 +45,7 @@ import {
   type IntentOrigin,
   type IntentPage,
   type IntentSnapshot,
+  type RetrieveIntentOptions,
   type IntentStatus,
   type ListIntentsInput,
   type OnboardingLink,
@@ -102,6 +103,8 @@ const DISPUTE_STATUSES: ReadonlyMap<string, DisputeStatus> = new Map([
   ['won', 'won'],
   ['lost', 'lost'],
 ]);
+const DISPUTE_LIST_LIMIT = 10;
+const DISPUTE_SEVERITY: readonly DisputeStatus[] = ['open', 'lost', 'other', 'won'];
 const TRANSFER_CURRENCY = 'usd';
 const DESTINATION_PARAM = 'destination';
 const DESTINATION_NOT_READY_CODES: ReadonlySet<string> = new Set([
@@ -458,12 +461,21 @@ export class StripeAdapter implements StripeGateway {
     return { intents, nextCursor: page.has_more ? (intents.at(-1)?.id ?? null) : null };
   }
 
-  async retrieveIntent(paymentIntentId: StripePaymentIntentId): Promise<IntentSnapshot> {
+  async retrieveIntent(
+    paymentIntentId: StripePaymentIntentId,
+    options: RetrieveIntentOptions = { withDispute: false },
+  ): Promise<IntentSnapshot> {
     const intent = await this.call('retrieveIntent', () =>
       this.client.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] }),
     );
 
-    return this.toIntentSnapshot(intent);
+    const snapshot = this.toIntentSnapshot(intent);
+
+    if (!options.withDispute || !snapshot.disputed) {
+      return snapshot;
+    }
+
+    return { ...snapshot, dispute: await this.worstDisputeStatus(paymentIntentId) };
   }
 
   async retrieveDispute(disputeId: StripeDisputeId): Promise<DisputeSnapshot> {
@@ -676,9 +688,19 @@ export class StripeAdapter implements StripeGateway {
       amountCents: cents(intent.amount),
       refundedCents: cents(expanded?.amount_refunded ?? 0),
       disputed: charge != null && expanded?.disputed !== false,
+      dispute: null,
       createdAt: secondsToDate(intent.created),
       origin: intentOrigin(intent),
     };
+  }
+
+  private async worstDisputeStatus(paymentIntentId: StripePaymentIntentId): Promise<DisputeStatus | null> {
+    const page = await this.call('listDisputes', () =>
+      this.client.disputes.list({ payment_intent: paymentIntentId, limit: DISPUTE_LIST_LIMIT }),
+    );
+    const statuses = page.data.map((dispute) => DISPUTE_STATUSES.get(dispute.status) ?? 'other');
+
+    return DISPUTE_SEVERITY.find((severity) => statuses.includes(severity)) ?? null;
   }
 
   private brandReturnedId<T>(label: string, raw: string, build: (value: string) => T): T {
