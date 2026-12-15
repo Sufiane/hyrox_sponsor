@@ -1,6 +1,6 @@
 # Stripe Connect setup runbook (HYR-1)
 
-Spec: `docs/specs/2026-10-31-hyr-1-stripe-connect-setup-design.md` (section 4.9). Plan: `docs/plans/2026-10-31-hyr-1-stripe-connect-setup.md`.
+Spec: `docs/specs/2026-10-31-hyr-1-stripe-connect-setup-design.md` (section 4.9). Account model decision: `docs/specs/2026-12-14-hyr-56-stripe-connect-account-model-design.md`. Plan: `docs/plans/2026-10-31-hyr-1-stripe-connect-setup.md`.
 
 Confirmed product decisions this setup follows: Express connected accounts, US only, separate charges and transfers, default payout schedule, athlete-initiated onboarding, two webhook endpoints.
 
@@ -10,15 +10,16 @@ Do everything below in a Stripe **sandbox / test mode** first. Repeat for live m
 
 ## 1. Enable Connect and set the platform profile
 
-1. Dashboard > Connect > Get started, choose a US platform. [unverified: exact menu path]
-2. Complete the platform profile at `dashboard.stripe.com/connect/registration`. [verified: Express requires a platform profile]
+1. Dashboard > Connect > Get started, choose a US platform. [unverified: exact menu path; HYR-56 could not log in to check]
+2. Complete the platform profile at `dashboard.stripe.com/connect/registration` (Express page) or `dashboard.stripe.com/settings/connect/platform-profile` (Connect design guide). [verified 2026-12-14: Express requires a platform profile, both URLs appear in docs; which one a live account lands on is unverified]
 3. Fraud: the platform is liable for Express connected-account losses; review Stripe's Connect risk-management guidance before going live. [verified]
 
 ## 2. Express accounts and onboarding branding
 
 1. Connect settings (`dashboard.stripe.com/account/applications/settings`): set brand name, color and icon. Connect Onboarding requires them. [verified]
-2. Express accounts are created by the API with `type: 'express'`. Stripe now labels Standard/Express/Custom as legacy and steers new platforms to controller properties / Accounts v2. The spec chose Express; revisit only if account creation is rejected or Stripe retires it for new platforms. [verified: deprecation notice on the Express page]
-3. Leave the default payout schedule (no override). [decision confirmed; schedule behavior for Express unverified]
+2. Express accounts are created by the API with `type: 'express'`. Stripe now labels Standard/Express/Custom as legacy and steers new platforms to controller properties / Accounts v2. HYR-56 decision (2026-12-14): keep Express. Stripe calls migration to controller properties optional and Express matches its recommendation for separate charges and transfers. Revisit only if account creation is rejected or Stripe announces a sunset; the fallback is a controller-properties body in `createExpressAccount`. If `POST /v1/accounts` is refused, check whether Accounts v1 support must be enabled for the platform [unverified where]. [verified: deprecation notice on the Express page]
+3. Leave the default payout schedule (no override); `daily` is Stripe's default, and the real payout delay is the Transfer after proof. [verified 2026-12-14: Express lets the platform set the schedule, default is daily rolling; acceptance of the schedule on account creation unverified]
+3a. In the Express Dashboard customization, turn off athlete payout-schedule changes, manual payouts, refunds and dispute handling (charges are on the platform). [verified: these are platform-enabled features; default state unverified]
 4. Do not enable cross-border user registration; US only. [verified: per-country registration lives in Connect settings]
 
 ## 3. API keys
@@ -117,7 +118,7 @@ Caveat [still unverified; `stripe:smoke` does not cover it]: `stripe listen` pri
 
 ## 8. Live-mode review note
 
-Live-mode Connect needs Stripe to approve the platform before real athletes can be onboarded. [unverified: exact review requirements and timing] Do not promise a launch date from code completion. Switching to live means: live keys, live webhook endpoints and secrets, HTTPS return/refresh URLs, completed platform profile.
+Live-mode Connect may need Stripe to approve the platform before real athletes can be onboarded. [unverified: HYR-56 found no docs page stating a review step, its requirements or timing; ask Stripe in writing] Do not promise a launch date from code completion. Switching to live means: live keys, live webhook endpoints and secrets, HTTPS return/refresh URLs, completed platform profile.
 
 ## 9. Pre-merge checklist
 

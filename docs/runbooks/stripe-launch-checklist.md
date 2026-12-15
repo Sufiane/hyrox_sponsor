@@ -27,7 +27,7 @@ Legend: **[unverified]** not confirmed against current Stripe docs or a live das
 | B6 | Statement descriptor (and short descriptor) set so cardholders recognize the charge; reduces "unrecognized" chargebacks. [unverified: setting location] | | |
 | B7 | Customer email settings decided: Stripe receipts on or off (the app sends its own settlement emails). Avoid duplicate or contradictory receipts. | | |
 | B8 | Radar: review default rules, decide on 3D Secure request rule for off-session saved cards and for the first bid. Test the effect in test mode first. | | |
-| B9 | Connect settings: US only (do not enable cross-border), Express onboarding branding, payout schedule left at default, athletes cannot change it. | | |
+| B9 | Connect settings: US only (do not enable cross-border), Express onboarding branding, payout schedule left at default, athlete payout-schedule changes and manual payouts turned off in the Express Dashboard customization (Stripe lets platforms enable them; default state unverified, HYR-56). | | |
 | B10 | Connect pricing understood: per-account and per-payout fees, who pays them (platform, in this charge model), and the processing fee on each charge, checked against the 15% commission with the $5 minimum on the smallest bid ($10 floor). Margin must stay positive on a $10 bid after a refund of the processing-fee retention policy (HYR-15). [unverified: current pricing] | | |
 | B11 | Dispute settings: evidence-due notifications to a monitored mailbox; the dispute procedure in the alerts runbook (S7) read by whoever answers them. | | Procedure done (S7); mailbox pending |
 
@@ -83,4 +83,4 @@ Legend: **[unverified]** not confirmed against current Stripe docs or a live das
 - No automatic transfer reversal after payout (F9).
 - Staff money endpoints have no roles (HYR-74 F1).
 - Alerts are log lines until a delivery platform exists (HYR-32).
-- Express is called "legacy" by Stripe; creation was accepted when HYR-1 was built. Re-check with `stripe:smoke` check 1 before launch.
+- Express is called "legacy" by Stripe; creation was accepted when HYR-1 was built. HYR-56 decided to keep it (`docs/specs/2026-12-14-hyr-56-stripe-connect-account-model-design.md`). Re-check with `stripe:smoke` check 1 before launch, and confirm `POST /v1/accounts` works in live mode (Accounts v1 support policy for new platforms is unverified).
