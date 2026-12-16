@@ -27,6 +27,7 @@ function athleteRow(overrides: Partial<AthleteRow> = {}): AthleteRow {
     stripeConnectDetailsSubmitted: false,
     stripeConnectPayoutsEnabled: false,
     stripeConnectRequirementsDue: null,
+    stripeConnectSyncedAt: new Date(),
     ...overrides,
   } as AthleteRow;
 }
@@ -268,6 +269,116 @@ describe('ConnectService', () => {
           status: 'INCOMPLETE',
           requirementsDue: ['external_account', 'individual.verification.document'],
         });
+      });
+    });
+  });
+
+  describe('getStatus self-heal', () => {
+    describe('when an account is stored but never synced', () => {
+      let warn: MockInstance;
+
+      beforeEach(() => {
+        warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+        athletes.findByStripeConnectAccountId.mockResolvedValue(
+          athleteRow({ stripeConnectAccountId: storedAccount, stripeConnectSyncedAt: null }),
+        );
+      });
+
+      describe('and Stripe responds', () => {
+        beforeEach(() => {
+          athletes.findById
+            .mockResolvedValueOnce(athleteRow({ stripeConnectAccountId: storedAccount, stripeConnectSyncedAt: null }))
+            .mockResolvedValueOnce(
+              athleteRow({
+                stripeConnectAccountId: storedAccount,
+                stripeConnectDetailsSubmitted: true,
+                stripeConnectPayoutsEnabled: true,
+                stripeConnectRequirementsDue: ['external_account'],
+              }),
+            );
+          gateway.retrieveAccount.mockResolvedValue({
+            ...snapshot(storedAccount),
+            detailsSubmitted: true,
+            payoutsEnabled: true,
+            requirementsDue: ['external_account'],
+          });
+          athletes.updateConnectReadiness.mockResolvedValue(true);
+        });
+
+        it('syncs once and returns the refreshed status', async () => {
+          await expect(service.getStatus(athleteId)).resolves.toEqual({
+            status: 'READY',
+            requirementsDue: ['external_account'],
+          });
+          expect(gateway.retrieveAccount).toHaveBeenCalledTimes(1);
+          expect(gateway.retrieveAccount).toHaveBeenCalledWith(storedAccount);
+          expect(athletes.updateConnectReadiness).toHaveBeenCalledTimes(1);
+        });
+      });
+
+      describe('and the reload finds nothing', () => {
+        beforeEach(() => {
+          athletes.findById
+            .mockResolvedValueOnce(athleteRow({ stripeConnectAccountId: storedAccount, stripeConnectSyncedAt: null }))
+            .mockResolvedValueOnce(null);
+          gateway.retrieveAccount.mockResolvedValue(snapshot(storedAccount));
+          athletes.updateConnectReadiness.mockResolvedValue(true);
+        });
+
+        it('returns the status from the first row', async () => {
+          await expect(service.getStatus(athleteId)).resolves.toMatchObject({ status: 'INCOMPLETE' });
+        });
+      });
+
+      describe('and Stripe is unavailable', () => {
+        beforeEach(() => {
+          athletes.findById.mockResolvedValue(
+            athleteRow({ stripeConnectAccountId: storedAccount, stripeConnectSyncedAt: null }),
+          );
+          gateway.retrieveAccount.mockRejectedValue(new StripeUnavailableError());
+        });
+
+        it('returns the stored status and warns', async () => {
+          await expect(service.getStatus(athleteId)).resolves.toMatchObject({ status: 'INCOMPLETE' });
+          expect(warn).toHaveBeenCalledWith(expect.stringContaining('connect_status_sync_failed'));
+          expect(warn).toHaveBeenCalledWith(expect.stringContaining(athleteId));
+        });
+      });
+
+      describe('and the sync fails with an unexpected error', () => {
+        beforeEach(() => {
+          athletes.findById.mockResolvedValue(
+            athleteRow({ stripeConnectAccountId: storedAccount, stripeConnectSyncedAt: null }),
+          );
+          gateway.retrieveAccount.mockRejectedValue(new Error('boom'));
+        });
+
+        it('rethrows', async () => {
+          await expect(service.getStatus(athleteId)).rejects.toThrow('boom');
+        });
+      });
+    });
+
+    describe('when no account is stored', () => {
+      beforeEach(() => {
+        athletes.findById.mockResolvedValue(athleteRow({ stripeConnectSyncedAt: null }));
+      });
+
+      it('does not call Stripe', async () => {
+        await expect(service.getStatus(athleteId)).resolves.toMatchObject({ status: 'NOT_STARTED' });
+        expect(gateway.retrieveAccount).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when already synced', () => {
+      beforeEach(() => {
+        athletes.findById.mockResolvedValue(athleteRow({ stripeConnectAccountId: storedAccount }));
+      });
+
+      it('does not call Stripe', async () => {
+        await service.getStatus(athleteId);
+
+        expect(gateway.retrieveAccount).not.toHaveBeenCalled();
       });
     });
   });
