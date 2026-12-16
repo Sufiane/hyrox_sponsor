@@ -36,6 +36,11 @@ export class StaffRefreshTokenDb {
     });
   }
 
+  deleteExpiredBatch(cutoff: Date, limit: number): Promise<number> {
+    return this.prisma
+      .$executeRaw`DELETE FROM staff_refresh_tokens WHERE id IN (SELECT id FROM staff_refresh_tokens WHERE expires_at < ${cutoff} ORDER BY expires_at LIMIT ${limit})`;
+  }
+
   async revokeByHash(tokenHash: RefreshTokenHash): Promise<void> {
     await this.prisma.staffRefreshToken.updateMany({
       where: { tokenHash, revokedAt: null },
