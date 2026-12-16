@@ -69,6 +69,14 @@ describe.skipIf(!reachable)('ConnectService (postgres)', () => {
 
         return { url: `https://connect.stripe.test/${accountId}`, expiresAt: new Date() };
       },
+      retrieveAccount: async (accountId: StripeConnectAccountId): Promise<ConnectAccountSnapshot> => ({
+        id: accountId,
+        detailsSubmitted: true,
+        payoutsEnabled: true,
+        transfersActive: true,
+        requirementsDue: [],
+        disabledReason: null,
+      }),
     } as unknown as StripeGateway;
 
     service = new ConnectService(new AthleteDb(prisma), gateway);
@@ -95,6 +103,20 @@ describe.skipIf(!reachable)('ConnectService (postgres)', () => {
       expect(stored.stripeConnectAccountId).toMatch(/^acct_race_/);
       expect(new Set(linkedAccounts)).toEqual(new Set([stored.stripeConnectAccountId]));
       expect(linkedAccounts).toHaveLength(CONCURRENT_REQUESTS);
+    });
+  });
+
+  describe('when the status is read for an account that was never synced', () => {
+    it('syncs readiness and returns READY', async () => {
+      const accountId = 'acct_never_synced' as StripeConnectAccountId;
+      const athlete = await createAthlete(prisma, { stripeConnectAccountId: accountId });
+      const athleteId = athlete.id as AthleteId;
+
+      await expect(service.getStatus(athleteId)).resolves.toEqual({ status: 'READY', requirementsDue: [] });
+
+      const stored = await prisma.athlete.findUniqueOrThrow({ where: { id: athlete.id } });
+
+      expect(stored.stripeConnectSyncedAt).not.toBeNull();
     });
   });
 });

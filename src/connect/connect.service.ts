@@ -4,9 +4,20 @@ import { ConflictError, ForbiddenError, NotFoundError } from '../common/domain-e
 import { normalizeEmail } from '../common/email';
 import type { AthleteId } from '../common/ids';
 import type { StripeConnectAccountId } from '../common/stripe-ids';
+import { StripeMisconfiguredError, StripeRejectedError, StripeUnavailableError } from '../common/stripe-errors';
 import { StripeGateway, type OnboardingLink } from '../stripe/stripe-gateway';
 import { connectStatus } from './connect-status';
 import type { ConnectStatusResponse } from './dto/connect-status-response';
+
+function isStripeGatewayError(
+  error: unknown,
+): error is StripeUnavailableError | StripeMisconfiguredError | StripeRejectedError {
+  return (
+    error instanceof StripeUnavailableError ||
+    error instanceof StripeMisconfiguredError ||
+    error instanceof StripeRejectedError
+  );
+}
 
 @Injectable()
 export class ConnectService {
@@ -48,9 +59,30 @@ export class ConnectService {
   }
 
   async getStatus(athleteId: AthleteId): Promise<ConnectStatusResponse> {
-    const athlete = await this.requireAthlete(athleteId);
+    const loaded = await this.requireAthlete(athleteId);
+    const athlete = await this.syncIfNeverSynced(loaded);
 
     return { status: connectStatus(athlete), requirementsDue: athlete.stripeConnectRequirementsDue };
+  }
+
+  private async syncIfNeverSynced(athlete: AthleteRow): Promise<AthleteRow> {
+    if (athlete.stripeConnectAccountId == null || athlete.stripeConnectSyncedAt != null) {
+      return athlete;
+    }
+
+    try {
+      await this.syncReadiness(athlete.stripeConnectAccountId);
+    } catch (error) {
+      if (!isStripeGatewayError(error)) {
+        throw error;
+      }
+
+      this.logger.warn(`connect_status_sync_failed athlete=${athlete.id} reason=${error.message}`);
+
+      return athlete;
+    }
+
+    return (await this.athletes.findById(athlete.id)) ?? athlete;
   }
 
   private async requireAthlete(athleteId: AthleteId): Promise<AthleteRow> {
