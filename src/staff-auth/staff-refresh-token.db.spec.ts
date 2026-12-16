@@ -78,6 +78,15 @@ describe('StaffRefreshTokenDb', () => {
     });
   });
 
+  describe('deleteExpiredBatch', () => {
+    it('runs one raw delete and returns the deleted count', async () => {
+      prisma.$executeRaw.mockResolvedValue(7 as never);
+
+      expect(await db.deleteExpiredBatch(new Date('2026-11-16T00:00:00Z'), 1_000)).toBe(7);
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('revokeByHash', () => {
     it('revokes only the non-revoked row with that hash', async () => {
       await db.revokeByHash(tokenHash);
