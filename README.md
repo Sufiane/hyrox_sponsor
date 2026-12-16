@@ -179,6 +179,7 @@ Monitoring (HYR-25): alert on `expiry_attempts >= 3`, on `Auction <id> expiry de
 
 - Set `AUCTION_SCHEDULER_ENABLED=false` on replicas or local workspaces that should not tick (default `true`). If it is disabled everywhere, auctions silently stall; each tick that changes something logs its counts.
 - Set `JOB_MONITOR_ENABLED=false` to silence the job monitor on a replica (default `true`, independent of `AUCTION_SCHEDULER_ENABLED`).
+- Set `TOKEN_PURGE_ENABLED=false` to stop the daily expired refresh token purge on a replica (default `true`).
 - Spec: `docs/specs/2026-10-09-auction-scheduling-design.md`.
 
 ### Monitoring (HYR-25)

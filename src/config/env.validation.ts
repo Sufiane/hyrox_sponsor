@@ -181,6 +181,10 @@ export class EnvironmentVariables {
   @IsBoolean()
   JOB_MONITOR_ENABLED: boolean = true;
 
+  @Transform(toBoolean)
+  @IsBoolean()
+  TOKEN_PURGE_ENABLED: boolean = true;
+
   @IsIn(['log', 'resend'])
   MAIL_PROVIDER: 'log' | 'resend' = 'log';
 

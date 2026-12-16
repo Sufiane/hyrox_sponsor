@@ -164,6 +164,16 @@ Disputes are only logged. No code changes auction state or reverses money.
 6. Lost dispute after payout (`already_paid_out=true`): the platform has paid twice for one charge. Reverse the Transfer in the dashboard (Connect > Transfers > the auction's transfer > Reverse), which pulls funds back from the athlete's connected account if it has balance. Reversal can fail if the athlete already withdrew; then the platform absorbs it. This is manual until the F9 follow-up automates it.
 7. Record the outcome on the Linear ticket or incident note. Never edit the auction outcome by hand.
 
-## 6. Not covered yet
+## 6. Refresh token purge (HYR-36)
+
+A daily task (`src/token-purge/`, 03:23 server time) deletes athlete and staff refresh tokens that expired more than 30 days ago, in batches of 1,000 (max 50 batches per table per run). Set `TOKEN_PURGE_ENABLED=false` to disable it on a replica (default `true`).
+
+- `refresh_token_purge athlete_deleted=<n> staff_deleted=<n>` (log): summary, only when something was deleted.
+- `refresh_token_purge_failed table=<refresh_tokens|staff_refresh_tokens> <message>` (warn): one table failed, the other still ran.
+- `refresh_token_purge_error <message>` (error): the whole run failed unexpectedly.
+
+On failed or error lines, check database connectivity. The purge is idempotent and safe to rerun; the next daily run retries on its own.
+
+## 7. Not covered yet
 
 Reconciliation sweep signals (HYR-73), `PAYMENT_ACTION_REQUIRED` overdue (HYR-70), automatic Transfer reversal (F9), `/health`, metrics.
