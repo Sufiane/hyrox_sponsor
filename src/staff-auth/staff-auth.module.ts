@@ -32,6 +32,6 @@ import { StaffService } from './staff.service';
     StaffAuthService,
     StaffGuard,
   ],
-  exports: [StaffGuard, StaffTokenService, StaffService],
+  exports: [StaffGuard, StaffTokenService, StaffService, StaffRefreshTokenDb],
 })
 export class StaffAuthModule {}

@@ -671,3 +671,23 @@ describe('validateEnv PAYMENT_RECOVERY_BASE_URL', () => {
     });
   });
 });
+
+describe('validateEnv TOKEN_PURGE_ENABLED', () => {
+  describe('when unset', () => {
+    it('defaults to true', () => {
+      expect(validateEnv(validEnv).TOKEN_PURGE_ENABLED).toBe(true);
+    });
+  });
+
+  describe('when set to the string false', () => {
+    it('parses to false', () => {
+      expect(validateEnv({ ...validEnv, TOKEN_PURGE_ENABLED: 'false' }).TOKEN_PURGE_ENABLED).toBe(false);
+    });
+  });
+
+  describe('when set to anything else', () => {
+    it('rejects the env', () => {
+      expect(() => validateEnv({ ...validEnv, TOKEN_PURGE_ENABLED: 'yes' })).toThrow('env_invalid');
+    });
+  });
+});

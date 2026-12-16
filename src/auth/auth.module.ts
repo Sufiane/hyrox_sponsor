@@ -34,6 +34,6 @@ import { TokenService } from './token.service';
     EmailVerificationTokenDb,
     JwtAuthGuard,
   ],
-  exports: [JwtAuthGuard, TokenService, PasswordHasher],
+  exports: [JwtAuthGuard, TokenService, PasswordHasher, RefreshTokenDb],
 })
 export class AuthModule {}
