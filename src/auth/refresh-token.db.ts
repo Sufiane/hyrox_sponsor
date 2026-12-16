@@ -42,4 +42,9 @@ export class RefreshTokenDb {
       data: { revokedAt: new Date() },
     });
   }
+
+  deleteExpiredBatch(cutoff: Date, limit: number): Promise<number> {
+    return this.prisma
+      .$executeRaw`DELETE FROM refresh_tokens WHERE id IN (SELECT id FROM refresh_tokens WHERE expires_at < ${cutoff} ORDER BY expires_at LIMIT ${limit})`;
+  }
 }
