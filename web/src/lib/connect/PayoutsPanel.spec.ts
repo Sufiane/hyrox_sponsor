@@ -36,7 +36,7 @@ describe('PayoutsPanel', () => {
     props: { emailVerified?: boolean; returned?: boolean; refreshed?: boolean } = {},
   ): Promise<{ unmount: () => void }> {
     const view = render(PayoutsPanel, {
-      api: { fetchConnectStatus, requestOnboardingLink },
+      api: { fetchConnectStatus, fetchPayoutHolds: vi.fn(), requestOnboardingLink },
       redirect,
       onrefreshattempted,
       pollIntervalMs: POLL_INTERVAL_MS,
