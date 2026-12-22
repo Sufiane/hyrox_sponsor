@@ -20,6 +20,7 @@ import { ReconcilePaymentsModule } from './usecases/reconcile-payments/reconcile
 import { ResolvePaymentActionsModule } from './usecases/resolve-payment-actions/resolve-payment-actions.module';
 import { ResolveStuckSettlementModule } from './usecases/resolve-stuck-settlement/resolve-stuck-settlement.module';
 import { SettleAuctionsModule } from './usecases/settle-auctions/settle-auctions.module';
+import { StaffBlockedPayoutsModule } from './usecases/staff-blocked-payouts/staff-blocked-payouts.module';
 
 @Module({
   controllers: [PaymentRecoveryController],
@@ -28,6 +29,7 @@ import { SettleAuctionsModule } from './usecases/settle-auctions/settle-auctions
     OpenAuctionsModule,
     NotifyHeldAuctionsModule,
     NotifyBlockedPayoutsModule,
+    StaffBlockedPayoutsModule,
     CloseAuctionsModule,
     SettleAuctionsModule,
     ResolveStuckSettlementModule,
