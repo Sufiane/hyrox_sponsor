@@ -43,6 +43,24 @@ describe('evaluateSignals', () => {
     });
   });
 
+  describe('when auction_held_payout_gate has rows', () => {
+    const since = new Date('2026-12-11T10:00:00Z');
+    const [finding] = evaluateSignals(
+      probes({ auction_held_payout_gate: { count: 4, sample: [{ auctionId: auctionId('a4'), since }] } }),
+      now,
+    );
+
+    it('reports a warn finding with the full count', () => {
+      expect(finding).toEqual({
+        code: 'auction_held_payout_gate',
+        severity: 'warn',
+        count: 4,
+        oldestAgeMinutes: 1560,
+        auctionIds: [auctionId('a4')],
+      });
+    });
+  });
+
   describe('when several signals have rows', () => {
     it('keeps the declared signal order', () => {
       const sample = [{ auctionId: auctionId('a3'), since: now }];

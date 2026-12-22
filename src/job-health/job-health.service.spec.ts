@@ -42,7 +42,7 @@ describe('JobHealthService.check', () => {
       const count = await service.check(now);
 
       expect(count).toBe(0);
-      expect(log).toHaveBeenCalledWith('job_health alerts=0 signals=9');
+      expect(log).toHaveBeenCalledWith('job_health alerts=0 signals=10');
       expect(error).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
     });
@@ -72,7 +72,7 @@ describe('JobHealthService.check', () => {
     it('still logs the heartbeat with the alert count', async () => {
       await service.check(now);
 
-      expect(log).toHaveBeenCalledWith('job_health alerts=1 signals=9');
+      expect(log).toHaveBeenCalledWith('job_health alerts=1 signals=10');
     });
   });
 

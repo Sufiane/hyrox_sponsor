@@ -87,9 +87,9 @@ job_alert code=settlement_stuck count=3 oldest_age_min=95 auctions=a1,a2,a3
 ```
 
 - `count` is the full count; `auctions` lists at most 5 ids, oldest first; `oldest_age_min` is minutes since the signal's reference timestamp of the oldest row.
-- One heartbeat per run at `log`: `job_health alerts=<n> signals=9`. Absence of this line for 15 minutes (3 runs) is itself the alert for "monitor or whole app is down". Alerting on absence is the external tool's job; the repo guarantees the line is emitted on every successful run.
+- One heartbeat per run at `log`: `job_health alerts=<n> signals=10`. Absence of this line for 15 minutes (3 runs) is itself the alert for "monitor or whole app is down". Alerting on absence is the external tool's job; the repo guarantees the line is emitted on every successful run.
 - A failed probe run logs `job_health_probe_failed: <message>` at error (database unreachable is the main cause).
-- Re-alert: a breached signal logs again every run (5 min). That is intentional (alert tools dedupe; the log stays a timeline) and matches the HYR-71 stray-charge convention. Noise is bounded by 9 lines per run.
+- Re-alert: a breached signal logs again every run (5 min). That is intentional (alert tools dedupe; the log stays a timeline) and matches the HYR-71 stray-charge convention. Noise is bounded by 10 lines per run.
 - No PII: ids only, no email, no card data, no amounts.
 
 ### 4.4 Existing log lines
@@ -104,7 +104,7 @@ The monitor runs on every instance that has `JOB_MONITOR_ENABLED=true` (default 
 
 ### 4.6 Query cost
 
-All probes filter on `status`/`outcome`, which are low-cardinality; the existing index is `[status, openAt, closeAt]`. `PAYMENT_PENDING`, `PROOF_APPROVED`, `AWAITING_PROOF` and `PAYMENT_FAILED` rows are few relative to the table, and the monitor runs every 5 min with 9 count + 9 limited findMany queries. No new index now. If the auctions table grows past tens of thousands of rows, add a partial index on `outcome`; recorded as a follow-up, not built.
+All probes filter on `status`/`outcome`, which are low-cardinality; the existing index is `[status, openAt, closeAt]`. `PAYMENT_PENDING`, `PROOF_APPROVED`, `AWAITING_PROOF` and `PAYMENT_FAILED` rows are few relative to the table, and the monitor runs every 5 min with 10 count + 10 limited findMany queries. No new index now. If the auctions table grows past tens of thousands of rows, add a partial index on `outcome`; recorded as a follow-up, not built.
 
 ## 5. Scope
 
@@ -121,7 +121,7 @@ Out of scope (needs infrastructure or is another ticket):
 ## 6. Testing
 
 - Signals (pure): each signal's severity; evaluate returns nothing for empty probes; finding fields and age math; ordering stable.
-- Db (mocked Prisma, vitest-mock-extended): exact `where` shape for each of the 9 signals, thresholds computed from `now`, `take: 5`, ordering oldest first, branded ids.
+- Db (mocked Prisma, vitest-mock-extended): exact `where` shape for each of the 10 signals, thresholds computed from `now`, `take: 5`, ordering oldest first, branded ids.
 - Service: logs error vs warn per severity, exact line format, heartbeat on every run including zero findings, no PII.
 - Task: respects `JOB_MONITOR_ENABLED`, `running` guard, catches a throwing service and logs `job_health_probe_failed`.
 - One integration spec on the throwaway Postgres (existing int config): seed one auction per signal at the boundary (just inside, just outside the threshold) and assert the probe counts. This is the check that the Prisma `where` clauses mean what the table says.

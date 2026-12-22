@@ -1,5 +1,7 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { auctionId } from '../common/ids';
+import { NOT_PAYOUT_READY_ATHLETE } from '../connect/not-payout-ready-athlete';
+import { heldBeforeOpen } from '../connect/payout-hold-filters';
 import type { PrismaService } from '../prisma/prisma.service';
 import { JobHealthDb } from './job-health.db';
 import { SIGNAL_CODES } from './job-health.signals';
@@ -104,6 +106,46 @@ describe('JobHealthDb.probeAll', () => {
           proofDeadlineAt: { lt: now },
           sponsorshipProof: { reviewStatus: 'PENDING' },
         },
+      });
+    });
+  });
+
+  describe('when probing held auctions', () => {
+    it('queries scheduled auctions past open for unready athletes, held beyond the threshold', async () => {
+      await db.probeAll(now);
+
+      expect(prisma.auction.count).toHaveBeenCalledWith({
+        where: {
+          AND: [heldBeforeOpen(now), { openAt: { lt: dayAgo } }],
+          raceEntry: {
+            verificationStatus: 'VERIFIED',
+            athlete: { isBanned: false, OR: [...NOT_PAYOUT_READY_ATHLETE] },
+          },
+        },
+      });
+    });
+
+    it('samples oldest first by open time', async () => {
+      await db.probeAll(now);
+
+      expect(prisma.auction.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { openAt: 'asc' } }));
+    });
+  });
+
+  describe('when held auctions match', () => {
+    beforeEach(() => {
+      prisma.auction.count.mockResolvedValue(2);
+      prisma.auction.findMany.mockResolvedValue([
+        { id: 'h1', closeAt: now, updatedAt: now, proofDeadlineAt: null, openAt: dayAgo },
+      ] as never);
+    });
+
+    it('uses the open time as the age reference', async () => {
+      const result = await db.probeAll(now);
+
+      expect(result.auction_held_payout_gate).toEqual({
+        count: 2,
+        sample: [{ auctionId: auctionId('h1'), since: dayAgo }],
       });
     });
   });

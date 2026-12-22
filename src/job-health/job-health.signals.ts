@@ -10,6 +10,7 @@ export const SIGNAL_CODES = [
   'expiry_attempts_high',
   'expiry_overdue',
   'refund_blocked_pending_proof',
+  'auction_held_payout_gate',
 ] as const;
 
 export type SignalCode = (typeof SIGNAL_CODES)[number];
@@ -35,6 +36,7 @@ export const THRESHOLDS = {
   paymentFailedWindowMillis: 24 * HOUR_MILLIS,
   payoutStuckMillis: 24 * HOUR_MILLIS,
   expiryOverdueMillis: HOUR_MILLIS,
+  heldByPayoutGateMillis: 24 * HOUR_MILLIS,
   attempts: 3,
 } as const;
 
@@ -48,6 +50,7 @@ const SEVERITY: Record<SignalCode, Severity> = {
   expiry_attempts_high: 'error',
   expiry_overdue: 'error',
   refund_blocked_pending_proof: 'warn',
+  auction_held_payout_gate: 'warn',
 };
 
 export function evaluateSignals(probes: Record<SignalCode, Probe>, now: Date): Finding[] {
