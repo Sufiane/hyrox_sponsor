@@ -98,18 +98,14 @@ function toRow(entry: BlockedEntry): StaffBlockedRow {
 export class StaffBlockedPayoutsUsecaseDb {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listBlocked(limit: number): Promise<{ rows: StaffBlockedRow[]; total: number }> {
-    const [entries, total] = await Promise.all([
-      this.prisma.raceEntry.findMany({
-        where: BLOCKED_WHERE,
-        select: BLOCKED_SELECT,
-        orderBy: { id: 'asc' },
-        take: limit,
-      }),
-      this.prisma.raceEntry.count({ where: BLOCKED_WHERE }),
-    ]);
+  async listBlocked(): Promise<StaffBlockedRow[]> {
+    const entries = await this.prisma.raceEntry.findMany({
+      where: BLOCKED_WHERE,
+      select: BLOCKED_SELECT,
+      orderBy: { id: 'asc' },
+    });
 
-    return { rows: entries.map(toRow), total };
+    return entries.map(toRow);
   }
 
   async findBlocked(id: RaceEntryId): Promise<StaffBlockedRow | null> {
