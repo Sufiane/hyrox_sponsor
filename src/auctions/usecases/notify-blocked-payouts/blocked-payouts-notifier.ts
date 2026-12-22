@@ -4,7 +4,7 @@ import type { NormalizedEmail } from '../../../common/email';
 import type { RaceEntryId } from '../../../common/ids';
 import type { EnvironmentVariables } from '../../../config/env.validation';
 import { Notifier } from '../../../notifications/notifier';
-import { payoutSetupReminderMessage } from './blocked-payouts-messages';
+import { payoutSetupReminderMessage, type PayoutReminderTrigger } from './blocked-payouts-messages';
 
 export type BlockedTarget = {
   raceEntryId: RaceEntryId;
@@ -29,6 +29,19 @@ export class BlockedPayoutsNotifier {
   ) {}
 
   async notifyBlocked(target: BlockedTarget, slot: number, daysWaiting: number): Promise<boolean> {
+    return this.deliver(target, daysWaiting, { kind: 'cadence', slot }, 'payout reminder');
+  }
+
+  async notifyStaffNudge(target: BlockedTarget, daysWaiting: number, nudgedAt: Date): Promise<boolean> {
+    return this.deliver(target, daysWaiting, { kind: 'staff', nudgedAt }, 'staff payout nudge');
+  }
+
+  private async deliver(
+    target: BlockedTarget,
+    daysWaiting: number,
+    trigger: PayoutReminderTrigger,
+    label: string,
+  ): Promise<boolean> {
     try {
       await this.notifier.send(
         payoutSetupReminderMessage({
@@ -39,13 +52,13 @@ export class BlockedPayoutsNotifier {
           webBaseUrl: this.config.get('WEB_BASE_URL', { infer: true }),
           waitingCount: target.waitingCount,
           daysWaiting,
-          slot,
+          trigger,
         }),
       );
 
       return true;
     } catch (error) {
-      this.logger.warn(`Race entry ${target.raceEntryId} payout reminder skipped: ${errorClass(error)}`);
+      this.logger.warn(`Race entry ${target.raceEntryId} ${label} skipped: ${errorClass(error)}`);
 
       return false;
     }

@@ -75,4 +75,39 @@ describe('BlockedPayoutsNotifier', () => {
       expect(warn).toHaveBeenCalledWith('Race entry entry-1 payout reminder skipped: Error');
     });
   });
+
+  describe('notifyStaffNudge', () => {
+    const nudgedAt = new Date('2026-12-22T10:00:00Z');
+
+    describe('when the send succeeds', () => {
+      it('returns true and sends the staff variant', async () => {
+        await expect(blockedNotifier.notifyStaffNudge(target(), 40, nudgedAt)).resolves.toBe(true);
+
+        expect(notifier.send).toHaveBeenCalledWith(
+          expect.objectContaining({
+            kind: 'payout_setup_reminder',
+            to: 'alex@example.com',
+            idempotencyKey: `entry-1:payout_setup_reminder:staff:${nudgedAt.getTime()}`,
+            text: expect.stringContaining('approved 40 days ago'),
+          }),
+        );
+      });
+    });
+
+    describe('when the send throws', () => {
+      beforeEach(() => {
+        notifier.send.mockRejectedValue(new Error('provider said alex@example.com is bad'));
+      });
+
+      it('returns false', async () => {
+        await expect(blockedNotifier.notifyStaffNudge(target(), 40, nudgedAt)).resolves.toBe(false);
+      });
+
+      it('logs the class name only', async () => {
+        await blockedNotifier.notifyStaffNudge(target(), 40, nudgedAt);
+
+        expect(warn).toHaveBeenCalledWith('Race entry entry-1 staff payout nudge skipped: Error');
+      });
+    });
+  });
 });

@@ -7,6 +7,6 @@ import { NotifyBlockedPayoutsUsecaseDb } from './notify-blocked-payouts.usecase.
 @Module({
   imports: [NotificationsModule],
   providers: [NotifyBlockedPayoutsUsecase, NotifyBlockedPayoutsUsecaseDb, BlockedPayoutsNotifier],
-  exports: [NotifyBlockedPayoutsUsecase],
+  exports: [NotifyBlockedPayoutsUsecase, BlockedPayoutsNotifier],
 })
 export class NotifyBlockedPayoutsModule {}
