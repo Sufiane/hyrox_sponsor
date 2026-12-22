@@ -19,7 +19,7 @@ Out of scope: building the web bid form, the web `/pay` recovery page (HYR-70 sl
 | API version | Pinned `2026-10-28.endive`, 2 network retries, 20 s timeout. |
 | Webhooks | Two endpoints/secrets (platform, connect), signature verified, event log with 60 s lease, released on handler failure. Handlers: `account.updated`, `setup_intent.succeeded`, `payment_intent.succeeded|canceled|payment_failed`. |
 | Env | `STRIPE_SECRET_KEY` (`sk_`/`rk_`), two distinct `whsec_`, return/refresh URLs, fail-closed at boot. |
-| Payout gate | Payout needs verified email, not banned, account id, `detailsSubmitted`, `payoutsEnabled` (DB flags). Otherwise the auction stays `PROOF_APPROVED`, trips `payout_stuck` after 24 h. So the HYR-57 "gate" question is already answered in code as "no gate at bidding, gate at payout". |
+| Payout gate | Payout needs verified email, not banned, account id, `detailsSubmitted`, `payoutsEnabled` (DB flags). Otherwise the auction stays `PROOF_APPROVED`, trips `payout_stuck` after 24 h. The HYR-57 spec later added a gate at auction open (`docs/specs/2026-12-22-hyr-57-payout-readiness-gate-design.md`); this payout gate stays as the backstop. |
 | Reconciliation | Hourly sweep cancels orphan holds; duplicate/stray charges are log-only. Double-charge guard before a retried close charge (HYR-71). |
 | Monitoring | In-process `job_alert` log lines (HYR-25), no delivery platform. |
 | Runbooks | `docs/runbooks/stripe-connect-setup.md`, `payment-job-alerts.md`. |
@@ -49,7 +49,7 @@ Stripe live-mode platform review and business-category approval (an auction that
 
 ### 3.3 Already resolved or answered by existing code
 
-- HYR-57 payout-readiness gate: answered in code, see section 2 and decision D3.
+- HYR-57 payout-readiness gate: decided in the HYR-57 spec (gate at auction open), see decision D3.
 - Hold about 14 d vs 7 d window (HYR-1 note): superseded by capture-at-close (HYR-11 D1, HYR-12). Residual risk is F5.
 - Idempotency of transfer, refund, capture, close charge: present, deterministic keys.
 - Double webhook delivery: event log with lease.
@@ -60,7 +60,7 @@ Stripe live-mode platform review and business-category approval (an auction that
 
 D1. **Mode guard is explicit.** New required env `STRIPE_MODE` = `test` | `live`. Boot fails (`env_invalid`, code `stripe_mode_mismatch`) unless the key prefix (`sk_test_`/`rk_test_` vs `sk_live_`/`rk_live_`) matches. Webhook events whose `livemode` disagrees with `STRIPE_MODE` are acknowledged with 200 and dropped with a `warn` (not 4xx, so Stripe does not retry or disable the endpoint). Event `api_version` differing from the pinned version logs `warn` once per version, does not reject. Required rather than optional because a guard that is off by default is not a guard; cost is one new var in every environment, same pattern as HYR-1.
 D2. **Chargebacks: detect and alert, do not automate money.** Subscribe `charge.dispute.created`, `charge.dispute.closed` (and `charge.dispute.updated` for evidence-due changes) on the platform endpoint. Handler logs coded lines (`stripe_dispute_opened`, `stripe_dispute_closed`) with the intent id, auction id from metadata when present, amount, evidence due date, and whether the auction has already been paid out. No schema change. Alert rules and a runbook cover the human steps. Auto-reversal and ledger entries are F9, ticketed separately.
-D3. **Payout gate on charge state, no gate at bidding.** Before the Transfer, payout calls `retrieveIntent`. Refunded (`refundedCents > 0`) or open/lost dispute: do not transfer, leave `PROOF_APPROVED`, log `payout_blocked_charge_disputed` or `payout_blocked_charge_refunded` at error, release the claim so it does not hammer Stripe every 5 minutes (existing `ineligible` path semantics). A **won** dispute must not block forever: the adapter reports dispute status (`open`, `lost`, `won`), only `open` and `lost` block. The mapping from Stripe dispute status is **[unverified]**, S6 checks it. Athlete payout readiness is still not gated at auction open (HYR-57 recommendation: no gate; reminders are the HYR-14 follow-up).
+D3. **Payout gate on charge state, no gate at bidding.** Before the Transfer, payout calls `retrieveIntent`. Refunded (`refundedCents > 0`) or open/lost dispute: do not transfer, leave `PROOF_APPROVED`, log `payout_blocked_charge_disputed` or `payout_blocked_charge_refunded` at error, release the claim so it does not hammer Stripe every 5 minutes (existing `ineligible` path semantics). A **won** dispute must not block forever: the adapter reports dispute status (`open`, `lost`, `won`), only `open` and `lost` block. The mapping from Stripe dispute status is **[unverified]**, S6 checks it. Superseded: athlete payout readiness is now gated at auction open, see the HYR-57 spec.
 D4. **Readiness reconcile is a sweep, reusing `ConnectService.syncReadiness`.** Hourly in the existing reconciliation task family: athletes with a Connect account id and (not READY, or `stripe_connect_synced_at` older than 24 h and a `PROOF_APPROVED` auction waiting), capped per run, oldest sync first. No schema change (`stripe_connect_synced_at` and the stale-write guard exist).
 D5. **SCA recovery stays out of this ticket.** It is a launch decision, not a HYR-24 deliverable: either launch with recovery off (an `authentication_required` close charge fails the bid and falls to the runner-up, HYR-69) or finish HYR-70 slice F first. Listed in the checklist as a go/no-go decision with that trade-off.
 D6. **Observability for the hold fallback is a log code, not a probe.** `settlement_hold_fallback_charge` (log level) when the hold is not capturable and a fresh charge is made, plus a README/runbook line on watching its rate during the first auctions. A DB probe cannot see it (the outcome is the same), and a re-auth job was rejected in HYR-11.
@@ -71,7 +71,7 @@ D8. **Express stays.** The HYR-56 spike reduces to one assertion in S6 (account 
 
 O1. Approve D1 (new required `STRIPE_MODE`) or prefer deriving mode from key prefix alone (no new env, but then the guard only covers webhook events, not wrong-secret pairs).
 O2. D3: is blocking payout on a refunded or open/lost-disputed charge the policy you want, with staff handling the exit by hand until F9?
-O3. Unpayable-athlete policy (HYR-57 remainder): how long a `PROOF_APPROVED` auction may wait for the athlete to finish onboarding before the bidder is refunded (suggest 60 days; chargeback window is about 120 days and refunds expire around 180 days, **[unverified]**). Policy only here; code, if wanted, is a new ticket.
+O3. Unpayable-athlete policy (HYR-57 residual: only an athlete who regresses from READY after the auction opened): how long a `PROOF_APPROVED` auction may wait for the athlete to finish onboarding before the bidder is refunded (suggest 60 days; chargeback window is about 120 days and refunds expire around 180 days, **[unverified]**). Policy only here; code, if wanted, is a new ticket.
 O4. D5 launch path for SCA (recovery off vs wait for the `/pay` page).
 O5. Whether S6 (smoke script) should be a slice here or you will run the checks by hand from the checklist.
 

@@ -19,6 +19,18 @@ export function createAthlete(
   });
 }
 
+export function createPayoutReadyAthlete(
+  prisma: PrismaService,
+  overrides: Partial<Prisma.AthleteUncheckedCreateInput> = {},
+): Promise<Athlete> {
+  return createAthlete(prisma, {
+    stripeConnectAccountId: `acct_${uniqueSuffix()}`,
+    stripeConnectDetailsSubmitted: true,
+    stripeConnectPayoutsEnabled: true,
+    ...overrides,
+  });
+}
+
 export function createRace(
   prisma: PrismaService,
   overrides: Partial<Prisma.RaceUncheckedCreateInput> = {},

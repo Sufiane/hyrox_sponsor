@@ -2,12 +2,15 @@
   import { goto } from '$app/navigation';
   import AuthGate from '../../../lib/auth/AuthGate.svelte';
   import { session } from '../../../lib/auth/session.svelte.ts';
+  import { authedConnectApi } from '../../../lib/connect/authed-connect-api.ts';
+  import PayoutGateBanner from '../../../lib/connect/PayoutGateBanner.svelte';
   import { authedProofApi } from '../../../lib/proofs/authed-proof-api.ts';
   import { proofErrorMessage } from '../../../lib/proofs/proof-errors.ts';
   import type { OwnProof } from '../../../lib/proofs/proof-types.ts';
   import ProofList from '../../../lib/proofs/ProofList.svelte';
 
   const api = authedProofApi();
+  const connectApi = authedConnectApi();
 
   let items = $state<OwnProof[] | null>(null);
   let loadError = $state<string | null>(null);
@@ -44,6 +47,7 @@
     <header class="flex flex-col gap-1">
       <p class="text-sm"><a class="underline" href="/">Home</a></p>
       <h1 class="text-lg font-semibold">Sponsorship proof</h1>
+      <PayoutGateBanner api={connectApi} context="proofs" />
       <p class="max-w-md text-sm text-slate-700">
         Upload a photo or video showing the sponsor on your body at the race.
       </p>

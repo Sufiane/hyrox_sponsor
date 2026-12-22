@@ -32,6 +32,8 @@ No heartbeat for 15 min (3 runs) means the monitor or the whole app is down. The
 | `expiry_overdue` | error | `AWAITING_PROOF`, deadline older than 1 h, no proof or a `REJECTED` proof | Expiry job should have refunded | Search `expiry deferred`. Check the scheduler is running. |
 | `refund_blocked_pending_proof` | warn | `AWAITING_PROOF`, deadline passed, proof `PENDING` | Staff proof review backlog blocks a bidder refund | Clear the proof review queue (HYR-28). |
 
+Auctions held at `SCHEDULED` because the athlete is not payout-ready (HYR-57) are not an alert until follow-up F5.
+
 Find rows for any signal with the auction ids in the alert line, for example:
 
 ```sql
