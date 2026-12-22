@@ -210,6 +210,8 @@ model RaceEntry {
   verifiedBy                  String?                     @map("verified_by")
   payoutHoldNotifiedAt        DateTime?                   @map("payout_hold_notified_at") @db.Timestamptz(3)
   payoutRemindersSent         Int                         @default(0) @map("payout_reminders_sent")
+  payoutLastNudgedAt          DateTime?                   @map("payout_last_nudged_at") @db.Timestamptz(3)
+  payoutLastNudgedBy          String?                     @map("payout_last_nudged_by")
   raceDate                    DateTime                    @map("race_date") @db.Timestamptz(3)
   raceLocalDate               DateTime                    @map("race_local_date") @db.Date
   createdAt                   DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
