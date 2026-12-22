@@ -89,6 +89,7 @@
       <div class="flex flex-col gap-1">
         <h1 class="text-lg font-semibold">Proof review queue</h1>
         <p class="max-w-md text-sm text-slate-700">Sponsorship proofs awaiting review, oldest first.</p>
+        <a class="text-sm text-slate-900 underline" href="/staff/blocked-payouts">Blocked payouts</a>
       </div>
       <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={logout}>Log out</button>
     </header>

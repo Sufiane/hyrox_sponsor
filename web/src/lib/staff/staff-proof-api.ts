@@ -1,6 +1,4 @@
-import { NotAuthenticatedError } from '../auth/auth-types.ts';
-import { errorCode } from '../auth/error-code.ts';
-import { REQUEST_FAILED, sendJson } from '../results/api-result.ts';
+import { sendJson, sendNoContent } from '../results/api-result.ts';
 import type { ApiResult } from '../results/api-result.ts';
 import type { AwaitingReviewResult, ProofMediaAccess } from './staff-proof-types.ts';
 
@@ -17,30 +15,6 @@ function jsonPost(body: unknown): RequestInit {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   };
-}
-
-async function sendNoContent(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<ApiResult<undefined>> {
-  let response: Response;
-
-  try {
-    response = await fetchImpl(url, init);
-  } catch (error) {
-    if (error instanceof NotAuthenticatedError) {
-      return { ok: false, status: 401, code: 'not_authenticated' };
-    }
-
-    return REQUEST_FAILED;
-  }
-
-  if (!response.ok) {
-    return { ok: false, status: response.status, code: await errorCode(response) };
-  }
-
-  if (response.status !== 204) {
-    return REQUEST_FAILED;
-  }
-
-  return { ok: true, value: undefined };
 }
 
 export function createStaffProofApi(baseUrl: string, authedFetch: typeof fetch): StaffProofApi {
