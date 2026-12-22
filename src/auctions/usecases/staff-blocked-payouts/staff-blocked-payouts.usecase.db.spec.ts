@@ -52,23 +52,21 @@ describe('StaffBlockedPayoutsUsecaseDb', () => {
   describe('listBlocked', () => {
     beforeEach(() => {
       prisma.raceEntry.findMany.mockResolvedValue([row()] as never);
-      prisma.raceEntry.count.mockResolvedValue(7);
     });
 
-    it('queries blocked entries capped by the limit, ordered by id', async () => {
-      await db.listBlocked(100);
+    it('queries every blocked entry without a cap, ordered by id', async () => {
+      await db.listBlocked();
 
       expect(prisma.raceEntry.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: blockedWhere, take: 100, orderBy: { id: 'asc' } }),
+        expect.objectContaining({ where: blockedWhere, orderBy: { id: 'asc' } }),
       );
-      expect(prisma.raceEntry.count).toHaveBeenCalledWith({ where: blockedWhere });
+      expect(prisma.raceEntry.findMany.mock.calls[0][0]).not.toHaveProperty('take');
     });
 
     it('maps rows with branded ids, normalized email and approval dates', async () => {
-      const result = await db.listBlocked(100);
+      const rows = await db.listBlocked();
 
-      expect(result.total).toBe(7);
-      expect(result.rows).toEqual([
+      expect(rows).toEqual([
         {
           raceEntryId: 'entry-1',
           raceName: 'Hyrox London',

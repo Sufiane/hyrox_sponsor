@@ -43,7 +43,7 @@ export class StaffBlockedPayoutsUsecase {
   ) {}
 
   async list(now: Date): Promise<BlockedPayoutList> {
-    const { rows, total } = await this.db.listBlocked(BLOCKED_LIST_LIMIT);
+    const rows = await this.db.listBlocked();
     const items: BlockedPayoutItem[] = [];
 
     for (const row of rows) {
@@ -56,7 +56,7 @@ export class StaffBlockedPayoutsUsecase {
 
     items.sort((left, right) => left.oldestApprovedAt.getTime() - right.oldestApprovedAt.getTime());
 
-    return { items, total };
+    return { items: items.slice(0, BLOCKED_LIST_LIMIT), total: items.length };
   }
 
   async nudge(id: RaceEntryId, staffId: StaffId, now: Date): Promise<void> {

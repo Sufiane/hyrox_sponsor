@@ -88,10 +88,10 @@ describe.skipIf(!reachable)('StaffBlockedPayoutsUsecaseDb (postgres)', () => {
       it(listed ? 'lists the entry' : 'does not list the entry', async () => {
         const id = await createBlockedEntry(columns);
 
-        const { rows, total } = await db.listBlocked(100);
+        const rows = await db.listBlocked();
 
         expect(rows.some((row) => row.raceEntryId === id)).toBe(listed);
-        expect(total).toBe(listed ? 1 : 0);
+        expect(rows).toHaveLength(listed ? 1 : 0);
       });
     });
 
@@ -99,7 +99,7 @@ describe.skipIf(!reachable)('StaffBlockedPayoutsUsecaseDb (postgres)', () => {
       it('lists the entry with the flag', async () => {
         await createBlockedEntry({ isBanned: true });
 
-        const { rows } = await db.listBlocked(100);
+        const rows = await db.listBlocked();
 
         expect(rows.map((row) => row.athlete.isBanned)).toEqual([true]);
       });
@@ -109,7 +109,7 @@ describe.skipIf(!reachable)('StaffBlockedPayoutsUsecaseDb (postgres)', () => {
       it('lists the entry with the flag', async () => {
         await createBlockedEntry({ emailVerifiedAt: null });
 
-        const { rows } = await db.listBlocked(100);
+        const rows = await db.listBlocked();
 
         expect(rows.map((row) => row.athlete.emailVerified)).toEqual([false]);
       });
@@ -119,19 +119,16 @@ describe.skipIf(!reachable)('StaffBlockedPayoutsUsecaseDb (postgres)', () => {
       it('lists nothing', async () => {
         await createBlockedEntry({}, outcome);
 
-        await expect(db.listBlocked(100)).resolves.toEqual({ rows: [], total: 0 });
+        await expect(db.listBlocked()).resolves.toEqual([]);
       });
     });
 
-    describe('when there are more entries than the limit', () => {
-      it('caps the rows and reports the full total', async () => {
+    describe('when there are several blocked entries', () => {
+      it('returns all of them regardless of id order', async () => {
         await createBlockedEntry();
         await createBlockedEntry();
 
-        const { rows, total } = await db.listBlocked(1);
-
-        expect(rows).toHaveLength(1);
-        expect(total).toBe(2);
+        await expect(db.listBlocked()).resolves.toHaveLength(2);
       });
     });
   });

@@ -62,10 +62,9 @@ describe('StaffBlockedPayoutsUsecase', () => {
   describe('list', () => {
     describe('when there are no blocked entries', () => {
       it('returns an empty list', async () => {
-        db.listBlocked.mockResolvedValue({ rows: [], total: 0 });
+        db.listBlocked.mockResolvedValue([]);
 
         await expect(usecase.list(now)).resolves.toEqual({ items: [], total: 0 });
-        expect(db.listBlocked).toHaveBeenCalledWith(BLOCKED_LIST_LIMIT);
       });
     });
 
@@ -76,7 +75,7 @@ describe('StaffBlockedPayoutsUsecase', () => {
           raceEntryId: raceEntryId('older'),
           approvedAt: [new Date(now.getTime() - 40 * DAY), new Date(now.getTime() - 5 * DAY)],
         });
-        db.listBlocked.mockResolvedValue({ rows: [newer, older], total: 2 });
+        db.listBlocked.mockResolvedValue([newer, older]);
 
         const { items } = await usecase.list(now);
 
@@ -87,20 +86,28 @@ describe('StaffBlockedPayoutsUsecase', () => {
       });
     });
 
-    describe('when the list is truncated', () => {
-      it('reports the full total', async () => {
-        db.listBlocked.mockResolvedValue({ rows: [row()], total: 250 });
+    describe('when there are more entries than the cap', () => {
+      it('keeps the longest-waiting entries and reports the full total', async () => {
+        const rows = Array.from({ length: BLOCKED_LIST_LIMIT + 1 }, (_, index) =>
+          row({
+            raceEntryId: raceEntryId(`entry-${index}`),
+            approvedAt: [new Date(now.getTime() - (index + 1) * DAY)],
+          }),
+        );
+        db.listBlocked.mockResolvedValue(rows);
 
-        await expect(usecase.list(now)).resolves.toMatchObject({ total: 250 });
+        const { items, total } = await usecase.list(now);
+
+        expect(total).toBe(BLOCKED_LIST_LIMIT + 1);
+        expect(items).toHaveLength(BLOCKED_LIST_LIMIT);
+        expect(items[0].raceEntryId).toBe(`entry-${BLOCKED_LIST_LIMIT}`);
+        expect(items.map((item) => item.raceEntryId)).not.toContain('entry-0');
       });
     });
 
     describe('when reminders are exhausted', () => {
       it('flags the entry', async () => {
-        db.listBlocked.mockResolvedValue({
-          rows: [row({ remindersSent: 3 }), row({ remindersSent: 2 })],
-          total: 2,
-        });
+        db.listBlocked.mockResolvedValue([row({ remindersSent: 3 }), row({ remindersSent: 2 })]);
 
         const { items } = await usecase.list(now);
 
@@ -110,10 +117,7 @@ describe('StaffBlockedPayoutsUsecase', () => {
 
     describe('when the athlete is banned or unverified', () => {
       it('cannot be nudged', async () => {
-        db.listBlocked.mockResolvedValue({
-          rows: [row({}, { isBanned: true }), row({}, { emailVerified: false }), row()],
-          total: 3,
-        });
+        db.listBlocked.mockResolvedValue([row({}, { isBanned: true }), row({}, { emailVerified: false }), row()]);
 
         const { items } = await usecase.list(now);
 
@@ -123,14 +127,11 @@ describe('StaffBlockedPayoutsUsecase', () => {
 
     describe('when the connect status differs', () => {
       it('maps each status', async () => {
-        db.listBlocked.mockResolvedValue({
-          rows: [
-            row({}, {}),
-            row({}, { stripeConnectAccountId: 'acct_1' as never }),
-            row({}, { stripeConnectAccountId: 'acct_2' as never, stripeConnectDetailsSubmitted: true }),
-          ],
-          total: 3,
-        });
+        db.listBlocked.mockResolvedValue([
+          row({}, {}),
+          row({}, { stripeConnectAccountId: 'acct_1' as never }),
+          row({}, { stripeConnectAccountId: 'acct_2' as never, stripeConnectDetailsSubmitted: true }),
+        ]);
 
         const { items } = await usecase.list(now);
 
@@ -141,10 +142,7 @@ describe('StaffBlockedPayoutsUsecase', () => {
     describe('when an entry was nudged before', () => {
       it('exposes the last nudge', async () => {
         const nudgedAt = new Date(now.getTime() - DAY);
-        db.listBlocked.mockResolvedValue({
-          rows: [row({ lastNudgedAt: nudgedAt, lastNudgedBy: staffId('staff-1') })],
-          total: 1,
-        });
+        db.listBlocked.mockResolvedValue([row({ lastNudgedAt: nudgedAt, lastNudgedBy: staffId('staff-1') })]);
 
         const { items } = await usecase.list(now);
 
@@ -155,7 +153,7 @@ describe('StaffBlockedPayoutsUsecase', () => {
 
     describe('when an entry is listed', () => {
       it('exposes the athlete identity only', async () => {
-        db.listBlocked.mockResolvedValue({ rows: [row()], total: 1 });
+        db.listBlocked.mockResolvedValue([row()]);
 
         const { items } = await usecase.list(now);
 
