@@ -8,5 +8,5 @@ export const staffSessionHandlers = createStaffSessionHandlers({
     fetchImpl: fetch,
   }),
   secure: !dev,
-  maxAgeSeconds: 2_592_000,
+  maxAgeSeconds: 604_800,
 });
