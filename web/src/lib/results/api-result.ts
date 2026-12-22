@@ -32,3 +32,31 @@ export async function sendJson<T>(fetchImpl: typeof fetch, url: string, init: Re
     return REQUEST_FAILED;
   }
 }
+
+export async function sendNoContent(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+): Promise<ApiResult<undefined>> {
+  let response: Response;
+
+  try {
+    response = await fetchImpl(url, init);
+  } catch (error) {
+    if (error instanceof NotAuthenticatedError) {
+      return { ok: false, status: 401, code: 'not_authenticated' };
+    }
+
+    return REQUEST_FAILED;
+  }
+
+  if (!response.ok) {
+    return { ok: false, status: response.status, code: await errorCode(response) };
+  }
+
+  if (response.status !== 204) {
+    return REQUEST_FAILED;
+  }
+
+  return { ok: true, value: undefined };
+}
