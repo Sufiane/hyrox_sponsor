@@ -97,6 +97,29 @@ Each action logs `settlement_staff_action` with the staff id.
 5. Payout-ineligible athletes (for example Connect onboarding unfinished) stay `PROOF_APPROVED` and trip `payout_stuck` after 24 h by design, because the money is owed. They never trip `payout_attempts_high`.
 6. Blocked athletes get a reminder email at day 1, 7 and 30 after the earliest approval (notification kind `payout_setup_reminder`, counter `race_entries.payout_reminders_sent`, tick log field `payoutRemindersSent`). The phase runs after the payout phase and stops once the athlete is payout-ready, banned, or nothing is owed.
 7. A `payout_stuck` auction older than 30 days has exhausted its reminders: staff must contact the athlete directly.
+
+#### Unpayable athlete policy (HYR-78)
+
+Policy: an approved auction whose athlete cannot be paid HOLDS the payout. There is no auto-refund, no refund tool and no deadline or forfeiture, because the athlete delivered proof and the bidder got what they paid for. The athlete is chased: automatic reminders at day 1, 7 and 30, then staff follow up by hand. Refunds are not a supported action; escalate to product.
+
+`GET /staff/blocked-payouts` lists race entries with an approved auction whose athlete is not payout-ready (oldest first, capped at 100, `total` shows the full count, no amounts). Fields:
+
+- `connectStatus`: `NOT_STARTED` (no Connect account), `INCOMPLETE` (details not submitted), `RESTRICTED` (submitted, payouts disabled by Stripe).
+- `remindersSent` and `remindersExhausted`: `true` once all 3 automatic reminders went out; nobody is emailing the athlete any more, so staff should step in.
+- `lastStaffNudgeAt` and `lastStaffNudgeBy`: the latest manual nudge.
+- `canNudge`: `false` when the athlete is banned or their email is unverified.
+
+`POST /staff/blocked-payouts/:raceEntryId/nudge` emails the athlete the payout-setup reminder now (204). It does not touch the automatic reminder counter and works after the cadence is exhausted. One nudge per entry per 24 h. Errors:
+
+| Code | Meaning | Staff action |
+|---|---|---|
+| `blocked_payout_not_found` | Entry not blocked any more (athlete became ready or nothing is owed) | Refresh the list; the next payout tick pays. |
+| `athlete_banned` | Athlete is banned | Do not email; handle through the ban process. |
+| `athlete_email_unverified` | Email never verified | Contact the athlete out of band. |
+| `nudge_too_soon` | Nudged within 24 h, or another staff member just did | Wait. |
+| `nudge_delivery_failed` | Email provider failed; the nudge was not recorded | Retry; if it fails twice, check the email provider status. |
+
+Each successful nudge logs `payout_staff_action action=nudge race_entry=<id> staff=<id>`. Unverified or banned athletes can only be reached outside the product.
 8. Manual resend is not supported: the idempotency key repeats per entry and slot, so a deduping provider would drop it. Contact the athlete directly.
 
 ## 3. Existing log lines (not coded by HYR-25)
