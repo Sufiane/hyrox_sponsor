@@ -4,6 +4,7 @@
   import { session } from '../../../lib/auth/session.svelte.ts';
   import { authedConnectApi } from '../../../lib/connect/authed-connect-api.ts';
   import PayoutGateBanner from '../../../lib/connect/PayoutGateBanner.svelte';
+  import PayoutHoldsList from '../../../lib/connect/PayoutHoldsList.svelte';
   import { authedResultSubmitApi } from '../../../lib/results/authed-results-api.ts';
   import EntryList from '../../../lib/results/EntryList.svelte';
   import { resultErrorMessage } from '../../../lib/results/result-errors.ts';
@@ -48,6 +49,7 @@
       <p class="text-sm"><a class="underline" href="/">Home</a></p>
       <h1 class="text-lg font-semibold">My race entries</h1>
       <PayoutGateBanner api={connectApi} context="entries" />
+      <PayoutHoldsList api={connectApi} />
     </header>
 
     {#if loadError != null}

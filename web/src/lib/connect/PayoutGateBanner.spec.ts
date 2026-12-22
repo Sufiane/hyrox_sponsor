@@ -14,7 +14,7 @@ describe('PayoutGateBanner', () => {
 
   async function renderBanner(context: PayoutGateContext = 'entries'): Promise<void> {
     render(PayoutGateBanner, {
-      props: { api: { fetchConnectStatus, requestOnboardingLink: vi.fn() }, context },
+      props: { api: { fetchConnectStatus, fetchPayoutHolds: vi.fn(), requestOnboardingLink: vi.fn() }, context },
     });
 
     await vi.waitFor(() => expect(fetchConnectStatus).toHaveBeenCalledTimes(1));
