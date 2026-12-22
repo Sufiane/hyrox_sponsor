@@ -17,6 +17,7 @@ import {
   type StripePaymentIntentId,
   type StripeTransferId,
 } from '../../../common/stripe-ids';
+import { PAYOUT_READY_ATHLETE } from '../../../connect/payout-ready-athlete';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 export type PayoutAthlete = {
@@ -96,13 +97,7 @@ function payoutLeaseFree(staleBefore: Date): Prisma.AuctionWhereInput {
 }
 
 function eligibleAthlete(): Prisma.AthleteWhereInput {
-  return {
-    emailVerifiedAt: { not: null },
-    isBanned: false,
-    stripeConnectAccountId: { not: null },
-    stripeConnectDetailsSubmitted: true,
-    stripeConnectPayoutsEnabled: true,
-  };
+  return { emailVerifiedAt: { not: null }, ...PAYOUT_READY_ATHLETE };
 }
 
 @Injectable()
