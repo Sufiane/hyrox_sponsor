@@ -34,6 +34,8 @@ No heartbeat for 15 min (3 runs) means the monitor or the whole app is down. The
 
 Auctions held at `SCHEDULED` because the athlete is not payout-ready (HYR-57) are not an alert until follow-up F5.
 
+Athletes who are not payout-ready get a single pre-open nudge email at `openAt - 2 days` (notification kind `payout_setup_nudge`, column `race_entries.payout_pre_open_nudged_at`, tick log field `preOpenNudged`, HYR-82). It is not an alert; the hold email (HYR-76) still follows if the athlete ignores it.
+
 Find rows for any signal with the auction ids in the alert line, for example:
 
 ```sql
