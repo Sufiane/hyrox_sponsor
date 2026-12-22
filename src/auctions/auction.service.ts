@@ -11,6 +11,7 @@ import {
 } from './usecases/open-payment-recovery/open-payment-recovery.usecase';
 import { NotifyBlockedPayoutsUsecase } from './usecases/notify-blocked-payouts/notify-blocked-payouts.usecase';
 import { NotifyHeldAuctionsUsecase } from './usecases/notify-held-auctions/notify-held-auctions.usecase';
+import { NotifyPreOpenPayoutsUsecase } from './usecases/notify-pre-open-payouts/notify-pre-open-payouts.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
 import { PayoutAuctionsUsecase, type PayoutTotals } from './usecases/payout-auctions/payout-auctions.usecase';
 import type { ReconciliationResult } from './usecases/reconcile-payments/reconcile-intent';
@@ -27,6 +28,7 @@ import { SettleAuctionsUsecase, type SettleTotals } from './usecases/settle-auct
 export type LifecycleTickResult = {
   materialized: number;
   opened: number;
+  preOpenNudged: number;
   heldNotified: number;
   closedWithWinner: number;
   closedNoSale: number;
@@ -62,6 +64,7 @@ export class AuctionService {
     private readonly db: AuctionDb,
     private readonly materializeAuctions: MaterializeAuctionsUsecase,
     private readonly openAuctions: OpenAuctionsUsecase,
+    private readonly notifyPreOpenPayouts: NotifyPreOpenPayoutsUsecase,
     private readonly notifyHeldAuctions: NotifyHeldAuctionsUsecase,
     private readonly notifyBlockedPayouts: NotifyBlockedPayoutsUsecase,
     private readonly closeAuctions: CloseAuctionsUsecase,
@@ -103,6 +106,7 @@ export class AuctionService {
     return {
       materialized: creation.materialized,
       opened: creation.opened,
+      preOpenNudged: creation.preOpenNudged,
       heldNotified: creation.heldNotified,
       closedWithWinner: ending.closed.won,
       closedNoSale: ending.closed.noSale,
@@ -144,12 +148,13 @@ export class AuctionService {
 
   private async materializeThenOpen(
     now: Date,
-  ): Promise<{ materialized: number; opened: number; heldNotified: number }> {
+  ): Promise<{ materialized: number; preOpenNudged: number; opened: number; heldNotified: number }> {
     const materialized = await this.guarded('materialize', () => this.materializeAuctions.execute(now), 0);
+    const preOpenNudged = await this.guarded('notify_pre_open', () => this.notifyPreOpenPayouts.execute(now), 0);
     const opened = await this.guarded('open', () => this.openAuctions.execute(now), 0);
     const heldNotified = await this.guarded('notify_held', () => this.notifyHeldAuctions.execute(now), 0);
 
-    return { materialized, opened, heldNotified };
+    return { materialized, preOpenNudged, opened, heldNotified };
   }
 
   private async guarded<Result>(phase: string, run: () => Promise<Result>, fallback: Result): Promise<Result> {

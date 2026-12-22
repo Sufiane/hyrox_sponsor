@@ -3,6 +3,8 @@ import {
   auctionWindow,
   earlierChargeWaitDeadline,
   paymentActionDeadline,
+  PRE_OPEN_NUDGE_LEAD_DAYS,
+  PRE_OPEN_NUDGE_LEAD_MILLIS,
   proofDeadline,
   proofDeadlineAfterRejection,
 } from './auction-window';
@@ -110,5 +112,15 @@ describe('earlierChargeWaitDeadline', () => {
 
       expect(deadline).toEqual(new Date('2026-11-14T15:00:00Z'));
     });
+  });
+});
+
+describe('pre-open nudge lead', () => {
+  it('is two days', () => {
+    expect(PRE_OPEN_NUDGE_LEAD_DAYS).toBe(2);
+  });
+
+  it('is that many days in milliseconds', () => {
+    expect(PRE_OPEN_NUDGE_LEAD_MILLIS).toBe(172_800_000);
   });
 });

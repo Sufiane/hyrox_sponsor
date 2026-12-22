@@ -14,6 +14,7 @@ import { OpenPaymentRecoveryModule } from './usecases/open-payment-recovery/open
 import { PaymentRecoveryController } from './payment-recovery.controller';
 import { NotifyBlockedPayoutsModule } from './usecases/notify-blocked-payouts/notify-blocked-payouts.module';
 import { NotifyHeldAuctionsModule } from './usecases/notify-held-auctions/notify-held-auctions.module';
+import { NotifyPreOpenPayoutsModule } from './usecases/notify-pre-open-payouts/notify-pre-open-payouts.module';
 import { OpenAuctionsModule } from './usecases/open-auctions/open-auctions.module';
 import { PayoutAuctionsModule } from './usecases/payout-auctions/payout-auctions.module';
 import { ReconcilePaymentsModule } from './usecases/reconcile-payments/reconcile-payments.module';
@@ -26,6 +27,7 @@ import { SettleAuctionsModule } from './usecases/settle-auctions/settle-auctions
   imports: [
     MaterializeAuctionsModule,
     OpenAuctionsModule,
+    NotifyPreOpenPayoutsModule,
     NotifyHeldAuctionsModule,
     NotifyBlockedPayoutsModule,
     CloseAuctionsModule,

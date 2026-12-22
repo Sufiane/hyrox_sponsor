@@ -7,9 +7,12 @@ export const PROOF_WINDOW_HOURS = 48;
 export const PROOF_REJECTION_GRACE_HOURS = 24;
 export const PAYMENT_ACTION_WINDOW_HOURS = 24;
 export const EARLIER_CHARGE_WAIT_HOURS = 72;
+export const PRE_OPEN_NUDGE_LEAD_DAYS = 2;
 
 const MILLIS_PER_HOUR = 3_600_000;
-const MILLIS_PER_DAY = 86_400_000;
+export const MILLIS_PER_DAY = 86_400_000;
+
+export const PRE_OPEN_NUDGE_LEAD_MILLIS = PRE_OPEN_NUDGE_LEAD_DAYS * MILLIS_PER_DAY;
 
 export type AuctionWindow = { openAt: Date; closeAt: Date };
 

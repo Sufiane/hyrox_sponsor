@@ -1,11 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeEmail } from '../../../common/email';
 import { raceEntryId, type RaceEntryId } from '../../../common/ids';
-import { NOT_PAYOUT_READY_ATHLETE } from '../../../connect/not-payout-ready-athlete';
+import { UNREADY_NOTIFIABLE_ATHLETE } from '../../../connect/unready-notifiable-athlete';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { HeldTarget } from './held-auctions-notifier';
-
-const HELD_ATHLETE = { isBanned: false, emailVerifiedAt: { not: null }, OR: [...NOT_PAYOUT_READY_ATHLETE] };
 
 @Injectable()
 export class NotifyHeldAuctionsUsecaseDb {
@@ -16,7 +14,7 @@ export class NotifyHeldAuctionsUsecaseDb {
       where: {
         verificationStatus: 'VERIFIED',
         payoutHoldNotifiedAt: null,
-        athlete: HELD_ATHLETE,
+        athlete: UNREADY_NOTIFIABLE_ATHLETE,
         auctions: { some: { status: 'SCHEDULED', openAt: { lte: now }, closeAt: { gt: now } } },
         ...(after === null ? {} : { id: { gt: after } }),
       },
@@ -41,7 +39,7 @@ export class NotifyHeldAuctionsUsecaseDb {
 
   async claim(id: RaceEntryId, now: Date): Promise<boolean> {
     const claimed = await this.prisma.raceEntry.updateMany({
-      where: { id, verificationStatus: 'VERIFIED', payoutHoldNotifiedAt: null, athlete: HELD_ATHLETE },
+      where: { id, verificationStatus: 'VERIFIED', payoutHoldNotifiedAt: null, athlete: UNREADY_NOTIFIABLE_ATHLETE },
       data: { payoutHoldNotifiedAt: now },
     });
 
