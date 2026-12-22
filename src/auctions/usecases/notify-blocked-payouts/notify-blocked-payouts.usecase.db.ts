@@ -1,21 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 import { normalizeEmail } from '../../../common/email';
 import { raceEntryId, type RaceEntryId } from '../../../common/ids';
-import { NOT_PAYOUT_READY_ATHLETE } from '../../../connect/not-payout-ready-athlete';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { BLOCKED_ATHLETE, blockedApproved } from './blocked-payout-filters';
 import type { BlockedTarget } from './blocked-payouts-notifier';
 import { PAYOUT_REMINDER_SCHEDULE_MILLIS } from './payout-reminder-schedule';
-
-const BLOCKED_ATHLETE = { isBanned: false, emailVerifiedAt: { not: null }, OR: [...NOT_PAYOUT_READY_ATHLETE] };
-
-function blockedApproved(approvedBefore?: Date): Prisma.AuctionWhereInput {
-  return {
-    status: 'CLOSED',
-    outcome: 'PROOF_APPROVED',
-    sponsorshipProof: { reviewedAt: approvedBefore === undefined ? { not: null } : { lte: approvedBefore } },
-  };
-}
 
 @Injectable()
 export class NotifyBlockedPayoutsUsecaseDb {
