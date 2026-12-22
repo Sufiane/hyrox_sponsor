@@ -4,6 +4,8 @@ import type { OutboundMessage } from '../../../notifications/notifier';
 
 const LAST_SLOT = 3;
 
+export type PayoutReminderTrigger = { kind: 'cadence'; slot: number } | { kind: 'staff'; nudgedAt: Date };
+
 export type BlockedPayoutsContext = {
   raceEntryId: RaceEntryId;
   raceName: string;
@@ -12,8 +14,16 @@ export type BlockedPayoutsContext = {
   webBaseUrl: string;
   waitingCount: number;
   daysWaiting: number;
-  slot: number;
+  trigger: PayoutReminderTrigger;
 };
+
+function triggerKey(trigger: PayoutReminderTrigger): string {
+  if (trigger.kind === 'staff') {
+    return `staff:${trigger.nudgedAt.getTime()}`;
+  }
+
+  return String(trigger.slot);
+}
 
 export function payoutSetupReminderMessage(context: BlockedPayoutsContext): OutboundMessage {
   const waiting =
@@ -26,7 +36,7 @@ export function payoutSetupReminderMessage(context: BlockedPayoutsContext): Outb
     'If you have already done this, you can ignore this email.',
   ];
 
-  if (context.slot === LAST_SLOT) {
+  if (context.trigger.kind === 'cadence' && context.trigger.slot === LAST_SLOT) {
     paragraphs.push('This is the last automatic reminder.');
   }
 
@@ -35,6 +45,6 @@ export function payoutSetupReminderMessage(context: BlockedPayoutsContext): Outb
     to: context.athleteEmail,
     subject: `Set up payouts to receive your sponsorship payout for ${context.raceName}`,
     text: [...paragraphs, `Reference: ${context.raceEntryId}`].join('\n\n'),
-    idempotencyKey: `${context.raceEntryId}:payout_setup_reminder:${context.slot}`,
+    idempotencyKey: `${context.raceEntryId}:payout_setup_reminder:${triggerKey(context.trigger)}`,
   };
 }

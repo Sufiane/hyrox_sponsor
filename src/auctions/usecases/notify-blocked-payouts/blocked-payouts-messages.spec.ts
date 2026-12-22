@@ -11,7 +11,7 @@ function context(overrides: Partial<BlockedPayoutsContext> = {}): BlockedPayouts
     webBaseUrl: 'http://localhost:5173',
     waitingCount: 2,
     daysWaiting: 7,
-    slot: 2,
+    trigger: { kind: 'cadence', slot: 2 },
     ...overrides,
   };
 }
@@ -43,7 +43,7 @@ describe('payoutSetupReminderMessage', () => {
 
   describe('when the slot is 1', () => {
     it('keys the message by slot and omits the last-reminder line', () => {
-      const message = payoutSetupReminderMessage(context({ slot: 1 }));
+      const message = payoutSetupReminderMessage(context({ trigger: { kind: 'cadence', slot: 1 } }));
 
       expect(message.idempotencyKey).toBe('entry-1:payout_setup_reminder:1');
       expect(message.text).not.toContain('last automatic reminder');
@@ -52,10 +52,29 @@ describe('payoutSetupReminderMessage', () => {
 
   describe('when the slot is 3', () => {
     it('adds the last-reminder line', () => {
-      const message = payoutSetupReminderMessage(context({ slot: 3 }));
+      const message = payoutSetupReminderMessage(context({ trigger: { kind: 'cadence', slot: 3 } }));
 
       expect(message.idempotencyKey).toBe('entry-1:payout_setup_reminder:3');
       expect(message.text).toContain('This is the last automatic reminder.');
+    });
+  });
+
+  describe('when sent by staff', () => {
+    const nudgedAt = new Date('2026-12-22T10:00:00Z');
+
+    it('keys the message by the nudge time and omits the last-reminder line', () => {
+      const message = payoutSetupReminderMessage(context({ trigger: { kind: 'staff', nudgedAt } }));
+
+      expect(message.idempotencyKey).toBe(`entry-1:payout_setup_reminder:staff:${nudgedAt.getTime()}`);
+      expect(message.text).not.toContain('last automatic reminder');
+    });
+
+    it('keeps the kind, link and no amounts', () => {
+      const message = payoutSetupReminderMessage(context({ trigger: { kind: 'staff', nudgedAt } }));
+
+      expect(message.kind).toBe('payout_setup_reminder');
+      expect(message.text).toContain('http://localhost:5173/account/payouts');
+      expect(message.text).not.toContain('$');
     });
   });
 
