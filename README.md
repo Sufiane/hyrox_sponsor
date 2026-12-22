@@ -184,6 +184,8 @@ Monitoring (HYR-25): alert on `expiry_attempts >= 3`, on `Auction <id> expiry de
 
 ### Monitoring (HYR-25)
 
+Pre-deploy config checklist: [`docs/runbooks/pre-deploy-checklist.md`](docs/runbooks/pre-deploy-checklist.md).
+
 A job monitor (`src/job-health/`) probes the database every 5 min and logs `job_alert code=<signal> ...` per breached signal plus a `job_health` heartbeat each run. Signal catalog, existing log lines, first responses and suggested alert rules: [`docs/runbooks/payment-job-alerts.md`](docs/runbooks/payment-job-alerts.md). Spec: `docs/specs/2026-12-12-hyr-25-job-monitoring-design.md`.
 
 ## Bidding (HYR-40, HYR-11)
