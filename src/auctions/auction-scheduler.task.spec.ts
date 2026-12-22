@@ -25,6 +25,7 @@ const emptyResult: LifecycleTickResult = {
   remindersSent: 0,
   forfeited: 0,
   expiryDeferred: 0,
+  payoutRemindersSent: 0,
 };
 
 describe('AuctionSchedulerTask', () => {
@@ -181,6 +182,18 @@ describe('AuctionSchedulerTask', () => {
       await task.tick();
 
       expect(log).toHaveBeenCalledWith(expect.stringContaining('heldNotified=2'));
+    });
+  });
+
+  describe('when only payout reminders were sent', () => {
+    beforeEach(() => {
+      service.runLifecycleTick.mockResolvedValue({ ...emptyResult, payoutRemindersSent: 3 });
+    });
+
+    it('logs the payout reminders count', async () => {
+      await task.tick();
+
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('payoutRemindersSent=3'));
     });
   });
 

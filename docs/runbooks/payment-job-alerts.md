@@ -95,6 +95,9 @@ Each action logs `settlement_staff_action` with the staff id.
 3. Otherwise check the Stripe Transfer for the deterministic idempotency key and escalate if it exists but the auction is not `COMPLETED`.
 4. Retries bump `updated_at`, so `payout_stuck` can be masked while payouts keep failing. When that happens `payout_attempts_high` is the backstop.
 5. Payout-ineligible athletes (for example Connect onboarding unfinished) stay `PROOF_APPROVED` and trip `payout_stuck` after 24 h by design, because the money is owed. They never trip `payout_attempts_high`.
+6. Blocked athletes get a reminder email at day 1, 7 and 30 after the earliest approval (notification kind `payout_setup_reminder`, counter `race_entries.payout_reminders_sent`, tick log field `payoutRemindersSent`). The phase runs after the payout phase and stops once the athlete is payout-ready, banned, or nothing is owed.
+7. A `payout_stuck` auction older than 30 days has exhausted its reminders: staff must contact the athlete directly.
+8. Manual resend is not supported: the idempotency key repeats per entry and slot, so a deduping provider would drop it. Contact the athlete directly.
 
 ## 3. Existing log lines (not coded by HYR-25)
 

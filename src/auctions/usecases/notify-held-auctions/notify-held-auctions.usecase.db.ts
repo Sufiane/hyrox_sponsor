@@ -1,17 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeEmail } from '../../../common/email';
 import { raceEntryId, type RaceEntryId } from '../../../common/ids';
+import { NOT_PAYOUT_READY_ATHLETE } from '../../../connect/not-payout-ready-athlete';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { HeldTarget } from './held-auctions-notifier';
 
-// Complement of PAYOUT_READY_ATHLETE on the Connect columns; proven by notify-held-auctions.usecase.db.int.spec.ts.
-const NOT_PAYOUT_READY = [
-  { stripeConnectAccountId: null },
-  { stripeConnectDetailsSubmitted: false },
-  { stripeConnectPayoutsEnabled: false },
-];
-
-const HELD_ATHLETE = { isBanned: false, emailVerifiedAt: { not: null }, OR: NOT_PAYOUT_READY };
+const HELD_ATHLETE = { isBanned: false, emailVerifiedAt: { not: null }, OR: [...NOT_PAYOUT_READY_ATHLETE] };
 
 @Injectable()
 export class NotifyHeldAuctionsUsecaseDb {

@@ -31,7 +31,7 @@ export class AuctionSchedulerTask {
 
       if (changed) {
         this.logger.log(
-          `Auction tick: materialized=${result.materialized} opened=${result.opened} heldNotified=${result.heldNotified} closedWithWinner=${result.closedWithWinner} closedNoSale=${result.closedNoSale} paid=${result.paid} paymentFailed=${result.paymentFailed} handedOver=${result.handedOver} settlementDeferred=${result.settlementDeferred} actionRequired=${result.actionRequired} recovered=${result.recovered} actionExpired=${result.actionExpired} recoveryDeferred=${result.recoveryDeferred} paidOut=${result.paidOut} payoutDeferred=${result.payoutDeferred} remindersSent=${result.remindersSent} forfeited=${result.forfeited} expiryDeferred=${result.expiryDeferred}`,
+          `Auction tick: materialized=${result.materialized} opened=${result.opened} heldNotified=${result.heldNotified} closedWithWinner=${result.closedWithWinner} closedNoSale=${result.closedNoSale} paid=${result.paid} paymentFailed=${result.paymentFailed} handedOver=${result.handedOver} settlementDeferred=${result.settlementDeferred} actionRequired=${result.actionRequired} recovered=${result.recovered} actionExpired=${result.actionExpired} recoveryDeferred=${result.recoveryDeferred} paidOut=${result.paidOut} payoutDeferred=${result.payoutDeferred} remindersSent=${result.remindersSent} forfeited=${result.forfeited} expiryDeferred=${result.expiryDeferred} payoutRemindersSent=${result.payoutRemindersSent}`,
         );
       }
     } catch (error) {

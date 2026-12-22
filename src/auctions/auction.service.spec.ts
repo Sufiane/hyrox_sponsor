@@ -8,6 +8,7 @@ import type { AuctionId } from '../common/ids';
 import { stripePaymentIntentId } from '../common/stripe-ids';
 import { CloseAuctionsUsecase } from './usecases/close-auctions/close-auctions.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
+import { NotifyBlockedPayoutsUsecase } from './usecases/notify-blocked-payouts/notify-blocked-payouts.usecase';
 import { NotifyHeldAuctionsUsecase } from './usecases/notify-held-auctions/notify-held-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
 import { ExpireProofsUsecase } from './usecases/expire-proofs/expire-proofs.usecase';
@@ -22,6 +23,7 @@ describe('AuctionService', () => {
   let materialize: DeepMockProxy<MaterializeAuctionsUsecase>;
   let open: DeepMockProxy<OpenAuctionsUsecase>;
   let notifyHeld: DeepMockProxy<NotifyHeldAuctionsUsecase>;
+  let notifyBlocked: DeepMockProxy<NotifyBlockedPayoutsUsecase>;
   let close: DeepMockProxy<CloseAuctionsUsecase>;
   let settle: DeepMockProxy<SettleAuctionsUsecase>;
   let resolve: DeepMockProxy<ResolvePaymentActionsUsecase>;
@@ -36,6 +38,7 @@ describe('AuctionService', () => {
     materialize = mockDeep<MaterializeAuctionsUsecase>();
     open = mockDeep<OpenAuctionsUsecase>();
     notifyHeld = mockDeep<NotifyHeldAuctionsUsecase>();
+    notifyBlocked = mockDeep<NotifyBlockedPayoutsUsecase>();
     close = mockDeep<CloseAuctionsUsecase>();
     settle = mockDeep<SettleAuctionsUsecase>();
     resolve = mockDeep<ResolvePaymentActionsUsecase>();
@@ -50,6 +53,7 @@ describe('AuctionService', () => {
         { provide: MaterializeAuctionsUsecase, useValue: materialize },
         { provide: OpenAuctionsUsecase, useValue: open },
         { provide: NotifyHeldAuctionsUsecase, useValue: notifyHeld },
+        { provide: NotifyBlockedPayoutsUsecase, useValue: notifyBlocked },
         { provide: CloseAuctionsUsecase, useValue: close },
         { provide: SettleAuctionsUsecase, useValue: settle },
         { provide: ResolvePaymentActionsUsecase, useValue: resolve },
@@ -126,6 +130,7 @@ describe('AuctionService', () => {
       materialize.execute.mockResolvedValue(9);
       open.execute.mockResolvedValue(9);
       notifyHeld.execute.mockResolvedValue(5);
+      notifyBlocked.execute.mockResolvedValue(2);
       close.execute.mockResolvedValue({ won: 1, noSale: 2 });
       settle.execute.mockResolvedValue({ paid: 1, paymentFailed: 1, handedOver: 2, deferred: 1, actionRequired: 3 });
       resolve.execute.mockResolvedValue({ recovered: 4, expired: 5, handedOver: 1, deferred: 6 });
@@ -160,6 +165,7 @@ describe('AuctionService', () => {
           remindersSent: 2,
           forfeited: 3,
           expiryDeferred: 4,
+          payoutRemindersSent: 2,
         });
       });
 
@@ -174,6 +180,7 @@ describe('AuctionService', () => {
         expect(resolve.execute).toHaveBeenCalledWith(now);
         expect(payout.execute).toHaveBeenCalledWith(now);
         expect(expire.execute).toHaveBeenCalledWith(now);
+        expect(notifyBlocked.execute).toHaveBeenCalledWith(now);
       });
 
       it('runs settle after close', async () => {
@@ -192,6 +199,14 @@ describe('AuctionService', () => {
         await service.runLifecycleTick(now);
 
         expect(open.execute.mock.invocationCallOrder[0]).toBeLessThan(notifyHeld.execute.mock.invocationCallOrder[0]);
+      });
+
+      it('runs the payout reminders after the payout phase', async () => {
+        await service.runLifecycleTick(now);
+
+        expect(payout.execute.mock.invocationCallOrder[0]).toBeLessThan(
+          notifyBlocked.execute.mock.invocationCallOrder[0],
+        );
       });
 
       it('starts close without waiting for materialize', async () => {
@@ -219,6 +234,24 @@ describe('AuctionService', () => {
         await service.runLifecycleTick(now);
 
         expect(error).toHaveBeenCalledWith('Auction notify_held phase failed: boom');
+      });
+    });
+
+    describe('when the payout reminder phase rejects', () => {
+      beforeEach(() => {
+        notifyBlocked.execute.mockRejectedValue(new Error('boom'));
+      });
+
+      it('reports zero reminders and keeps the other counts', async () => {
+        const result = await service.runLifecycleTick(now);
+
+        expect(result).toMatchObject({ payoutRemindersSent: 0, paidOut: 7, paid: 1 });
+      });
+
+      it('logs the failed phase', async () => {
+        await service.runLifecycleTick(now);
+
+        expect(error).toHaveBeenCalledWith('Auction notify_blocked_payouts phase failed: boom');
       });
     });
 
