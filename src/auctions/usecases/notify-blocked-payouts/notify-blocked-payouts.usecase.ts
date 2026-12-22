@@ -3,9 +3,7 @@ import type { RaceEntryId } from '../../../common/ids';
 import { processInBatches } from '../../process-in-batches';
 import { BlockedPayoutsNotifier, type BlockedTarget } from './blocked-payouts-notifier';
 import { NotifyBlockedPayoutsUsecaseDb } from './notify-blocked-payouts.usecase.db';
-import { dueSlot, earliest } from './payout-reminder-schedule';
-
-const ONE_DAY_MILLIS = 86_400_000;
+import { dueSlot, earliest, wholeDaysBetween } from './payout-reminder-schedule';
 
 @Injectable()
 export class NotifyBlockedPayoutsUsecase {
@@ -52,7 +50,7 @@ export class NotifyBlockedPayoutsUsecase {
         return 0;
       }
 
-      const daysWaiting = Math.floor((now.getTime() - anchor.getTime()) / ONE_DAY_MILLIS);
+      const daysWaiting = wholeDaysBetween(anchor, now);
       const delivered = await this.notifier.notifyBlocked(target, slot, daysWaiting);
 
       return delivered ? 1 : 0;

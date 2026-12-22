@@ -1,4 +1,4 @@
-import { dueSlot, earliest, elapsedSlots } from './payout-reminder-schedule';
+import { dueSlot, earliest, elapsedSlots, wholeDaysBetween } from './payout-reminder-schedule';
 
 const DAY = 86_400_000;
 const anchor = new Date('2026-12-01T00:00:00Z');
@@ -77,6 +77,14 @@ describe('earliest', () => {
       const oldest = plus(anchor, -DAY);
 
       expect(earliest([anchor, oldest, plus(anchor, DAY)])).toEqual(oldest);
+    });
+  });
+});
+
+describe('wholeDaysBetween', () => {
+  describe('when 2.5 days have passed', () => {
+    it('floors to two', () => {
+      expect(wholeDaysBetween(anchor, plus(anchor, 2.5 * DAY))).toBe(2);
     });
   });
 });
