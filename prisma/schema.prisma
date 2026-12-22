@@ -208,6 +208,7 @@ model RaceEntry {
   verificationRejectionReason String?                     @map("verification_rejection_reason")
   verifiedAt                  DateTime?                   @map("verified_at") @db.Timestamptz(3)
   verifiedBy                  String?                     @map("verified_by")
+  payoutHoldNotifiedAt        DateTime?                   @map("payout_hold_notified_at") @db.Timestamptz(3)
   raceDate                    DateTime                    @map("race_date") @db.Timestamptz(3)
   raceLocalDate               DateTime                    @map("race_local_date") @db.Date
   createdAt                   DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)

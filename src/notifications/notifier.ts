@@ -15,6 +15,7 @@ export type NotificationKind =
   | 'proof_deadline_reminder_athlete'
   | 'proof_expired_refund_bidder'
   | 'proof_expired_refund_athlete'
+  | 'auction_waiting_for_payouts'
   | 'athlete_banned';
 
 export type OutboundMessage = {

@@ -9,6 +9,7 @@ import { AuctionService, type LifecycleTickResult } from './auction.service';
 const emptyResult: LifecycleTickResult = {
   materialized: 0,
   opened: 0,
+  heldNotified: 0,
   closedWithWinner: 0,
   closedNoSale: 0,
   paid: 0,
@@ -168,6 +169,18 @@ describe('AuctionSchedulerTask', () => {
       await task.tick();
 
       expect(log).toHaveBeenCalledWith(expect.stringContaining('remindersSent=1 forfeited=2 expiryDeferred=3'));
+    });
+  });
+
+  describe('when only a held notification was sent', () => {
+    beforeEach(() => {
+      service.runLifecycleTick.mockResolvedValue({ ...emptyResult, heldNotified: 2 });
+    });
+
+    it('logs the held notified count', async () => {
+      await task.tick();
+
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('heldNotified=2'));
     });
   });
 

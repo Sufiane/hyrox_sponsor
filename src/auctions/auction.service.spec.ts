@@ -8,6 +8,7 @@ import type { AuctionId } from '../common/ids';
 import { stripePaymentIntentId } from '../common/stripe-ids';
 import { CloseAuctionsUsecase } from './usecases/close-auctions/close-auctions.usecase';
 import { MaterializeAuctionsUsecase } from './usecases/materialize-auctions/materialize-auctions.usecase';
+import { NotifyHeldAuctionsUsecase } from './usecases/notify-held-auctions/notify-held-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
 import { ExpireProofsUsecase } from './usecases/expire-proofs/expire-proofs.usecase';
 import { PayoutAuctionsUsecase } from './usecases/payout-auctions/payout-auctions.usecase';
@@ -20,6 +21,7 @@ describe('AuctionService', () => {
   let db: DeepMockProxy<AuctionDb>;
   let materialize: DeepMockProxy<MaterializeAuctionsUsecase>;
   let open: DeepMockProxy<OpenAuctionsUsecase>;
+  let notifyHeld: DeepMockProxy<NotifyHeldAuctionsUsecase>;
   let close: DeepMockProxy<CloseAuctionsUsecase>;
   let settle: DeepMockProxy<SettleAuctionsUsecase>;
   let resolve: DeepMockProxy<ResolvePaymentActionsUsecase>;
@@ -33,6 +35,7 @@ describe('AuctionService', () => {
     db = mockDeep<AuctionDb>();
     materialize = mockDeep<MaterializeAuctionsUsecase>();
     open = mockDeep<OpenAuctionsUsecase>();
+    notifyHeld = mockDeep<NotifyHeldAuctionsUsecase>();
     close = mockDeep<CloseAuctionsUsecase>();
     settle = mockDeep<SettleAuctionsUsecase>();
     resolve = mockDeep<ResolvePaymentActionsUsecase>();
@@ -46,6 +49,7 @@ describe('AuctionService', () => {
         { provide: AuctionDb, useValue: db },
         { provide: MaterializeAuctionsUsecase, useValue: materialize },
         { provide: OpenAuctionsUsecase, useValue: open },
+        { provide: NotifyHeldAuctionsUsecase, useValue: notifyHeld },
         { provide: CloseAuctionsUsecase, useValue: close },
         { provide: SettleAuctionsUsecase, useValue: settle },
         { provide: ResolvePaymentActionsUsecase, useValue: resolve },
@@ -121,6 +125,7 @@ describe('AuctionService', () => {
       error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
       materialize.execute.mockResolvedValue(9);
       open.execute.mockResolvedValue(9);
+      notifyHeld.execute.mockResolvedValue(5);
       close.execute.mockResolvedValue({ won: 1, noSale: 2 });
       settle.execute.mockResolvedValue({ paid: 1, paymentFailed: 1, handedOver: 2, deferred: 1, actionRequired: 3 });
       resolve.execute.mockResolvedValue({ recovered: 4, expired: 5, handedOver: 1, deferred: 6 });
@@ -139,6 +144,7 @@ describe('AuctionService', () => {
         expect(result).toEqual({
           materialized: 9,
           opened: 9,
+          heldNotified: 5,
           closedWithWinner: 1,
           closedNoSale: 2,
           paid: 1,
@@ -162,6 +168,7 @@ describe('AuctionService', () => {
 
         expect(materialize.execute).toHaveBeenCalledWith(now);
         expect(open.execute).toHaveBeenCalledWith(now);
+        expect(notifyHeld.execute).toHaveBeenCalledWith(now);
         expect(close.execute).toHaveBeenCalledWith(now);
         expect(settle.execute).toHaveBeenCalledWith(now);
         expect(resolve.execute).toHaveBeenCalledWith(now);
@@ -181,6 +188,12 @@ describe('AuctionService', () => {
         expect(materialize.execute.mock.invocationCallOrder[0]).toBeLessThan(open.execute.mock.invocationCallOrder[0]);
       });
 
+      it('runs the held notification after open', async () => {
+        await service.runLifecycleTick(now);
+
+        expect(open.execute.mock.invocationCallOrder[0]).toBeLessThan(notifyHeld.execute.mock.invocationCallOrder[0]);
+      });
+
       it('starts close without waiting for materialize', async () => {
         materialize.execute.mockReturnValue(new Promise(() => undefined));
 
@@ -188,6 +201,24 @@ describe('AuctionService', () => {
         await Promise.resolve();
 
         expect(close.execute).toHaveBeenCalledWith(now);
+      });
+    });
+
+    describe('when the held notification phase rejects', () => {
+      beforeEach(() => {
+        notifyHeld.execute.mockRejectedValue(new Error('boom'));
+      });
+
+      it('reports zero notified and keeps the other counts', async () => {
+        const result = await service.runLifecycleTick(now);
+
+        expect(result).toMatchObject({ heldNotified: 0, opened: 9, paid: 1 });
+      });
+
+      it('logs the failed phase', async () => {
+        await service.runLifecycleTick(now);
+
+        expect(error).toHaveBeenCalledWith('Auction notify_held phase failed: boom');
       });
     });
 
