@@ -140,7 +140,7 @@ Deploy S2 first or with S1.
 ## 9. Risks
 
 1. Athlete friction or silent non-opening if the web banner is missing (mitigated by deploy order; email F1 closes it).
-2. No visibility of "auctions held back by payout gate" until F5 exists. Staff can see it with a query only.
+2. Auctions held back by the payout gate surface as the `auction_held_payout_gate` warn signal once held over 24 h (F5, HYR-80).
 3. The residual regress-after-open payout wait remains unbounded until F3 is decided.
 4. Predicate duplication with `connectStatus` (three fields in two forms). Mitigated by the equivalence int spec.
 5. Stripe onboarding review delays for some individuals could push readiness past `openAt`. The late-open path covers it but shortens the window.
@@ -151,7 +151,7 @@ Deploy S2 first or with S1.
 - F2: Reminder cadence for `PROOF_APPROVED` auctions blocked on payouts (day 1, 7, 30), the HYR-14 follow-up already named. About 250 lines.
 - F3: Unpayable-athlete policy and tooling (HYR-24 O3, checklist E1): wait versus refund, ToS wording, staff-triggered refund. Needs product and legal first. Policy decided in HYR-78 (hold and chase, no refund); see its spec.
 - F4: Bid-time guard with `athlete_payouts_not_ready` if regress-after-open shows up in practice. About 80 lines.
-- F5: Visibility metric and HYR-25 alert for `SCHEDULED` auctions past `openAt` held by the gate.
+- F5 (done in HYR-80): Visibility metric and HYR-25 alert for `SCHEDULED` auctions past `openAt` held by the gate. Signal `auction_held_payout_gate` (warn, held over 24 h), see `docs/runbooks/payment-job-alerts.md`.
 - F6: Athlete read model for per-entry open date and "held by payouts" flag (`GET /athlete/race-entries` extension) and a matching UI row. Backend delivered as `GET /athletes/me/connect/holds` in `docs/specs/2026-12-22-hyr-85-settlement-unready-athlete-guard-design.md` (3.6).
 - F7: Pre-open nudge email at race day -14 for verified entries not yet ready.
 - F8: Staff-facing readiness view on staff athlete tooling (no staff athlete UI exists).

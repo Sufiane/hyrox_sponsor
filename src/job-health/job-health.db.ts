@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { auctionId } from '../common/ids';
+import { NOT_PAYOUT_READY_ATHLETE } from '../connect/not-payout-ready-athlete';
+import { heldBeforeOpen } from '../connect/payout-hold-filters';
 import { PrismaService } from '../prisma/prisma.service';
 import { SAMPLE_SIZE, THRESHOLDS, type Probe, type SignalCode } from './job-health.signals';
 
-type Reference = 'closeAt' | 'updatedAt' | 'proofDeadlineAt';
+type Reference = 'closeAt' | 'updatedAt' | 'proofDeadlineAt' | 'openAt';
 type Definition = { where: Prisma.AuctionWhereInput; reference: Reference };
 
 const PROOF_MISSING: Prisma.AuctionWhereInput['OR'] = [
@@ -62,6 +64,16 @@ function definitions(now: Date): Record<SignalCode, Definition> {
       },
       reference: 'proofDeadlineAt',
     },
+    auction_held_payout_gate: {
+      where: {
+        AND: [heldBeforeOpen(now), { openAt: { lt: before(now, THRESHOLDS.heldByPayoutGateMillis) } }],
+        raceEntry: {
+          verificationStatus: 'VERIFIED',
+          athlete: { isBanned: false, OR: [...NOT_PAYOUT_READY_ATHLETE] },
+        },
+      },
+      reference: 'openAt',
+    },
   };
 }
 
@@ -86,7 +98,7 @@ export class JobHealthDb {
       where: definition.where,
       orderBy: { [definition.reference]: 'asc' },
       take: SAMPLE_SIZE,
-      select: { id: true, closeAt: true, updatedAt: true, proofDeadlineAt: true },
+      select: { id: true, openAt: true, closeAt: true, updatedAt: true, proofDeadlineAt: true },
     });
 
     return {

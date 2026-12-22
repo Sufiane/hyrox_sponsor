@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Auction, Prisma } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
-import { createAuction, createRaceEntry } from '../testing/fixture-utilities';
+import { createAthlete, createAuction, createPayoutReadyAthlete, createRaceEntry } from '../testing/fixture-utilities';
 import {
   createThrowawayDatabase,
   DEFAULT_ADMIN_DATABASE_URL,
@@ -80,7 +80,7 @@ describe.skipIf(!reachable)('JobHealthDb (postgres)', () => {
 
       const result = await db.probeAll(now);
 
-      expect(Object.values(result).map((probe) => probe.count)).toEqual(Array(9).fill(0));
+      expect(Object.values(result).map((probe) => probe.count)).toEqual(Array(10).fill(0));
     });
   });
 
@@ -315,6 +315,86 @@ describe.skipIf(!reachable)('JobHealthDb (postgres)', () => {
         await seedProof(auction.id, 'REJECTED');
 
         expect((await db.probeAll(now)).refund_blocked_pending_proof.count).toBe(0);
+      });
+    });
+  });
+
+  describe('auction_held_payout_gate', () => {
+    const seedHeld = async (
+      auctionOverrides: Partial<Prisma.AuctionUncheckedCreateInput> = {},
+      entryOverrides: Partial<Prisma.RaceEntryUncheckedCreateInput> = {},
+      athleteId?: string,
+    ): Promise<Auction> => {
+      const resolvedAthleteId = athleteId ?? (await createAthlete(prisma)).id;
+      const raceEntry = await createRaceEntry(prisma, { athleteId: resolvedAthleteId, ...entryOverrides });
+
+      return createAuction(prisma, {
+        raceEntryId: raceEntry.id,
+        status: 'SCHEDULED',
+        openAt: ago(25 * HOUR_MILLIS),
+        closeAt: ago(-HOUR_MILLIS),
+        ...auctionOverrides,
+      });
+    };
+
+    describe('when a SCHEDULED auction of an unready athlete is 25 hours past open', () => {
+      it('counts it with the open time as reference', async () => {
+        const auction = await seedHeld();
+
+        const probe = (await db.probeAll(now)).auction_held_payout_gate;
+
+        expect(probe.count).toBe(1);
+        expect(probe.sample).toEqual([{ auctionId: auction.id, since: ago(25 * HOUR_MILLIS) }]);
+      });
+    });
+
+    describe('when the auction is 23 hours past open', () => {
+      it('does not count it', async () => {
+        await seedHeld({ openAt: ago(23 * HOUR_MILLIS) });
+
+        expect((await db.probeAll(now)).auction_held_payout_gate.count).toBe(0);
+      });
+    });
+
+    describe('when the athlete is payout-ready', () => {
+      it('does not count it', async () => {
+        const athlete = await createPayoutReadyAthlete(prisma);
+        await seedHeld({}, {}, athlete.id);
+
+        expect((await db.probeAll(now)).auction_held_payout_gate.count).toBe(0);
+      });
+    });
+
+    describe('when the athlete is banned', () => {
+      it('does not count it', async () => {
+        const athlete = await createAthlete(prisma, { isBanned: true });
+        await seedHeld({}, {}, athlete.id);
+
+        expect((await db.probeAll(now)).auction_held_payout_gate.count).toBe(0);
+      });
+    });
+
+    describe('when the race entry is not VERIFIED', () => {
+      it('does not count it', async () => {
+        await seedHeld({}, { verificationStatus: 'PENDING' });
+
+        expect((await db.probeAll(now)).auction_held_payout_gate.count).toBe(0);
+      });
+    });
+
+    describe('when the auction already opened', () => {
+      it('does not count it', async () => {
+        await seedHeld({ status: 'OPEN' });
+
+        expect((await db.probeAll(now)).auction_held_payout_gate.count).toBe(0);
+      });
+    });
+
+    describe('when the auction close time has passed', () => {
+      it('does not count it', async () => {
+        await seedHeld({ closeAt: ago(MINUTE_MILLIS) });
+
+        expect((await db.probeAll(now)).auction_held_payout_gate.count).toBe(0);
       });
     });
   });

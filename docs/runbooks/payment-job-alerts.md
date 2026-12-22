@@ -10,7 +10,7 @@ A monitor task (`src/job-health/`) runs every 5 min on each instance with `JOB_M
   `job_alert code=settlement_stuck count=3 oldest_age_min=95 auctions=a1,a2,a3`
   `count` is the full count. `auctions` is at most 5 ids, oldest first. No PII, amounts or card data.
 - One heartbeat per successful run, level `log`:
-  `job_health alerts=<n> signals=9`
+  `job_health alerts=<n> signals=10`
 - On a failed run (database unreachable is the usual cause), level `error`:
   `job_health_probe_failed: <message>`
 
@@ -31,8 +31,7 @@ No heartbeat for 15 min (3 runs) means the monitor or the whole app is down. The
 | `expiry_attempts_high` | error | `AWAITING_PROOF` and `expiry_attempts >= 3` | Refund after a missed deadline keeps failing | Search `expiry deferred` and `refund not ready` for the cause. |
 | `expiry_overdue` | error | `AWAITING_PROOF`, deadline older than 1 h, no proof or a `REJECTED` proof | Expiry job should have refunded | Search `expiry deferred`. Check the scheduler is running. |
 | `refund_blocked_pending_proof` | warn | `AWAITING_PROOF`, deadline passed, proof `PENDING` | Staff proof review backlog blocks a bidder refund | Clear the proof review queue (HYR-28). |
-
-Auctions held at `SCHEDULED` because the athlete is not payout-ready (HYR-57) are not an alert until follow-up F5.
+| `auction_held_payout_gate` | warn | `SCHEDULED`, past `openAt` and before `closeAt`, `VERIFIED` entry, athlete not banned and not payout-ready, `openAt` older than 24 h | Auction cannot open until the athlete finishes payout setup (HYR-57). `count` is the number of held auctions | The athlete must finish Stripe payouts onboarding. The HYR-76 email and the HYR-77 reminders already notify them; no manual send. Check the athlete's state at `/holds` (`GET /athletes/me/connect/holds`) and contact them directly if the hold persists. |
 
 Athletes who are not payout-ready get a single pre-open nudge email at `openAt - 2 days` (notification kind `payout_setup_nudge`, column `race_entries.payout_pre_open_nudged_at`, tick log field `preOpenNudged`, HYR-82). It is not an alert; the hold email (HYR-76) still follows if the athlete ignores it.
 
@@ -180,7 +179,7 @@ Once the log platform is chosen, create these. Platform-specific search syntax i
 14. `stripe_dispute_unmatched`, low urgency.
 15. `settlement_hold_fallback_charge` is informational: chart the rate, no page.
 
-Route `warn` `job_alert` lines (`payment_failed_recent`, `refund_blocked_pending_proof`) to a lower-urgency channel.
+Route `warn` `job_alert` lines (`payment_failed_recent`, `refund_blocked_pending_proof`, `auction_held_payout_gate`) to a lower-urgency channel.
 
 ## 5. Chargeback procedure
 
