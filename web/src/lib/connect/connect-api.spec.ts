@@ -115,6 +115,103 @@ describe('createConnectApi', () => {
     });
   });
 
+  describe('fetchPayoutHolds', () => {
+    const hold = {
+      kind: 'AWAITING_PAYOUT',
+      raceEntryId: 'entry-1',
+      raceName: 'HYROX Marseille',
+      raceDate: '2026-11-01T08:00:00.000Z',
+      auctionCount: 2,
+      since: '2026-11-02T08:00:00.000Z',
+      deadlineAt: '2026-12-02T08:00:00.000Z',
+    };
+
+    describe('when the request succeeds', () => {
+      beforeEach(() => {
+        fetchImpl.mockResolvedValue(jsonResponse({ payoutStatus: 'INCOMPLETE', holds: [hold] }));
+      });
+
+      it('sends a GET to the holds endpoint', async () => {
+        await build().fetchPayoutHolds();
+
+        expect(fetchImpl).toHaveBeenCalledWith('http://api.test/athletes/me/connect/holds', {
+          method: 'GET',
+        });
+      });
+
+      it('returns the payout status and holds', async () => {
+        await expect(build().fetchPayoutHolds()).resolves.toEqual({
+          ok: true,
+          value: { payoutStatus: 'INCOMPLETE', holds: [hold] },
+        });
+      });
+    });
+
+    describe('when a hold has no deadline', () => {
+      beforeEach(() => {
+        fetchImpl.mockResolvedValue(
+          jsonResponse({ payoutStatus: 'NOT_STARTED', holds: [{ ...hold, kind: 'AWAITING_OPEN', deadlineAt: null }] }),
+        );
+      });
+
+      it('keeps a null deadline', async () => {
+        await expect(build().fetchPayoutHolds()).resolves.toMatchObject({
+          ok: true,
+          value: { holds: [{ kind: 'AWAITING_OPEN', deadlineAt: null }] },
+        });
+      });
+    });
+
+    describe.each([
+      ['missing', undefined],
+      ['null', null],
+      ['not an array', 'nope'],
+    ])('when holds is %s', (_label, holds) => {
+      beforeEach(() => {
+        fetchImpl.mockResolvedValue(jsonResponse({ payoutStatus: 'INCOMPLETE', holds }));
+      });
+
+      it('returns no holds', async () => {
+        await expect(build().fetchPayoutHolds()).resolves.toEqual({
+          ok: true,
+          value: { payoutStatus: 'INCOMPLETE', holds: [] },
+        });
+      });
+    });
+
+    describe('when some holds are malformed', () => {
+      beforeEach(() => {
+        fetchImpl.mockResolvedValue(
+          jsonResponse({
+            payoutStatus: 'INCOMPLETE',
+            holds: [null, 'x', { ...hold, kind: 'OTHER' }, { ...hold, auctionCount: '2' }, hold],
+          }),
+        );
+      });
+
+      it('drops them and keeps the valid ones', async () => {
+        await expect(build().fetchPayoutHolds()).resolves.toEqual({
+          ok: true,
+          value: { payoutStatus: 'INCOMPLETE', holds: [hold] },
+        });
+      });
+    });
+
+    describe('when the API returns an error code', () => {
+      beforeEach(() => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'athlete_banned' }, 403));
+      });
+
+      it('passes the code and status through', async () => {
+        await expect(build().fetchPayoutHolds()).resolves.toEqual({
+          ok: false,
+          status: 403,
+          code: 'athlete_banned',
+        });
+      });
+    });
+  });
+
   describe('requestOnboardingLink', () => {
     const link = { url: 'https://connect.stripe.test/abc', expiresAt: '2026-11-11T10:00:00.000Z' };
 
