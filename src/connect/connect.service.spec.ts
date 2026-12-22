@@ -8,7 +8,9 @@ import type { AthleteId } from '../common/ids';
 import { StripeUnavailableError } from '../common/stripe-errors';
 import type { StripeConnectAccountId } from '../common/stripe-ids';
 import { StripeGateway, type ConnectAccountSnapshot } from '../stripe/stripe-gateway';
+import type { PayoutHoldsResponse } from './dto/payout-holds-response';
 import { ConnectService } from './connect.service';
+import { ListPayoutHoldsUsecase } from './usecases/list-payout-holds/list-payout-holds.usecase';
 
 const athleteId = 'athlete-1' as AthleteId;
 const createdAccount = 'acct_created' as StripeConnectAccountId;
@@ -46,6 +48,7 @@ function snapshot(id: StripeConnectAccountId): ConnectAccountSnapshot {
 describe('ConnectService', () => {
   let athletes: DeepMockProxy<AthleteDb>;
   let gateway: DeepMockProxy<StripeGateway>;
+  let listPayoutHolds: DeepMockProxy<ListPayoutHoldsUsecase>;
   let service: ConnectService;
   let error: MockInstance;
 
@@ -54,12 +57,29 @@ describe('ConnectService', () => {
     error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     athletes = mockDeep<AthleteDb>();
     gateway = mockDeep<StripeGateway>();
+    listPayoutHolds = mockDeep<ListPayoutHoldsUsecase>();
     gateway.createOnboardingLink.mockResolvedValue(link);
-    service = new ConnectService(athletes, gateway);
+    service = new ConnectService(athletes, gateway, listPayoutHolds);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  describe('listPayoutHolds', () => {
+    describe('when called', () => {
+      it('delegates to the usecase with the athlete id and the current time', async () => {
+        const response: PayoutHoldsResponse = { payoutStatus: 'NOT_STARTED', holds: [] };
+
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-22T10:00:00.000Z'));
+        listPayoutHolds.execute.mockResolvedValue(response);
+
+        await expect(service.listPayoutHolds(athleteId)).resolves.toBe(response);
+        expect(listPayoutHolds.execute).toHaveBeenCalledWith(athleteId, new Date('2026-12-22T10:00:00.000Z'));
+        vi.useRealTimers();
+      });
+    });
   });
 
   describe('createOnboardingLink', () => {

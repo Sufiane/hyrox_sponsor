@@ -39,12 +39,26 @@ export class SettlementNotifier {
         return;
       }
 
-      for (const message of settlementMessages(outcome, ready)) {
+      this.logBlockedPayout(outcome, ready);
+
+      const webBaseUrl = this.config.get('WEB_BASE_URL', { infer: true });
+
+      for (const message of settlementMessages(outcome, ready, webBaseUrl)) {
         await this.deliver(auctionId, message);
       }
     } catch (error) {
       this.logger.warn(`Auction ${auctionId} ${outcome} notifications skipped: ${errorClass(error)}`);
     }
+  }
+
+  private logBlockedPayout(outcome: SettlementOutcome, context: NotificationContext): void {
+    if (outcome !== 'paid' || context.payoutStatus === 'READY') {
+      return;
+    }
+
+    this.logger.warn(
+      `settlement_payout_blocked auction=${context.auctionId} athlete=${context.athleteId} status=${context.payoutStatus}`,
+    );
   }
 
   private async withRecoveryLink(context: NotificationContext): Promise<NotificationContext | null> {

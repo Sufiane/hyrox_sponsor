@@ -152,8 +152,8 @@ Deploy S2 first or with S1.
 - F3: Unpayable-athlete policy and tooling (HYR-24 O3, checklist E1): wait versus refund, ToS wording, staff-triggered refund. Needs product and legal first. Policy decided in HYR-78 (hold and chase, no refund); see its spec.
 - F4: Bid-time guard with `athlete_payouts_not_ready` if regress-after-open shows up in practice. About 80 lines.
 - F5: Visibility metric and HYR-25 alert for `SCHEDULED` auctions past `openAt` held by the gate.
-- F6: Athlete read model for per-entry open date and "held by payouts" flag (`GET /athlete/race-entries` extension) and a matching UI row.
+- F6: Athlete read model for per-entry open date and "held by payouts" flag (`GET /athlete/race-entries` extension) and a matching UI row. Backend delivered as `GET /athletes/me/connect/holds` in `docs/specs/2026-12-22-hyr-85-settlement-unready-athlete-guard-design.md` (3.6).
 - F7: Pre-open nudge email at race day -14 for verified entries not yet ready.
 - F8: Staff-facing readiness view on staff athlete tooling (no staff athlete UI exists).
 - F9: Refactor `payout-auctions.usecase.db.ts` and `connect-readiness`-style filters to reuse `PAYOUT_READY_ATHLETE`.
-- F10: Decide whether settlement should warn or defer when the leading bid's athlete is not ready at close (HYR-12 settle).
+- F10: Decide whether settlement should warn or defer when the leading bid's athlete is not ready at close (HYR-12 settle). Decided in `docs/specs/2026-12-22-hyr-85-settlement-unready-athlete-guard-design.md`: still capture, warn the athlete by email and ops by log.

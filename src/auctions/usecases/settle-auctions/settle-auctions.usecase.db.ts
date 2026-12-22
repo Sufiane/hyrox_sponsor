@@ -3,6 +3,7 @@ import type { AuctionOutcome, AuctionStatus, Prisma } from '@prisma/client';
 import { InvalidValueError } from '../../../common/domain-error';
 import { normalizeEmail } from '../../../common/email';
 import {
+  athleteId as toAthleteId,
   auctionId as toAuctionId,
   bidderId as toBidderId,
   bidId as toBidId,
@@ -12,6 +13,7 @@ import {
 } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
 import {
+  stripeConnectAccountId,
   stripeCustomerId,
   stripePaymentIntentId,
   stripePaymentMethodId,
@@ -19,6 +21,7 @@ import {
   type StripePaymentIntentId,
   type StripePaymentMethodId,
 } from '../../../common/stripe-ids';
+import { connectStatus } from '../../../connect/connect-status';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { NotificationContext } from './notification-context';
 
@@ -109,8 +112,17 @@ const notificationSelect = {
   raceEntry: {
     select: {
       raceDate: true,
+      athleteId: true,
       race: { select: { name: true, timezone: true } },
-      athlete: { select: { name: true, email: true } },
+      athlete: {
+        select: {
+          name: true,
+          email: true,
+          stripeConnectAccountId: true,
+          stripeConnectDetailsSubmitted: true,
+          stripeConnectPayoutsEnabled: true,
+        },
+      },
     },
   },
 } satisfies Prisma.AuctionSelect;
@@ -467,6 +479,8 @@ export class SettleAuctionsUsecaseDb {
       return null;
     }
 
+    const connectAccountId = auction.raceEntry.athlete.stripeConnectAccountId;
+
     return {
       auctionId,
       bidId,
@@ -479,6 +493,12 @@ export class SettleAuctionsUsecaseDb {
       recoveryLink: null,
       amountCents: cents(bid.amountCents),
       athlete: { name: auction.raceEntry.athlete.name, email: normalizeEmail(auction.raceEntry.athlete.email) },
+      athleteId: toAthleteId(auction.raceEntry.athleteId),
+      payoutStatus: connectStatus({
+        stripeConnectAccountId: connectAccountId == null ? null : stripeConnectAccountId(connectAccountId),
+        stripeConnectDetailsSubmitted: auction.raceEntry.athlete.stripeConnectDetailsSubmitted,
+        stripeConnectPayoutsEnabled: auction.raceEntry.athlete.stripeConnectPayoutsEnabled,
+      }),
       bidderEmail: normalizeEmail(bid.bidder.email),
       isFallback: auction._count.bids > 0,
     };

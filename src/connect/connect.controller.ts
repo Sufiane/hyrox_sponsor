@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { AthleteId } from '../common/ids';
 import { ConnectService } from './connect.service';
 import type { ConnectStatusResponse } from './dto/connect-status-response';
+import type { PayoutHoldsResponse } from './dto/payout-holds-response';
 import type { OnboardingLinkResponse } from './dto/onboarding-link-response';
 
 const ONBOARDING_LINK_LIMIT = { default: { limit: 5, ttl: 60_000 } };
@@ -27,6 +28,11 @@ export class ConnectController {
   @Get('status')
   async getStatus(@CurrentAthleteId() currentAthleteId: AthleteId | undefined): Promise<ConnectStatusResponse> {
     return this.service.getStatus(this.requireAthleteId(currentAthleteId));
+  }
+
+  @Get('holds')
+  async getHolds(@CurrentAthleteId() currentAthleteId: AthleteId | undefined): Promise<PayoutHoldsResponse> {
+    return this.service.listPayoutHolds(this.requireAthleteId(currentAthleteId));
   }
 
   private requireAthleteId(athleteId: AthleteId | undefined): AthleteId {
