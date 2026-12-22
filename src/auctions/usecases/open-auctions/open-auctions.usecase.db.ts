@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AthleteId, AuctionId, RaceEntryId } from '../../../common/ids';
 import type { Cents } from '../../../common/money';
+import { PAYOUT_READY_ATHLETE } from '../../../connect/payout-ready-athlete';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { BodyZoneValue } from '../../../zones/zone-order';
 
@@ -11,7 +12,7 @@ export type DueToOpen = {
   zone: BodyZoneValue;
 };
 
-const OPENABLE_ENTRY = { verificationStatus: 'VERIFIED', athlete: { isBanned: false } } as const;
+const OPENABLE_ENTRY = { verificationStatus: 'VERIFIED', athlete: PAYOUT_READY_ATHLETE } as const;
 
 @Injectable()
 export class OpenAuctionsUsecaseDb {

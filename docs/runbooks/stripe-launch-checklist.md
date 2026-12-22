@@ -59,7 +59,7 @@ Legend: **[unverified]** not confirmed against current Stripe docs or a live das
 
 | # | Item | Owner | Status |
 |---|---|---|---|
-| E1 | Unpayable athlete: how long a `PROOF_APPROVED` auction waits for the athlete to finish Connect onboarding before the bidder is refunded (spec suggests 60 days; chargeback window about 120 days, refunds about 180 days, [unverified]). Today it waits forever and trips `payout_stuck` after 24 h. | | |
+| E1 | Residual case only (HYR-57 gates auction open, so this is an athlete who regresses from READY after open; see HYR-57 follow-up F3): how long a `PROOF_APPROVED` auction waits for the athlete to finish Connect onboarding before the bidder is refunded (spec suggests 60 days; chargeback window about 120 days, refunds about 180 days, [unverified]). Today it waits forever and trips `payout_stuck` after 24 h. | | |
 | E2 | Refund or chargeback after payout: platform absorbs it unless the Transfer is reversed. Decide when to reverse, and who does it in the dashboard (manual until the F9 follow-up is built). | | Manual reversal procedure documented (S7); F9 automation open |
 | E3 | Processing-fee retention on a missed proof deadline refund (2.9% + 30c, HYR-15) is disclosed in the ToS and at bid time. | | |
 | E4 | Bid authorization disclosure on the web bid form: the full bid amount is held on the card, up to about 7 days, captured at close if the bid wins, released if outbid. The web bid form is not built yet; this copy must ship with it. | | |

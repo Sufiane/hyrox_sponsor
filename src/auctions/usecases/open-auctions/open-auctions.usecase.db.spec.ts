@@ -1,12 +1,13 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import type { AuctionId } from '../../../common/ids';
 import { cents } from '../../../common/money';
+import { PAYOUT_READY_ATHLETE } from '../../../connect/payout-ready-athlete';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { OpenAuctionsUsecaseDb } from './open-auctions.usecase.db';
 
 describe('OpenAuctionsUsecaseDb', () => {
   const now = new Date('2026-11-05T12:00:00Z');
-  const openableEntry = { verificationStatus: 'VERIFIED', athlete: { isBanned: false } };
+  const openableEntry = { verificationStatus: 'VERIFIED', athlete: PAYOUT_READY_ATHLETE };
   let prisma: DeepMockProxy<PrismaService>;
   let db: OpenAuctionsUsecaseDb;
 
@@ -22,7 +23,7 @@ describe('OpenAuctionsUsecaseDb', () => {
       ] as never);
     });
 
-    it('filters to scheduled, due, verified, unbanned auctions', async () => {
+    it('filters to scheduled, due, verified, payout-ready auctions', async () => {
       await db.findDue(now, null, 100);
 
       expect(prisma.auction.findMany).toHaveBeenCalledWith(
