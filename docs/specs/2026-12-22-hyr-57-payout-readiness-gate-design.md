@@ -149,7 +149,7 @@ Deploy S2 first or with S1.
 
 - F1 (shipped in HYR-76, see its spec): Email the athlete when their auctions are held at `openAt` because payouts are not ready (`NotificationKind` `auction_waiting_for_payouts`, dedupe column, deep link `/account/payouts`). Estimate about 250 lines, backend only.
 - F2: Reminder cadence for `PROOF_APPROVED` auctions blocked on payouts (day 1, 7, 30), the HYR-14 follow-up already named. About 250 lines.
-- F3: Unpayable-athlete policy and tooling (HYR-24 O3, checklist E1): wait versus refund, ToS wording, staff-triggered refund. Needs product and legal first.
+- F3: Unpayable-athlete policy and tooling (HYR-24 O3, checklist E1): wait versus refund, ToS wording, staff-triggered refund. Needs product and legal first. Policy decided in HYR-78 (hold and chase, no refund); see its spec.
 - F4: Bid-time guard with `athlete_payouts_not_ready` if regress-after-open shows up in practice. About 80 lines.
 - F5: Visibility metric and HYR-25 alert for `SCHEDULED` auctions past `openAt` held by the gate.
 - F6: Athlete read model for per-entry open date and "held by payouts" flag (`GET /athlete/race-entries` extension) and a matching UI row.
