@@ -9,6 +9,7 @@ import {
   OpenPaymentRecoveryUsecase,
   type PaymentRecoverySession,
 } from './usecases/open-payment-recovery/open-payment-recovery.usecase';
+import { NotifyBlockedPayoutsUsecase } from './usecases/notify-blocked-payouts/notify-blocked-payouts.usecase';
 import { NotifyHeldAuctionsUsecase } from './usecases/notify-held-auctions/notify-held-auctions.usecase';
 import { OpenAuctionsUsecase } from './usecases/open-auctions/open-auctions.usecase';
 import { PayoutAuctionsUsecase, type PayoutTotals } from './usecases/payout-auctions/payout-auctions.usecase';
@@ -42,6 +43,7 @@ export type LifecycleTickResult = {
   remindersSent: number;
   forfeited: number;
   expiryDeferred: number;
+  payoutRemindersSent: number;
 };
 
 const NO_CLOSES: CloseTotals = { won: 0, noSale: 0 };
@@ -61,6 +63,7 @@ export class AuctionService {
     private readonly materializeAuctions: MaterializeAuctionsUsecase,
     private readonly openAuctions: OpenAuctionsUsecase,
     private readonly notifyHeldAuctions: NotifyHeldAuctionsUsecase,
+    private readonly notifyBlockedPayouts: NotifyBlockedPayoutsUsecase,
     private readonly closeAuctions: CloseAuctionsUsecase,
     private readonly settleAuctions: SettleAuctionsUsecase,
     private readonly resolvePaymentActions: ResolvePaymentActionsUsecase,
@@ -91,6 +94,12 @@ export class AuctionService {
       this.guarded('expiry', () => this.expireProofs.execute(now), NO_EXPIRY),
     ]);
 
+    const payoutRemindersSent = await this.guarded(
+      'notify_blocked_payouts',
+      () => this.notifyBlockedPayouts.execute(now),
+      0,
+    );
+
     return {
       materialized: creation.materialized,
       opened: creation.opened,
@@ -110,6 +119,7 @@ export class AuctionService {
       remindersSent: expiry.remindersSent,
       forfeited: expiry.forfeited,
       expiryDeferred: expiry.deferred,
+      payoutRemindersSent,
     };
   }
 
