@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { AthleteId } from '../common/ids';
 import { ConnectController } from './connect.controller';
 import { ConnectService } from './connect.service';
+import type { PayoutHoldsResponse } from './dto/payout-holds-response';
 
 describe('ConnectController', () => {
   const athleteId = 'athlete-1' as AthleteId;
@@ -55,6 +56,25 @@ describe('ConnectController', () => {
 
         await expect(controller.getStatus(athleteId)).resolves.toEqual({ status: 'READY', requirementsDue: [] });
         expect(service.getStatus).toHaveBeenCalledWith(athleteId);
+      });
+    });
+  });
+
+  describe('getHolds', () => {
+    describe('when the athlete id is undefined', () => {
+      it('throws UnauthorizedException', async () => {
+        await expect(controller.getHolds(undefined)).rejects.toThrow(UnauthorizedException);
+      });
+    });
+
+    describe('when the athlete is authenticated', () => {
+      it('returns the service result unchanged for the token athlete', async () => {
+        const response: PayoutHoldsResponse = { payoutStatus: 'INCOMPLETE', holds: [] };
+
+        service.listPayoutHolds.mockResolvedValue(response);
+
+        await expect(controller.getHolds(athleteId)).resolves.toBe(response);
+        expect(service.listPayoutHolds).toHaveBeenCalledWith(athleteId);
       });
     });
   });

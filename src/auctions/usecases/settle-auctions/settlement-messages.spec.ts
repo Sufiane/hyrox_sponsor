@@ -1,5 +1,5 @@
 import { normalizeEmail } from '../../../common/email';
-import { auctionId, bidId } from '../../../common/ids';
+import { athleteId, auctionId, bidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
 import { settlementMessages } from './settlement-messages';
 import type { NotificationContext } from './notification-context';
@@ -14,17 +14,20 @@ const context: NotificationContext = {
   proofDeadlineAt: new Date('2026-11-16T10:00:00Z'),
   amountCents: cents(5_000),
   athlete: { name: 'Alex Runner', email: normalizeEmail('alex@example.com') },
+  athleteId: athleteId('athlete-1'),
+  payoutStatus: 'READY',
   bidderEmail: normalizeEmail('sponsor@example.com'),
   actionDeadlineAt: new Date('2026-11-15T10:00:00Z'),
   recoveryLink: 'https://app.example.com/pay/secret-token',
   isFallback: false,
 };
 
+const webBaseUrl = 'https://web.example.com';
 const fallbackContext: NotificationContext = { ...context, isFallback: true };
 
 describe('settlementMessages', () => {
   describe('when the outcome is paid', () => {
-    const [bidder, athlete] = settlementMessages('paid', context);
+    const [bidder, athlete] = settlementMessages('paid', context, webBaseUrl);
 
     it('addresses the bidder first and the athlete second', () => {
       expect(bidder.to).toBe('sponsor@example.com');
@@ -58,14 +61,14 @@ describe('settlementMessages', () => {
 
   describe('when the outcome is paid and no proof deadline is stored', () => {
     it('falls back to generic wording', () => {
-      const [bidder] = settlementMessages('paid', { ...context, proofDeadlineAt: null });
+      const [bidder] = settlementMessages('paid', { ...context, proofDeadlineAt: null }, webBaseUrl);
 
       expect(bidder.text).toContain('the proof deadline');
     });
   });
 
   describe('when the outcome is payment failed', () => {
-    const [bidder, athlete] = settlementMessages('payment_failed', context);
+    const [bidder, athlete] = settlementMessages('payment_failed', context, webBaseUrl);
 
     it('uses the failed kinds', () => {
       expect(bidder.kind).toBe('settlement_failed_bidder');
@@ -85,7 +88,7 @@ describe('settlementMessages', () => {
   });
 
   describe('when the outcome is handed over', () => {
-    const messages = settlementMessages('handed_over', context);
+    const messages = settlementMessages('handed_over', context, webBaseUrl);
 
     it('messages only the failed bidder', () => {
       expect(messages.map((message) => message.kind)).toEqual(['settlement_failed_bidder']);
@@ -109,7 +112,7 @@ describe('settlementMessages', () => {
   });
 
   describe('when the outcome is handed over after a fallback', () => {
-    const messages = settlementMessages('handed_over', fallbackContext);
+    const messages = settlementMessages('handed_over', fallbackContext, webBaseUrl);
 
     it('messages only the failed runner-up', () => {
       expect(messages).toHaveLength(1);
@@ -123,7 +126,7 @@ describe('settlementMessages', () => {
   });
 
   describe('when the outcome is paid after a fallback', () => {
-    const [bidder, athlete] = settlementMessages('paid', fallbackContext);
+    const [bidder, athlete] = settlementMessages('paid', fallbackContext, webBaseUrl);
 
     it('uses the fallback receipt kind for the bidder and the paid kind for the athlete', () => {
       expect(bidder.kind).toBe('settlement_fallback_paid_bidder');
@@ -141,7 +144,7 @@ describe('settlementMessages', () => {
     });
 
     it('keeps the athlete message unchanged', () => {
-      expect(athlete).toEqual(settlementMessages('paid', context)[1]);
+      expect(athlete).toEqual(settlementMessages('paid', context, webBaseUrl)[1]);
     });
 
     it('keys the receipt by auction, bid and kind', () => {
@@ -150,7 +153,7 @@ describe('settlementMessages', () => {
   });
 
   describe('when the outcome is payment failed after a fallback', () => {
-    const [bidder, athlete] = settlementMessages('payment_failed', fallbackContext);
+    const [bidder, athlete] = settlementMessages('payment_failed', fallbackContext, webBaseUrl);
 
     it('uses the fallback failed kind for the bidder and the failed kind for the athlete', () => {
       expect(bidder.kind).toBe('settlement_fallback_failed_bidder');
@@ -166,13 +169,13 @@ describe('settlementMessages', () => {
     });
 
     it('keeps the athlete message unchanged', () => {
-      expect(athlete).toEqual(settlementMessages('payment_failed', context)[1]);
+      expect(athlete).toEqual(settlementMessages('payment_failed', context, webBaseUrl)[1]);
     });
   });
 
   describe('when the zone is ASS', () => {
     it('labels it glutes', () => {
-      const [bidder] = settlementMessages('paid', { ...context, zone: 'ASS' });
+      const [bidder] = settlementMessages('paid', { ...context, zone: 'ASS' }, webBaseUrl);
 
       expect(bidder.text).toContain('glutes');
     });
@@ -180,14 +183,14 @@ describe('settlementMessages', () => {
 
   describe('when the zone has no label', () => {
     it('humanizes the enum name', () => {
-      const [bidder] = settlementMessages('paid', { ...context, zone: 'SOME_NEW_ZONE' });
+      const [bidder] = settlementMessages('paid', { ...context, zone: 'SOME_NEW_ZONE' }, webBaseUrl);
 
       expect(bidder.text).toContain('some new zone');
     });
   });
 
   describe('when the outcome is action required', () => {
-    const messages = settlementMessages('action_required', context);
+    const messages = settlementMessages('action_required', context, webBaseUrl);
     const [bidder] = messages;
 
     it('sends exactly one message, to the bidder', () => {
@@ -217,12 +220,72 @@ describe('settlementMessages', () => {
 
   describe('when the outcome is action required without a link or deadline', () => {
     it('throws', () => {
-      expect(() => settlementMessages('action_required', { ...context, recoveryLink: null })).toThrow(
+      expect(() => settlementMessages('action_required', { ...context, recoveryLink: null }, webBaseUrl)).toThrow(
         'recovery_link_missing',
       );
-      expect(() => settlementMessages('action_required', { ...context, actionDeadlineAt: null })).toThrow(
+      expect(() => settlementMessages('action_required', { ...context, actionDeadlineAt: null }, webBaseUrl)).toThrow(
         'action_deadline_missing',
       );
     });
   });
+
+  describe('when the athlete payouts are ready', () => {
+    const [bidder, athlete] = settlementMessages('paid', context, webBaseUrl);
+
+    it('leaves the athlete message without a payouts paragraph', () => {
+      expect(athlete.text).not.toContain('/account/payouts');
+      expect(athlete.text).not.toContain('payouts are not set up');
+    });
+
+    it('leaves the bidder message without a payouts paragraph', () => {
+      expect(bidder.text).not.toContain('/account/payouts');
+    });
+  });
+
+  describe.each(['NOT_STARTED', 'INCOMPLETE', 'RESTRICTED'] as const)(
+    'when the athlete payout status is %s',
+    (status) => {
+      const unready: NotificationContext = { ...context, payoutStatus: status };
+
+      describe('and the outcome is paid', () => {
+        const [bidder, athlete] = settlementMessages('paid', unready, webBaseUrl);
+
+        it('adds the setup paragraph with the payouts link to the athlete message', () => {
+          expect(athlete.text).toContain(
+            'Your payouts are not set up yet, so you cannot be paid for this sponsorship until they are. Set up payouts here: https://web.example.com/account/payouts',
+          );
+        });
+
+        it('keeps the athlete idempotency key', () => {
+          expect(athlete.idempotencyKey).toBe('auction-1:bid-1:settlement_paid_athlete');
+        });
+
+        it('keeps the bidder message free of the paragraph', () => {
+          expect(bidder.text).not.toContain('/account/payouts');
+        });
+
+        it('keeps the athlete message free of deadline, refund and amount wording', () => {
+          expect(athlete.text).not.toMatch(/refund|forfeit/i);
+          expect(athlete.text).not.toContain('$');
+        });
+      });
+
+      describe('and the outcome is paid after a fallback', () => {
+        const [, athlete] = settlementMessages('paid', { ...unready, isFallback: true }, webBaseUrl);
+
+        it('adds the setup paragraph to the athlete message', () => {
+          expect(athlete.text).toContain('https://web.example.com/account/payouts');
+        });
+      });
+
+      describe('and the outcome is handed over', () => {
+        const messages = settlementMessages('handed_over', unready, webBaseUrl);
+
+        it('sends no athlete message and no paragraph', () => {
+          expect(messages).toHaveLength(1);
+          expect(messages[0].text).not.toContain('/account/payouts');
+        });
+      });
+    },
+  );
 });

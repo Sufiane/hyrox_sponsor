@@ -10,8 +10,10 @@ import {
   isPostgresReachable,
   type ThrowawayDatabase,
 } from '../testing/throwaway-database';
-import { createAthlete } from '../testing/fixture-utilities';
+import { createAthlete, createAuction, createPayoutReadyAthlete, createRaceEntry } from '../testing/fixture-utilities';
 import { ConnectService } from './connect.service';
+import { ListPayoutHoldsUsecase } from './usecases/list-payout-holds/list-payout-holds.usecase';
+import { ListPayoutHoldsUsecaseDb } from './usecases/list-payout-holds/list-payout-holds.usecase.db';
 
 const adminUrl = process.env.TEST_ADMIN_DATABASE_URL ?? DEFAULT_ADMIN_DATABASE_URL;
 const reachable = await isPostgresReachable(adminUrl);
@@ -79,7 +81,11 @@ describe.skipIf(!reachable)('ConnectService (postgres)', () => {
       }),
     } as unknown as StripeGateway;
 
-    service = new ConnectService(new AthleteDb(prisma), gateway);
+    service = new ConnectService(
+      new AthleteDb(prisma),
+      gateway,
+      new ListPayoutHoldsUsecase(new ListPayoutHoldsUsecaseDb(prisma)),
+    );
   });
 
   afterEach(() => {
@@ -117,6 +123,59 @@ describe.skipIf(!reachable)('ConnectService (postgres)', () => {
       const stored = await prisma.athlete.findUniqueOrThrow({ where: { id: athlete.id } });
 
       expect(stored.stripeConnectSyncedAt).not.toBeNull();
+    });
+  });
+
+  describe('when payout holds are listed', () => {
+    const ONE_DAY_MILLIS = 86_400_000;
+
+    async function seedHeldAndApproved(athleteId: string): Promise<void> {
+      const heldEntry = await createRaceEntry(prisma, { athleteId, raceLocalDate: new Date('2027-03-10') });
+      const approvedEntry = await createRaceEntry(prisma, { athleteId, raceLocalDate: new Date('2027-03-11') });
+      const approved = await createAuction(prisma, {
+        raceEntryId: approvedEntry.id,
+        status: 'CLOSED',
+        outcome: 'PROOF_APPROVED',
+      });
+
+      await createAuction(prisma, { raceEntryId: heldEntry.id, status: 'SCHEDULED' });
+      await prisma.sponsorshipProof.create({
+        data: {
+          auctionId: approved.id,
+          mediaKey: `sponsorship-proofs/${approved.id}/proof.mp4`,
+          mediaKind: 'VIDEO',
+          contentType: 'video/mp4',
+          sizeBytes: 52_428_800,
+          reviewStatus: 'APPROVED',
+          reviewedAt: new Date(Date.now() - ONE_DAY_MILLIS),
+        },
+      });
+    }
+
+    describe('and the athlete is not ready', () => {
+      it('returns the held and the blocked entries with the status', async () => {
+        const athlete = await createAthlete(prisma);
+
+        await seedHeldAndApproved(athlete.id);
+
+        const response = await service.listPayoutHolds(athlete.id as AthleteId);
+
+        expect(response.payoutStatus).toBe('NOT_STARTED');
+        expect(response.holds.map((hold) => hold.kind).sort()).toEqual(['AWAITING_OPEN', 'AWAITING_PAYOUT']);
+      });
+    });
+
+    describe('and the athlete is ready', () => {
+      it('returns no holds', async () => {
+        const athlete = await createPayoutReadyAthlete(prisma);
+
+        await seedHeldAndApproved(athlete.id);
+
+        await expect(service.listPayoutHolds(athlete.id as AthleteId)).resolves.toEqual({
+          payoutStatus: 'READY',
+          holds: [],
+        });
+      });
     });
   });
 });

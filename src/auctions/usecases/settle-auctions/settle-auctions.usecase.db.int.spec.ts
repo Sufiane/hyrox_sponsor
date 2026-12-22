@@ -712,6 +712,41 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
       });
     });
 
+    describe.each([
+      { label: 'has no Connect account', hasAccount: false, details: false, payouts: false, status: 'NOT_STARTED' },
+      { label: 'has not submitted details', hasAccount: true, details: false, payouts: false, status: 'INCOMPLETE' },
+      { label: 'has payouts disabled', hasAccount: true, details: true, payouts: false, status: 'RESTRICTED' },
+      { label: 'is fully set up', hasAccount: true, details: true, payouts: true, status: 'READY' },
+    ])('when the athlete $label', ({ hasAccount, details, payouts, status }) => {
+      beforeEach(async () => {
+        const auction = await prisma.auction.findUniqueOrThrow({
+          where: { id: auctionId },
+          include: { raceEntry: true },
+        });
+
+        await prisma.athlete.update({
+          where: { id: auction.raceEntry.athleteId },
+          data: {
+            stripeConnectAccountId: hasAccount ? `acct_${auctionId}` : null,
+            stripeConnectDetailsSubmitted: details,
+            stripeConnectPayoutsEnabled: payouts,
+          },
+        });
+      });
+
+      it('returns the athlete id and payout status', async () => {
+        const auction = await prisma.auction.findUniqueOrThrow({
+          where: { id: auctionId },
+          include: { raceEntry: true },
+        });
+
+        await expect(db.loadNotificationContext(auctionId, wonBidId)).resolves.toMatchObject({
+          athleteId: auction.raceEntry.athleteId,
+          payoutStatus: status,
+        });
+      });
+    });
+
     describe('when the auction is waiting for payment action', () => {
       it('returns the stored action deadline and no link', async () => {
         const deadline = new Date('2026-11-15T10:00:00.000Z');

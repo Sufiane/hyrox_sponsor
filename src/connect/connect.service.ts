@@ -8,6 +8,8 @@ import { StripeMisconfiguredError, StripeRejectedError, StripeUnavailableError }
 import { StripeGateway, type OnboardingLink } from '../stripe/stripe-gateway';
 import { connectStatus } from './connect-status';
 import type { ConnectStatusResponse } from './dto/connect-status-response';
+import type { PayoutHoldsResponse } from './dto/payout-holds-response';
+import { ListPayoutHoldsUsecase } from './usecases/list-payout-holds/list-payout-holds.usecase';
 
 function isStripeGatewayError(
   error: unknown,
@@ -26,6 +28,7 @@ export class ConnectService {
   constructor(
     private readonly athletes: AthleteDb,
     private readonly gateway: StripeGateway,
+    private readonly listPayoutHoldsUsecase: ListPayoutHoldsUsecase,
   ) {}
 
   async createOnboardingLink(athleteId: AthleteId): Promise<OnboardingLink> {
@@ -63,6 +66,10 @@ export class ConnectService {
     const athlete = await this.syncIfNeverSynced(loaded);
 
     return { status: connectStatus(athlete), requirementsDue: athlete.stripeConnectRequirementsDue };
+  }
+
+  listPayoutHolds(athleteId: AthleteId): Promise<PayoutHoldsResponse> {
+    return this.listPayoutHoldsUsecase.execute(athleteId, new Date());
   }
 
   private async syncIfNeverSynced(athlete: AthleteRow): Promise<AthleteRow> {

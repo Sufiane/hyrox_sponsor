@@ -3,7 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import { type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { normalizeEmail } from '../../../common/email';
-import { auctionId as toAuctionId, bidId as toBidId } from '../../../common/ids';
+import { athleteId, auctionId as toAuctionId, bidId as toBidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
 import type { EnvironmentVariables } from '../../../config/env.validation';
 import { paymentRecoveryToken } from '../../../common/payment-recovery-token';
@@ -27,6 +27,8 @@ const context: NotificationContext = {
   recoveryLink: null,
   amountCents: cents(5_000),
   athlete: { name: 'Alex Runner', email: normalizeEmail('alex@example.com') },
+  athleteId: athleteId('athlete-1'),
+  payoutStatus: 'READY',
   bidderEmail: normalizeEmail('sponsor@example.com'),
   isFallback: false,
 };
@@ -95,6 +97,53 @@ describe('SettlementNotifier', () => {
       await settlementNotifier.notify(auctionId, bidId, 'paid');
 
       expect(db.loadNotificationContext).toHaveBeenCalledWith(auctionId, bidId);
+    });
+  });
+
+  describe('when the athlete payouts are not ready', () => {
+    beforeEach(() => {
+      db.loadNotificationContext.mockResolvedValue({ ...context, payoutStatus: 'INCOMPLETE' });
+    });
+
+    describe('and the outcome is paid', () => {
+      it('warns with the auction, athlete and status', async () => {
+        await settlementNotifier.notify(auctionId, bidId, 'paid');
+
+        expect(warn).toHaveBeenCalledWith(
+          'settlement_payout_blocked auction=auction-1 athlete=athlete-1 status=INCOMPLETE',
+        );
+      });
+
+      it('sends the athlete message with the payouts link', async () => {
+        await settlementNotifier.notify(auctionId, bidId, 'paid');
+
+        expect(notifier.send.mock.calls[1][0]).toMatchObject({
+          kind: 'settlement_paid_athlete',
+          text: expect.stringContaining('https://app.example.com/account/payouts'),
+        });
+      });
+
+      it('never logs an email address', async () => {
+        await settlementNotifier.notify(auctionId, bidId, 'paid');
+
+        expect(warn.mock.calls.flat().join(' ')).not.toContain('@');
+      });
+    });
+
+    describe('and the outcome is not paid', () => {
+      it.each(['payment_failed', 'handed_over'] as const)('does not warn for %s', async (outcome) => {
+        await settlementNotifier.notify(auctionId, bidId, outcome);
+
+        expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('settlement_payout_blocked'));
+      });
+    });
+  });
+
+  describe('when the athlete payouts are ready', () => {
+    it('does not warn about blocked payouts', async () => {
+      await settlementNotifier.notify(auctionId, bidId, 'paid');
+
+      expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('settlement_payout_blocked'));
     });
   });
 

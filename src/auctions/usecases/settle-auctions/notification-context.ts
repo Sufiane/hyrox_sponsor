@@ -1,6 +1,7 @@
 import type { NormalizedEmail } from '../../../common/email';
-import type { AuctionId, BidId } from '../../../common/ids';
+import type { AthleteId, AuctionId, BidId } from '../../../common/ids';
 import type { Cents } from '../../../common/money';
+import type { ConnectStatus } from '../../../connect/connect-status';
 
 export type NotificationContext = {
   auctionId: AuctionId;
@@ -14,6 +15,8 @@ export type NotificationContext = {
   recoveryLink: string | null;
   amountCents: Cents;
   athlete: { name: string; email: NormalizedEmail };
+  athleteId: AthleteId;
+  payoutStatus: ConnectStatus;
   bidderEmail: NormalizedEmail;
   isFallback: boolean;
 };

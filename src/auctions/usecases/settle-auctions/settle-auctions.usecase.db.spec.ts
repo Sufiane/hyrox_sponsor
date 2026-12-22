@@ -1,6 +1,6 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { InvalidValueError } from '../../../common/domain-error';
-import type { AuctionId, BidderId, BidId } from '../../../common/ids';
+import type { AthleteId, AuctionId, BidderId, BidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
 import { stripePaymentIntentId, stripePaymentMethodId } from '../../../common/stripe-ids';
 import type { PrismaService } from '../../../prisma/prisma.service';
@@ -748,7 +748,14 @@ describe('SettleAuctionsUsecaseDb', () => {
       raceEntry: {
         raceDate: new Date('2026-11-14T10:00:00Z'),
         race: { name: 'Hyrox London', timezone: 'Europe/London' },
-        athlete: { name: 'Alex Runner', email: 'alex@example.com' },
+        athleteId: 'athlete-1',
+        athlete: {
+          name: 'Alex Runner',
+          email: 'alex@example.com',
+          stripeConnectAccountId: 'acct_1',
+          stripeConnectDetailsSubmitted: true,
+          stripeConnectPayoutsEnabled: true,
+        },
       },
       bids: [{ amountCents: 5_000, bidder: { email: 'sponsor@example.com' } }],
       _count: { bids: 0 },
@@ -783,9 +790,72 @@ describe('SettleAuctionsUsecaseDb', () => {
           recoveryLink: null,
           amountCents: 5_000,
           athlete: { name: 'Alex Runner', email: 'alex@example.com' },
+          athleteId: 'athlete-1' as AthleteId,
+          payoutStatus: 'READY',
           bidderEmail: 'sponsor@example.com',
           isFallback: false,
         });
+      });
+    });
+
+    describe.each([
+      { label: 'has no Connect account', connect: { id: null, details: false, payouts: false }, status: 'NOT_STARTED' },
+      {
+        label: 'has not submitted details',
+        connect: { id: 'acct_1', details: false, payouts: false },
+        status: 'INCOMPLETE',
+      },
+      { label: 'has payouts disabled', connect: { id: 'acct_1', details: true, payouts: false }, status: 'RESTRICTED' },
+      { label: 'is fully set up', connect: { id: 'acct_1', details: true, payouts: true }, status: 'READY' },
+    ])('when the athlete $label', ({ connect, status }) => {
+      beforeEach(() => {
+        prisma.auction.findUnique.mockResolvedValue({
+          ...auctionRow,
+          raceEntry: {
+            ...auctionRow.raceEntry,
+            athlete: {
+              ...auctionRow.raceEntry.athlete,
+              stripeConnectAccountId: connect.id,
+              stripeConnectDetailsSubmitted: connect.details,
+              stripeConnectPayoutsEnabled: connect.payouts,
+            },
+          },
+        } as never);
+      });
+
+      it('maps the payout status', async () => {
+        await expect(db.loadNotificationContext(auctionId, bidId)).resolves.toEqual(
+          expect.objectContaining({ payoutStatus: status }),
+        );
+      });
+    });
+
+    describe('when loading the athlete', () => {
+      it('selects the Connect readiness columns and the athlete id', async () => {
+        prisma.auction.findUnique.mockResolvedValue(auctionRow as never);
+
+        await db.loadNotificationContext(auctionId, bidId);
+
+        expect(prisma.auction.findUnique).toHaveBeenCalledWith(
+          expect.objectContaining({
+            select: expect.objectContaining({
+              raceEntry: {
+                select: expect.objectContaining({
+                  athleteId: true,
+                  athlete: {
+                    select: {
+                      name: true,
+                      email: true,
+                      stripeConnectAccountId: true,
+                      stripeConnectDetailsSubmitted: true,
+                      stripeConnectPayoutsEnabled: true,
+                    },
+                  },
+                }),
+              },
+            }),
+          }),
+        );
       });
     });
 

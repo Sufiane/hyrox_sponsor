@@ -11,6 +11,8 @@ import {
   type ThrowawayDatabase,
 } from '../testing/throwaway-database';
 import { ConnectService } from './connect.service';
+import { ListPayoutHoldsUsecase } from './usecases/list-payout-holds/list-payout-holds.usecase';
+import { ListPayoutHoldsUsecaseDb } from './usecases/list-payout-holds/list-payout-holds.usecase.db';
 
 const adminUrl = process.env.TEST_ADMIN_DATABASE_URL ?? DEFAULT_ADMIN_DATABASE_URL;
 const reachable = await isPostgresReachable(adminUrl);
@@ -36,7 +38,11 @@ describe.skipIf(!reachable)('ConnectService.syncReadiness (postgres)', () => {
       }),
     } as unknown as StripeGateway;
 
-    return new ConnectService(new AthleteDb(prisma), gateway);
+    return new ConnectService(
+      new AthleteDb(prisma),
+      gateway,
+      new ListPayoutHoldsUsecase(new ListPayoutHoldsUsecaseDb(prisma)),
+    );
   }
 
   beforeAll(async () => {

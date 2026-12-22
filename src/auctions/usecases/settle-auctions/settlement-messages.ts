@@ -59,7 +59,17 @@ function build(
   };
 }
 
-function athletePaidMessage(context: NotificationContext): OutboundMessage {
+function payoutSetupParagraphs(context: NotificationContext, webBaseUrl: string): string[] {
+  if (context.payoutStatus === 'READY') {
+    return [];
+  }
+
+  return [
+    `Your payouts are not set up yet, so you cannot be paid for this sponsorship until they are. Set up payouts here: ${webBaseUrl}/account/payouts`,
+  ];
+}
+
+function athletePaidMessage(context: NotificationContext, webBaseUrl: string): OutboundMessage {
   const zone = zoneLabel(context.zone);
   const raceDay = formatDay(context.raceDate, context.raceTimezone);
 
@@ -71,6 +81,7 @@ function athletePaidMessage(context: NotificationContext): OutboundMessage {
     [
       `A sponsor has paid for your ${zone} spot at ${context.raceName} on ${raceDay}.`,
       `Next step: carry the sponsor's logo in the race and submit your proof by ${formatDeadline(context)}.`,
+      ...payoutSetupParagraphs(context, webBaseUrl),
     ],
   );
 }
@@ -129,8 +140,8 @@ function paidBidderMessage(context: NotificationContext): OutboundMessage {
   );
 }
 
-function paidMessages(context: NotificationContext): OutboundMessage[] {
-  return [paidBidderMessage(context), athletePaidMessage(context)];
+function paidMessages(context: NotificationContext, webBaseUrl: string): OutboundMessage[] {
+  return [paidBidderMessage(context), athletePaidMessage(context, webBaseUrl)];
 }
 
 function actionRequiredMessage(context: NotificationContext): OutboundMessage {
@@ -197,9 +208,13 @@ function failedPayerMessage(context: NotificationContext, closingLine: string): 
     : failedBidderMessage(context, closingLine);
 }
 
-export function settlementMessages(outcome: SettlementOutcome, context: NotificationContext): OutboundMessage[] {
+export function settlementMessages(
+  outcome: SettlementOutcome,
+  context: NotificationContext,
+  webBaseUrl: string,
+): OutboundMessage[] {
   if (outcome === 'paid') {
-    return paidMessages(context);
+    return paidMessages(context, webBaseUrl);
   }
 
   if (outcome === 'action_required') {
