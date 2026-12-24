@@ -1,5 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import {
+    BADGE_BASE_CLASS,
+    BADGE_DANGER_CLASS,
+    BADGE_NEUTRAL_CLASS,
+    BADGE_SUCCESS_CLASS,
+    BADGE_WARN_CLASS,
+    PRIMARY_BUTTON_CLASS,
+  } from '../ui/ui-classes.ts';
   import { connectErrorMessage } from './connect-errors.ts';
   import { requirementLabels } from './requirement-labels.ts';
   import type { ConnectApi, ConnectStatus } from './connect-api.ts';
@@ -16,10 +24,10 @@
   }
 
   const BADGES: Record<ConnectStatus, { label: string; classes: string }> = {
-    NOT_STARTED: { label: 'Not started', classes: 'bg-slate-100 text-slate-800' },
-    INCOMPLETE: { label: 'Setup incomplete', classes: 'bg-amber-100 text-amber-900' },
-    RESTRICTED: { label: 'Action needed', classes: 'bg-red-100 text-red-800' },
-    READY: { label: 'Ready for payouts', classes: 'bg-green-100 text-green-900' },
+    NOT_STARTED: { label: 'Not started', classes: BADGE_NEUTRAL_CLASS },
+    INCOMPLETE: { label: 'Setup incomplete', classes: BADGE_WARN_CLASS },
+    RESTRICTED: { label: 'Action needed', classes: BADGE_DANGER_CLASS },
+    READY: { label: 'Ready for payouts', classes: BADGE_SUCCESS_CLASS },
   };
 
   const ACTIONS: Record<Exclude<ConnectStatus, 'READY'>, string> = {
@@ -192,13 +200,13 @@
   {#if status != null}
     <p class="flex items-center gap-2 text-sm">
       <span>Status:</span>
-      <span class="rounded px-2 py-0.5 font-medium {BADGES[status].classes}">
+      <span class={`${BADGE_BASE_CLASS} ${BADGES[status].classes}`}>
         {BADGES[status].label}
       </span>
     </p>
   {/if}
 
-  <p role="status" aria-live="polite" class="min-h-5 text-sm text-slate-700">
+  <p role="status" aria-live="polite" class="min-h-5 text-sm text-ink-soft">
     {#if confirming}
       Confirming your setup with Stripe...
     {:else if requesting}
@@ -213,7 +221,7 @@
   </p>
 
   {#if dueLabels.length > 0}
-    <div class="text-sm text-slate-700">
+    <div class="text-sm text-ink-soft">
       <p id="requirements-heading" class="font-medium">Stripe still needs:</p>
       <ul class="mt-1 list-disc pl-5" aria-labelledby="requirements-heading">
         {#each dueLabels as label (label)}
@@ -224,29 +232,18 @@
   {/if}
 
   {#if !emailVerified}
-    <p role="alert" class="text-sm text-red-700">{connectErrorMessage('email_not_verified')}</p>
+    <p role="alert" class="text-sm text-danger">{connectErrorMessage('email_not_verified')}</p>
   {:else if errorMessage != null}
-    <p role="alert" class="text-sm text-red-700">{errorMessage}</p>
+    <p role="alert" class="text-sm text-danger">{errorMessage}</p>
   {/if}
 
   {#if status == null && errorMessage != null}
     <div>
-      <button
-        type="button"
-        class="rounded bg-blue-700 px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-        onclick={retryStatus}
-      >
-        Try again
-      </button>
+      <button type="button" class={PRIMARY_BUTTON_CLASS} onclick={retryStatus}> Try again </button>
     </div>
   {:else if status != null && status !== 'READY'}
     <div>
-      <button
-        type="button"
-        class="rounded bg-blue-700 px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
-        disabled={busy || !emailVerified}
-        onclick={startOnboarding}
-      >
+      <button type="button" class={PRIMARY_BUTTON_CLASS} disabled={busy || !emailVerified} onclick={startOnboarding}>
         {ACTIONS[status]}
       </button>
     </div>

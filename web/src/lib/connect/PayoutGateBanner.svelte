@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { BANNER_WARN_CLASS } from '../ui/ui-classes.ts';
   import { payoutGateMessage } from './payout-gate-copy.ts';
   import type { PayoutGateContext } from './payout-gate-copy.ts';
   import type { ConnectApi, ConnectStatus } from './connect-api.ts';
@@ -39,7 +40,7 @@
 </script>
 
 {#if message != null}
-  <p role="status" class="max-w-md rounded bg-amber-100 px-3 py-2 text-sm text-amber-900">
+  <p role="status" class={`max-w-md ${BANNER_WARN_CLASS}`}>
     {message}
     <a class="font-medium underline" href="/account/payouts">Go to payouts</a>
   </p>

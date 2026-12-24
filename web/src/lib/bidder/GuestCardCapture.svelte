@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
+  import { INPUT_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../ui/ui-classes.ts';
   import type { ApiResult } from '../results/api-result.ts';
   import type { BidderApi, BidderTokenResponse } from './bidder-api.ts';
   import { bidderErrorMessage } from './bidder-errors.ts';
@@ -260,7 +261,7 @@
       <label class="flex flex-col gap-1 text-sm">
         Email
         <input
-          class="rounded border border-slate-300 px-3 py-2"
+          class={INPUT_CLASS}
           type="email"
           autocomplete="email"
           required
@@ -268,21 +269,17 @@
           disabled={phase === 'loading' || sendingLink}
         />
       </label>
-      <button
-        class="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
-        type="submit"
-        disabled={phase === 'loading' || sendingLink}
-      >
+      <button class={PRIMARY_BUTTON_CLASS} type="submit" disabled={phase === 'loading' || sendingLink}>
         {phase === 'loading' ? 'Loading…' : 'Continue'}
       </button>
     </form>
   {/if}
 
   <div class:hidden={!cardVisible} class="flex flex-col gap-3">
-    <div class="rounded border border-slate-300 p-3" data-testid="card-element" bind:this={container}></div>
+    <div class="rounded border border-line p-3" data-testid="card-element" bind:this={container}></div>
     {#if cardVisible}
       <button
-        class="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
+        class={PRIMARY_BUTTON_CLASS}
         type="button"
         onclick={(): void => void save()}
         disabled={phase === 'confirming'}
@@ -293,20 +290,20 @@
   </div>
 
   {#if phase === 'finalizing'}
-    <p class="text-sm text-slate-700" role="status">Finishing up…</p>
+    <p class="text-sm text-ink-soft" role="status">Finishing up…</p>
   {/if}
 
   {#if phase === 'saved' && savedCard != null}
-    <p class="text-sm text-green-900">Card saved: {savedCard.brand} ending {savedCard.last4}</p>
+    <p class="text-sm text-success-ink">Card saved: {savedCard.brand} ending {savedCard.last4}</p>
   {/if}
 
   {#if showMessage}
-    <p class="text-sm text-red-800" role="alert">{message}</p>
+    <p class="text-sm text-danger-ink" role="alert">{message}</p>
   {/if}
 
   {#if phase === 'token_required'}
     <button
-      class="self-start rounded border border-slate-300 px-4 py-2 disabled:opacity-50"
+      class={`self-start ${SECONDARY_BUTTON_CLASS}`}
       type="button"
       onclick={(): void => void requestLink()}
       disabled={sendingLink}
@@ -316,7 +313,7 @@
   {/if}
 
   {#if phase === 'recovery_requested'}
-    <p class="text-sm text-slate-800" role="status">{RECOVERY_REQUESTED_MESSAGE}</p>
+    <p class="text-sm text-ink" role="status">{RECOVERY_REQUESTED_MESSAGE}</p>
     <button class="self-start underline" type="button" onclick={startOver}>Use a different email</button>
   {/if}
 

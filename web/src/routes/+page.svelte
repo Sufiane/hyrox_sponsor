@@ -4,31 +4,50 @@
   import PayoutGateBanner from '../lib/connect/PayoutGateBanner.svelte';
   import LogoutButton from '../lib/auth/LogoutButton.svelte';
   import { session } from '../lib/auth/session.svelte.ts';
+  import {
+    CARD_CLASS,
+    EYEBROW_CLASS,
+    HERO_CLASS,
+    LINK_CLASS,
+    PRIMARY_BUTTON_ON_DARK_CLASS,
+  } from '../lib/ui/ui-classes.ts';
 
   const connectApi = authedConnectApi();
 </script>
 
-<main class="mx-auto flex max-w-sm flex-col gap-4 p-6 text-slate-900">
+<main class="mx-auto flex max-w-3xl flex-col gap-6 p-6 text-ink">
   {#if session.status === 'authenticated'}
-    <h1 class="text-lg font-semibold">
-      {session.athlete == null ? 'Welcome' : `Welcome, ${session.athlete.name}`}
-    </h1>
+    <header class="{HERO_CLASS} flex flex-col gap-3">
+      <p class={EYEBROW_CLASS}>Hyrox Sponsor</p>
+      <h1 class="text-2xl font-black tracking-tight uppercase">
+        {session.athlete == null ? 'Welcome' : `Welcome, ${session.athlete.name}`}
+      </h1>
+    </header>
     <PayoutGateBanner api={connectApi} context="home" />
-    <LogoutButton {session} onloggedout={() => void goto('/')} />
-    <a class="underline" href="/results">Race results</a>
-    <a class="underline" href="/account/profile">Profile</a>
-    <a class="underline" href="/account/entries">My race entries</a>
-    <a class="underline" href="/account/payouts">Payouts</a>
-    <a class="underline" href="/account/proofs">Sponsorship proof</a>
-    <a class="underline" href="/dev/body-map">Body map dev harness</a>
+    <div>
+      <LogoutButton {session} onloggedout={() => void goto('/')} />
+    </div>
+    <nav aria-label="Account" class="grid gap-2 sm:grid-cols-2">
+      <a class={CARD_CLASS} href="/results">Race results</a>
+      <a class={CARD_CLASS} href="/account/profile">Profile</a>
+      <a class={CARD_CLASS} href="/account/entries">My race entries</a>
+      <a class={CARD_CLASS} href="/account/payouts">Payouts</a>
+      <a class={CARD_CLASS} href="/account/proofs">Sponsorship proof</a>
+      <a class={CARD_CLASS} href="/dev/body-map">Body map dev harness</a>
+    </nav>
   {:else if session.status === 'anonymous'}
-    <h1 class="text-lg font-semibold">Hyrox Sponsor</h1>
-    <p class="flex gap-4">
-      <a class="underline" href="/login">Sign in</a>
-      <a class="underline" href="/signup">Create account</a>
+    <header class="{HERO_CLASS} flex flex-col gap-4">
+      <p class={EYEBROW_CLASS}>Hyrox Sponsor</p>
+      <h1 class="text-3xl font-black tracking-tight uppercase">Race results &amp; sponsorship</h1>
+      <p class="flex flex-wrap items-center gap-3">
+        <a class={PRIMARY_BUTTON_ON_DARK_CLASS} href="/login">Sign in</a>
+        <a class={`text-sm font-bold text-volt ${LINK_CLASS}`} href="/signup">Create account</a>
+      </p>
+    </header>
+    <p>
+      <a class={LINK_CLASS} href="/results">Race results</a>
     </p>
-    <a class="underline" href="/results">Race results</a>
   {:else}
-    <p role="status" class="text-sm text-slate-700">Checking session...</p>
+    <p role="status" class="text-sm text-ink-soft">Checking session...</p>
   {/if}
 </main>

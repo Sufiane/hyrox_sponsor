@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import AuthGate from '../../../lib/auth/AuthGate.svelte';
   import { session } from '../../../lib/auth/session.svelte.ts';
+  import { EYEBROW_DARK_CLASS, PAGE_TITLE_CLASS } from '../../../lib/ui/ui-classes.ts';
   import { authedConnectApi } from '../../../lib/connect/authed-connect-api.ts';
   import PayoutsPanel from '../../../lib/connect/PayoutsPanel.svelte';
 
@@ -25,11 +26,12 @@
 </svelte:head>
 
 <AuthGate {session} {goto}>
-  <main class="mx-auto flex max-w-md flex-col gap-6 p-6 text-slate-900">
+  <main class="mx-auto flex max-w-md flex-col gap-6 p-6 text-ink">
     <header class="flex flex-col gap-1">
       <p class="text-sm"><a class="underline" href="/">Home</a></p>
-      <h1 class="text-lg font-semibold">Payouts</h1>
-      <p class="text-sm text-slate-700">
+      <p class={EYEBROW_DARK_CLASS}>Your account</p>
+      <h1 class={PAGE_TITLE_CLASS}>Payouts</h1>
+      <p class="text-sm text-ink-soft">
         Connect a payout account with Stripe so you can be paid for sponsorships. Your auctions open only after payouts
         are set up.
       </p>

@@ -42,10 +42,10 @@
 </script>
 
 {#if items.length === 0}
-  <p class="max-w-md text-sm text-slate-700">No proofs awaiting review.</p>
+  <p class="max-w-md text-sm text-ink-soft">No proofs awaiting review.</p>
 {:else}
   {#if pendingTotal > items.length}
-    <p class="max-w-md text-sm text-slate-700">Showing {items.length} of {pendingTotal}</p>
+    <p class="max-w-md text-sm text-ink-soft">Showing {items.length} of {pendingTotal}</p>
   {/if}
 
   <ul class="flex max-w-md flex-col gap-3">
@@ -56,19 +56,19 @@
           type="button"
           aria-current={isSelected ? 'true' : undefined}
           onclick={() => choose(item)}
-          class={`flex w-full flex-col gap-1 rounded border p-3 text-left text-slate-900 ${
-            isSelected ? 'border-slate-900 bg-slate-100' : 'border-slate-300 bg-white'
+          class={`flex w-full flex-col gap-1 rounded border p-3 text-left text-ink ${
+            isSelected ? 'border-ink bg-surface-muted' : 'border-line bg-surface'
           }`}
         >
           <span class="font-medium">{item.athleteName}</span>
-          <span class="text-sm text-slate-700">
+          <span class="text-sm text-ink-soft">
             {BODY_ZONE_LABELS[item.zone]}, {item.raceName}, {formatRaceDate(item.raceDate, 'UTC')}
           </span>
-          <span class="text-sm text-slate-700">Bib {item.bibNumber ?? 'no bib'}</span>
-          <span class="text-sm text-slate-700">
+          <span class="text-sm text-ink-soft">Bib {item.bibNumber ?? 'no bib'}</span>
+          <span class="text-sm text-ink-soft">
             {item.mediaKind} · {sizeLabel(item.sizeBytes)} · {waitingLabel(item.submittedAt)}
           </span>
-          <span class="text-sm text-slate-700">Deadline {formatRaceDate(item.proofDeadlineAt, 'UTC')}</span>
+          <span class="text-sm text-ink-soft">Deadline {formatRaceDate(item.proofDeadlineAt, 'UTC')}</span>
         </button>
       </li>
     {/each}

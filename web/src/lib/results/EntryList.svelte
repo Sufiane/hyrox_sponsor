@@ -15,12 +15,12 @@
     REJECTED: 'Rejected',
   };
 
-  const HEAD = 'px-3 py-2 text-left text-sm font-medium text-slate-900';
-  const CELL = 'px-3 py-2 text-slate-900';
+  const HEAD = 'px-3 py-2 text-left text-sm font-medium text-ink';
+  const CELL = 'px-3 py-2 text-ink';
 </script>
 
 {#if entries.length === 0}
-  <div class="flex max-w-md flex-col gap-2 text-sm text-slate-700">
+  <div class="flex max-w-md flex-col gap-2 text-sm text-ink-soft">
     <p>You have no race entries yet.</p>
     <p>Entries are created when you log a race. Logging a race from the website is not available yet.</p>
   </div>
@@ -28,7 +28,7 @@
   <div class="overflow-x-auto">
     <table class="w-full border-collapse text-sm">
       <caption class="sr-only">Your race entries</caption>
-      <thead class="border-b border-slate-500">
+      <thead class="border-b border-line-strong">
         <tr>
           <th scope="col" class={HEAD}>Race</th>
           <th scope="col" class={HEAD}>Date</th>
@@ -38,7 +38,7 @@
           <th scope="col" class={HEAD}><span class="sr-only">Action</span></th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-300">
+      <tbody class="divide-y divide-line">
         {#each entries as entry (entry.raceEntryId)}
           <tr>
             <th scope="row" class={`${CELL} text-left font-medium`}>{entry.raceName}</th>
@@ -50,7 +50,7 @@
             </td>
             <td class={CELL}>
               <a
-                class="underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                class="underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-dark"
                 href={`/results/submit/${encodeURIComponent(entry.raceEntryId)}`}
                 aria-label={`${entry.resultStatus == null ? 'Add' : 'Edit'} result for ${entry.raceName}`}
               >

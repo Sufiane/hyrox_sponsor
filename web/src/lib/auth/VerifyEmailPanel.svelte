@@ -60,11 +60,11 @@
 </script>
 
 {#if phase === 'verifying'}
-  <p role="status" class="text-sm text-slate-900">Verifying your email...</p>
+  <p role="status" class="text-sm text-ink">Verifying your email...</p>
 {:else if phase === 'verified'}
   <div class="flex w-full max-w-sm flex-col gap-4" role="status">
-    <p class="text-sm text-slate-900">Your email is verified.</p>
-    <a class="text-sm font-medium text-blue-700 underline" href="/login">Sign in</a>
+    <p class="text-sm text-ink">Your email is verified.</p>
+    <a class="text-sm font-medium text-volt-dark underline" href="/login">Sign in</a>
   </div>
 {:else}
   {#if phase === 'invalid'}
@@ -88,7 +88,7 @@
     </button>
 
     {#if resendSent}
-      <p role="status" class="text-sm text-green-700">Verification email sent. Check your inbox.</p>
+      <p role="status" class="text-sm text-success-ink">Verification email sent. Check your inbox.</p>
     {/if}
   </form>
 {/if}

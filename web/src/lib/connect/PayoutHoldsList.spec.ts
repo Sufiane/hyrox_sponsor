@@ -121,6 +121,17 @@ describe('PayoutHoldsList', () => {
 
       expect(screen.queryByRole('status')).toBeNull();
     });
+
+    describe('when payouts are not ready', () => {
+      it('shows the single payout gate banner', async () => {
+        fetchPayoutHolds.mockResolvedValue(holdsResult('INCOMPLETE', []));
+
+        await renderList();
+
+        expect(await screen.findByRole('status')).toHaveTextContent('Finish payout setup');
+        expect(screen.getByRole('link', { name: 'Go to payouts' })).toHaveAttribute('href', '/account/payouts');
+      });
+    });
   });
 
   describe('when the request fails', () => {

@@ -154,6 +154,6 @@
   {/if}
 
   {#if statusMessage != null}
-    <p role="status" class="text-sm text-slate-700">{statusMessage}</p>
+    <p role="status" class="text-sm text-ink-soft">{statusMessage}</p>
   {/if}
 </div>

@@ -55,14 +55,14 @@
     </section>
 
     <section class="flex w-full flex-col gap-4 md:w-72">
-      <h1 class="text-lg font-semibold text-slate-900">Zone floor price</h1>
+      <h1 class="text-lg font-semibold text-ink">Zone floor price</h1>
 
       <div>
         <LogoutButton {session} />
       </div>
 
       {#if loadFailed}
-        <p role="alert" class="text-sm text-red-700">Could not load prices. Try again.</p>
+        <p role="alert" class="text-sm text-danger">Could not load prices. Try again.</p>
       {/if}
 
       <ZoneFloorPricePanel {selected} {prices} onsave={savePrice} />

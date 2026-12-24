@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../ui/ui-classes.ts';
   import type { BidderApi } from './bidder-api.ts';
   import { bidderErrorMessage } from './bidder-errors.ts';
   import type { BidderTokenStore } from './bidder-token-store.ts';
@@ -56,12 +57,12 @@
 
 <section class="flex flex-col gap-4" aria-live="polite">
   {#if missingToken}
-    <p class="text-sm text-red-800" role="alert">{bidderErrorMessage(INVALID_CODE)}</p>
-    <a class="self-start py-2 font-medium text-blue-700 underline" href="/dev/card">Request a new link</a>
+    <p class="text-sm text-danger-ink" role="alert">{bidderErrorMessage(INVALID_CODE)}</p>
+    <a class="self-start py-2 font-medium text-volt-dark underline" href="/dev/card">Request a new link</a>
   {:else if phase === 'ready' || phase === 'redeeming'}
-    <p class="text-sm text-slate-800">Continue to sign in on this device with your emailed link.</p>
+    <p class="text-sm text-ink">Continue to sign in on this device with your emailed link.</p>
     <button
-      class="min-h-11 rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
+      class={`min-h-11 ${PRIMARY_BUTTON_CLASS}`}
       type="button"
       onclick={(): void => void redeem()}
       disabled={phase === 'redeeming'}
@@ -71,21 +72,17 @@
   {/if}
 
   {#if !missingToken && phase === 'signed_in'}
-    <p class="text-sm text-green-900" role="status">You are signed in on this device.</p>
+    <p class="text-sm text-success-ink" role="status">You are signed in on this device.</p>
   {/if}
 
   {#if !missingToken && phase === 'invalid'}
-    <p class="text-sm text-red-800" role="alert">{message}</p>
-    <a class="self-start py-2 font-medium text-blue-700 underline" href="/dev/card">Request a new link</a>
+    <p class="text-sm text-danger-ink" role="alert">{message}</p>
+    <a class="self-start py-2 font-medium text-volt-dark underline" href="/dev/card">Request a new link</a>
   {/if}
 
   {#if !missingToken && phase === 'retryable'}
-    <p class="text-sm text-red-800" role="alert">{message}</p>
-    <button
-      class="min-h-11 self-start rounded border border-slate-300 px-4 py-2"
-      type="button"
-      onclick={(): void => void redeem()}
-    >
+    <p class="text-sm text-danger-ink" role="alert">{message}</p>
+    <button class={`min-h-11 self-start ${SECONDARY_BUTTON_CLASS}`} type="button" onclick={(): void => void redeem()}>
       Try again
     </button>
   {/if}

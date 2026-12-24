@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { SECONDARY_BUTTON_CLASS } from '../auth/auth-classes.ts';
+  import { INPUT_CLASS, SECONDARY_BUTTON_CLASS } from '../ui/ui-classes.ts';
   import { whatsappUrl, xIntentUrl } from './share-links.ts';
 
   interface Props {
@@ -64,14 +64,7 @@
 
   {#if panelOpen}
     <div id={PANEL_ID} role="group" aria-label="Share this profile" class="flex flex-col gap-3">
-      <input
-        type="text"
-        readonly
-        aria-label="Profile link"
-        value={url}
-        onclick={selectAll}
-        class="rounded border border-slate-500 px-2 py-1.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-      />
+      <input type="text" readonly aria-label="Profile link" value={url} onclick={selectAll} class={INPUT_CLASS} />
       <div class="flex flex-wrap items-center gap-3">
         <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={handleCopy}>Copy link</button>
         <a class="text-sm underline" href={xIntentUrl(text, url)} target="_blank" rel="noopener noreferrer">
@@ -81,7 +74,7 @@
           WhatsApp<span class="sr-only"> (opens in a new tab)</span>
         </a>
       </div>
-      <p role="status" class="text-sm text-slate-900">
+      <p role="status" class="text-sm text-ink">
         {#if copyState === 'copied'}
           Link copied
         {:else if copyState === 'failed'}

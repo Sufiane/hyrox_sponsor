@@ -5,4 +5,26 @@
   --color-carbon: #161e27;
   --color-volt: #a3e635;
   --color-volt-dark: #3f6212;
+
+  --color-ink: #0b0f14;
+  --color-ink-soft: #334155;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f1f5f9;
+  --color-line: #cbd5e1;
+  --color-line-strong: #64748b;
+
+  --color-alert-bg: #fef3c7;
+  --color-alert-ink: #78350f;
+  --color-alert-line: #b45309;
+  --color-alert-strong: #b45309;
+
+  --color-danger-bg: #fee2e2;
+  --color-danger-ink: #991b1b;
+  --color-danger: #b91c1c;
+
+  --color-success-bg: #dcfce7;
+  --color-success-ink: #14532d;
+  --color-success-strong: #166534;
+
+  --shadow-hard: 6px 6px 0 0 #0b0f14;
 }

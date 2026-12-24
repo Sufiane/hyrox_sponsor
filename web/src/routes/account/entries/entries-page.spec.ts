@@ -24,6 +24,10 @@ describe('entries page payout gate', () => {
   describe('when payouts are not ready', () => {
     it('shows the banner', async () => {
       fetchConnectStatus.mockResolvedValue({ ok: true, value: { status: 'INCOMPLETE', requirementsDue: null } });
+      fetchPayoutHolds.mockResolvedValue({
+        ok: true,
+        value: { payoutStatus: 'INCOMPLETE', holds: [] },
+      });
 
       render(EntriesPage);
 
