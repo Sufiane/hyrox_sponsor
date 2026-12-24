@@ -1,5 +1,5 @@
 <script lang="ts">
-  import BodyZoneSpotlight from './BodyZoneSpotlight.svelte';
+  import BodyZoneSpotlight from '../body-zones/BodyZoneSpotlight.svelte';
 
   interface NextRace {
     raceId: string;
@@ -57,7 +57,7 @@
     <div class="bg-pitch p-4 sm:p-5">
       <BodyZoneSpotlight />
       <p class="mt-3 text-center text-xs text-white/80">
-        Front body zones sponsors bid on, per race. Availability varies by race.
+        Nine body zones sponsors bid on, per race. Tap a zone or drag to turn. Availability varies by race.
       </p>
     </div>
   </div>
