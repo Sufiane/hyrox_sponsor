@@ -8,6 +8,7 @@
   import { authedStaffProofApi } from '../../../lib/staff/authed-staff-proof-api.ts';
   import { staffProofErrorMessage } from '../../../lib/staff/staff-proof-errors.ts';
   import { staffSession } from '../../../lib/staff/staff-session.svelte.ts';
+  import { EYEBROW_DARK_CLASS, PAGE_TITLE_CLASS } from '../../../lib/ui/ui-classes.ts';
   import type { StaffProofItem } from '../../../lib/staff/staff-proof-types.ts';
 
   const api = authedStaffProofApi();
@@ -84,30 +85,31 @@
 </svelte:head>
 
 <StaffAuthGate session={staffSession} {goto}>
-  <main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-slate-900">
+  <main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
     <header class="flex flex-wrap items-start justify-between gap-2">
       <div class="flex flex-col gap-1">
-        <h1 class="text-lg font-semibold">Proof review queue</h1>
-        <p class="max-w-md text-sm text-slate-700">Sponsorship proofs awaiting review, oldest first.</p>
-        <a class="text-sm text-slate-900 underline" href="/staff/blocked-payouts">Blocked payouts</a>
+        <p class={EYEBROW_DARK_CLASS}>Staff</p>
+        <h1 class={PAGE_TITLE_CLASS}>Proof review queue</h1>
+        <p class="max-w-md text-sm text-ink-soft">Sponsorship proofs awaiting review, oldest first.</p>
+        <a class="text-sm text-ink underline" href="/staff/blocked-payouts">Blocked payouts</a>
       </div>
       <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={logout}>Log out</button>
     </header>
 
     {#if loadError != null}
-      <p role="alert" class="text-sm text-red-700">{loadError}</p>
+      <p role="alert" class="text-sm text-danger">{loadError}</p>
       <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={() => void loadQueue()}>Retry</button>
     {:else if loadStatus === 'loading'}
-      <p role="status" class="text-sm text-slate-700">Loading staff proof queue...</p>
+      <p role="status" class="text-sm text-ink-soft">Loading staff proof queue...</p>
     {:else if items != null}
       <StaffProofQueue {items} {pendingTotal} selectedAuctionId={selected?.auctionId ?? null} onSelect={selectById} />
 
       {#if staleMessage != null}
-        <p role="alert" class="text-sm text-red-700">{staleMessage}</p>
+        <p role="alert" class="text-sm text-danger">{staleMessage}</p>
       {/if}
 
       {#if reviewNotice != null}
-        <p role="status" class="text-sm text-slate-700">{reviewNotice}</p>
+        <p role="status" class="text-sm text-ink-soft">{reviewNotice}</p>
       {/if}
 
       {#if selected != null}

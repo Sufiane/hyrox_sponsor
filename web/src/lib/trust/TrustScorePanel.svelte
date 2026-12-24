@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { PRIMARY_BUTTON_CLASS } from '../ui/ui-classes.ts';
   import TrustBadge from './TrustBadge.svelte';
   import { factorLabel, signedPoints } from './trust-labels.ts';
   import type { TrustApi, TrustResponse } from './trust-api.ts';
@@ -44,29 +45,23 @@
   <h2 id="trust-heading" class="text-base font-medium">Trust score</h2>
 
   {#if loading}
-    <p role="status" class="text-sm text-slate-700">Loading your trust score...</p>
+    <p role="status" class="text-sm text-ink-soft">Loading your trust score...</p>
   {:else if failed}
-    <p role="alert" class="text-sm text-red-700">We could not load your trust score.</p>
+    <p role="alert" class="text-sm text-danger">We could not load your trust score.</p>
     <div>
-      <button
-        type="button"
-        class="rounded bg-blue-700 px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-        onclick={() => void load()}
-      >
-        Try again
-      </button>
+      <button type="button" class={PRIMARY_BUTTON_CLASS} onclick={() => void load()}> Try again </button>
     </div>
   {:else if trust != null && trust.banned}
-    <p role="status" class="text-sm text-red-700">
+    <p role="status" class="text-sm text-danger">
       Your account is restricted because of repeated strikes. Contact support if you think this is a mistake.
     </p>
   {:else if trust != null}
     <TrustBadge score={trust.score} band={trust.band} />
-    <ul class="flex flex-col divide-y divide-slate-200 text-sm" aria-label="How your score is made up">
+    <ul class="flex flex-col divide-y divide-line text-sm" aria-label="How your score is made up">
       {#each trust.factors as factor (factor.code)}
         <li class="flex items-center justify-between py-2">
           <span>{factorLabel(factor.code)} ({factor.count})</span>
-          <span class="font-medium tabular-nums {factor.points < 0 ? 'text-red-700' : 'text-slate-900'}">
+          <span class="font-medium tabular-nums {factor.points < 0 ? 'text-danger' : 'text-ink'}">
             {signedPoints(factor.points)}
           </span>
         </li>

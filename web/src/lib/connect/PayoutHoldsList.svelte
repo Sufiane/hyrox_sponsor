@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { formatRaceDate } from '../results/format-race-date.ts';
+  import { BANNER_WARN_CLASS } from '../ui/ui-classes.ts';
+  import { payoutGateMessage } from './payout-gate-copy.ts';
   import { payoutHoldActionLabel, payoutHoldMessage } from './payout-hold-copy.ts';
   import type { ConnectApi, PayoutHoldsResponse } from './connect-api.ts';
 
@@ -13,6 +15,9 @@
   let response = $state<PayoutHoldsResponse | null>(null);
 
   const actionLabel = $derived(response == null ? null : payoutHoldActionLabel(response.payoutStatus));
+  const gateMessage = $derived(
+    response == null || response.holds.length > 0 ? null : payoutGateMessage(response.payoutStatus, 'entries'),
+  );
 
   let destroyed = false;
 
@@ -41,7 +46,7 @@
   <section role="status" aria-label="Held auctions" class="flex max-w-md flex-col gap-2">
     <ul class="flex flex-col gap-2">
       {#each response.holds as hold (`${hold.kind}:${hold.raceEntryId}`)}
-        <li class="flex flex-col gap-1 rounded bg-amber-100 px-3 py-2 text-sm text-amber-900">
+        <li class={`flex flex-col gap-1 ${BANNER_WARN_CLASS}`}>
           <p class="font-medium">{hold.raceName}</p>
           <p>
             <time datetime={hold.raceDate}>{formatRaceDate(hold.raceDate, 'UTC')}</time>
@@ -57,7 +62,12 @@
       {/each}
     </ul>
     {#if actionLabel != null}
-      <a class="text-sm font-medium text-amber-900 underline" href="/account/payouts">{actionLabel}</a>
+      <a class="text-sm font-medium text-alert-ink underline" href="/account/payouts">{actionLabel}</a>
     {/if}
   </section>
+{:else if gateMessage != null}
+  <p role="status" class={`max-w-md ${BANNER_WARN_CLASS}`}>
+    {gateMessage}
+    <a class="font-medium underline" href="/account/payouts">Go to payouts</a>
+  </p>
 {/if}

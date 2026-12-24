@@ -7,6 +7,7 @@
   import { authedStaffBlockedPayoutApi } from '../../../lib/staff/authed-staff-blocked-payout-api.ts';
   import { staffBlockedPayoutErrorMessage } from '../../../lib/staff/staff-blocked-payout-errors.ts';
   import { staffSession } from '../../../lib/staff/staff-session.svelte.ts';
+  import { EYEBROW_DARK_CLASS, PAGE_TITLE_CLASS } from '../../../lib/ui/ui-classes.ts';
   import type { StaffBlockedPayoutItem } from '../../../lib/staff/staff-blocked-payout-types.ts';
 
   const api = authedStaffBlockedPayoutApi();
@@ -59,21 +60,22 @@
 </svelte:head>
 
 <StaffAuthGate session={staffSession} {goto}>
-  <main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-slate-900">
+  <main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
     <header class="flex flex-wrap items-start justify-between gap-2">
       <div class="flex flex-col gap-1">
-        <h1 class="text-lg font-semibold">Blocked payouts</h1>
-        <p class="max-w-md text-sm text-slate-700">Approved sponsorships that cannot be paid out yet, oldest first.</p>
-        <a class="text-sm text-slate-900 underline" href="/staff/proofs">Proof review queue</a>
+        <p class={EYEBROW_DARK_CLASS}>Staff</p>
+        <h1 class={PAGE_TITLE_CLASS}>Blocked payouts</h1>
+        <p class="max-w-md text-sm text-ink-soft">Approved sponsorships that cannot be paid out yet, oldest first.</p>
+        <a class="text-sm text-ink underline" href="/staff/proofs">Proof review queue</a>
       </div>
       <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={logout}>Log out</button>
     </header>
 
     {#if loadError != null}
-      <p role="alert" class="text-sm text-red-700">{loadError}</p>
+      <p role="alert" class="text-sm text-danger">{loadError}</p>
       <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={() => void loadList()}>Retry</button>
     {:else if loadStatus === 'loading'}
-      <p role="status" class="text-sm text-slate-700">Loading blocked payouts...</p>
+      <p role="status" class="text-sm text-ink-soft">Loading blocked payouts...</p>
     {:else if items != null}
       <StaffBlockedPayoutList {items} {total} {api} onChanged={() => void loadList()} />
     {/if}

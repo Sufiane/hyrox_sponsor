@@ -11,22 +11,22 @@
 </script>
 
 {#if races.length === 0}
-  <p class="text-sm text-slate-700">No race results have been published yet.</p>
+  <p class="text-sm text-ink-soft">No race results have been published yet.</p>
 {:else}
-  <ul class="flex flex-col divide-y divide-slate-300 border-y border-slate-300">
+  <ul class="flex flex-col divide-y divide-line border-y border-line">
     {#each races as race (race.id)}
       <li>
         <a
-          class="flex flex-col gap-1 py-3 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 sm:flex-row sm:items-baseline sm:justify-between"
+          class="flex flex-col gap-1 py-3 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-dark sm:flex-row sm:items-baseline sm:justify-between"
           href={`/results/${encodeURIComponent(race.id)}`}
         >
           <span class="flex flex-col">
-            <span class="font-medium text-slate-900 underline">{race.name}</span>
-            <span class="text-sm text-slate-700">
+            <span class="font-medium text-ink underline">{race.name}</span>
+            <span class="text-sm text-ink-soft">
               {race.location} &middot; {formatRaceDate(race.date, race.timezone)}
             </span>
           </span>
-          <span class="text-sm text-slate-700">
+          <span class="text-sm text-ink-soft">
             {race.resultCount}
             {race.resultCount === 1 ? 'result' : 'results'}, {race.verifiedCount} verified
           </span>

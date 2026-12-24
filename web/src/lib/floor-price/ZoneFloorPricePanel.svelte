@@ -7,6 +7,7 @@
     formatCents,
     parseWholeDollarsToCents,
   } from '@hyrox-sponsor/shared/floor-price';
+  import { INPUT_CLASS, PRIMARY_BUTTON_CLASS } from '../ui/ui-classes.ts';
   import { FloorPriceApiError } from './floor-price-api.ts';
   import type { FloorPriceView } from './floor-price-api.ts';
   import { draftError, errorCopy } from './floor-price-state.ts';
@@ -84,15 +85,15 @@
 
 <div class="flex flex-col gap-2">
   {#if selected == null}
-    <p class="text-sm text-slate-700">Choose a zone on the map.</p>
+    <p class="text-sm text-ink-soft">Choose a zone on the map.</p>
   {:else}
-    <label for="floor-price-input" class="text-sm font-medium text-slate-900">{label}</label>
+    <label for="floor-price-input" class="text-sm font-medium text-ink">{label}</label>
     <div class="flex items-center gap-2">
       <div class="relative flex-1">
-        <span class="pointer-events-none absolute inset-y-0 left-2 flex items-center text-slate-700">$</span>
+        <span class="pointer-events-none absolute inset-y-0 left-2 flex items-center text-ink-soft">$</span>
         <input
           id="floor-price-input"
-          class="w-full rounded border border-slate-500 py-2 pr-2 pl-6 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 aria-[invalid=true]:border-red-700 disabled:opacity-60"
+          class={`${INPUT_CLASS} w-full py-2 pr-2 pl-6 text-base disabled:opacity-60`}
           type="text"
           inputmode="numeric"
           autocomplete="off"
@@ -103,19 +104,12 @@
           oninput={handleInput}
         />
       </div>
-      <button
-        type="button"
-        class="rounded bg-blue-700 px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
-        disabled={!canSave}
-        onclick={save}
-      >
-        Save
-      </button>
+      <button type="button" class={PRIMARY_BUTTON_CLASS} disabled={!canSave} onclick={save}> Save </button>
     </div>
-    <p id="floor-price-hint" class="text-xs text-slate-700">{hint}</p>
+    <p id="floor-price-hint" class="text-xs text-ink-soft">{hint}</p>
     {#if errorCode != null}
-      <p id="floor-price-error" class="text-sm text-red-700">{errorCopy(errorCode)}</p>
+      <p id="floor-price-error" class="text-sm text-danger">{errorCopy(errorCode)}</p>
     {/if}
   {/if}
-  <p role="status" aria-live="polite" class="min-h-5 text-sm text-slate-700">{statusText}</p>
+  <p role="status" aria-live="polite" class="min-h-5 text-sm text-ink-soft">{statusText}</p>
 </div>

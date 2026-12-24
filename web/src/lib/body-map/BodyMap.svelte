@@ -2,6 +2,7 @@
   import { BODY_MAP_VIEWS } from '@hyrox-sponsor/shared/body-map-geometry';
   import { BODY_ZONE_LABELS } from '@hyrox-sponsor/shared/body-zone-labels';
   import type { BodyZone } from '@hyrox-sponsor/shared/body-zone';
+  import { SELECTED_CHIP_CLASS } from '../ui/ui-classes.ts';
   import { isZoneInteractive, nextSelection, regionAccessibleName, zoneCaption } from './body-map-state.ts';
   import type { ZoneStates } from './body-map-state.ts';
 
@@ -96,14 +97,11 @@
     {/each}
   </div>
 
-  <p
-    class="min-h-8 rounded-full bg-blue-700 px-4 py-1 text-sm font-medium text-white empty:hidden"
-    data-testid="selected-chip"
-  >
+  <p class={SELECTED_CHIP_CLASS} data-testid="selected-chip">
     {selectedLabel}
   </p>
   {#if selected == null}
-    <p class="text-sm text-slate-700">Select a body zone</p>
+    <p class="text-sm text-ink-soft">Select a body zone</p>
   {/if}
   <p class="sr-only" role="status" aria-live="polite">
     {selected == null ? '' : `${selectedLabel} selected`}
@@ -134,12 +132,12 @@
   }
 
   .region[data-highlighted='true'] .shape {
-    fill: #bfdbfe;
+    fill: #d9f99d;
   }
 
   .region[data-selected='true'] .shape {
-    fill: #1d4ed8;
-    stroke: #172554;
+    fill: #0b0f14;
+    stroke: #3f6212;
     stroke-width: 3;
   }
 
@@ -153,7 +151,7 @@
   }
 
   .region:focus-visible .shape {
-    stroke: #b45309;
+    stroke: #3f6212;
     stroke-width: 3.5;
     stroke-dasharray: 6 3;
   }

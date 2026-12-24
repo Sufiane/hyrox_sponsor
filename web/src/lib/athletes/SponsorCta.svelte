@@ -56,7 +56,7 @@
     </div>
     <div class="bg-pitch p-4 sm:p-5">
       <BodyZoneSpotlight />
-      <p class="mt-3 text-center text-xs text-slate-300">
+      <p class="mt-3 text-center text-xs text-white/80">
         Front body zones sponsors bid on, per race. Availability varies by race.
       </p>
     </div>

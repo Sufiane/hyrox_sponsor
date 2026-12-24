@@ -10,14 +10,14 @@
   }
 
   const BAND_CLASSES: Record<TrustBand, { text: string; fill: string; darkText: string; darkFill: string }> = {
-    low: { text: 'text-red-800', fill: 'bg-red-700', darkText: 'text-red-300', darkFill: 'bg-red-400' },
-    building: { text: 'text-amber-900', fill: 'bg-amber-600', darkText: 'text-amber-300', darkFill: 'bg-amber-400' },
-    good: { text: 'text-green-900', fill: 'bg-green-700', darkText: 'text-lime-300', darkFill: 'bg-lime-400' },
+    low: { text: 'text-danger-ink', fill: 'bg-danger', darkText: 'text-danger-bg', darkFill: 'bg-danger-bg' },
+    building: { text: 'text-alert-ink', fill: 'bg-alert-strong', darkText: 'text-alert-bg', darkFill: 'bg-alert-bg' },
+    good: { text: 'text-success-ink', fill: 'bg-success-strong', darkText: 'text-volt', darkFill: 'bg-volt' },
     excellent: {
-      text: 'text-emerald-900',
-      fill: 'bg-emerald-700',
-      darkText: 'text-emerald-300',
-      darkFill: 'bg-emerald-400',
+      text: 'text-success-ink',
+      fill: 'bg-volt-dark',
+      darkText: 'text-volt',
+      darkFill: 'bg-volt',
     },
   };
 
@@ -42,12 +42,12 @@
     <span
       class="{compact ? 'text-2xl sm:text-4xl' : 'text-4xl'} font-semibold tabular-nums {isDark
         ? 'text-white'
-        : 'text-slate-900'}">{shown}</span
+        : 'text-ink'}">{shown}</span
     >
-    <span class="text-sm {isDark ? 'text-slate-300' : 'text-slate-700'}">/ 100</span>
+    <span class="text-sm {isDark ? 'text-white/80' : 'text-ink-soft'}">/ 100</span>
     <span class="text-sm font-medium {isDark ? classes.darkText : classes.text}">{label}</span>
   </p>
-  <div class="h-2 overflow-hidden rounded bg-slate-200 {isDark ? 'bg-white/15' : ''}" aria-hidden="true">
+  <div class="h-2 overflow-hidden rounded bg-line {isDark ? 'bg-surface/15' : ''}" aria-hidden="true">
     <div class="trust-fill h-full rounded {isDark ? classes.darkFill : classes.fill}" style:width="{shown}%"></div>
   </div>
 </div>

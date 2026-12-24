@@ -141,21 +141,18 @@
 </script>
 
 {#if loading}
-  <p role="status" class="text-sm text-slate-700">Loading your result...</p>
+  <p role="status" class="text-sm text-ink-soft">Loading your result...</p>
 {:else if loadError != null}
   <p role="alert" class={ERROR_CLASS}>{loadError}</p>
 {:else}
   <div class="flex w-full max-w-md flex-col gap-6">
     {#if current != null}
-      <section
-        aria-label="Current status"
-        class="flex flex-col gap-1 rounded border border-slate-300 p-3 text-sm text-slate-900"
-      >
+      <section aria-label="Current status" class="flex flex-col gap-1 rounded border border-line p-3 text-sm text-ink">
         {#if current.status === 'PENDING'}
           <p><strong>Awaiting review.</strong> Staff have not checked this time yet.</p>
         {:else if current.status === 'VERIFIED'}
           <p><strong>Verified.</strong></p>
-          <p class="text-slate-700">
+          <p class="text-ink-soft">
             Changing the time, photo or link sends this result back to review. It leaves the ranking until staff approve
             it again.
           </p>
@@ -164,10 +161,10 @@
           {#if current.rejectionReason != null}
             <p>Reason: {current.rejectionReason}</p>
           {/if}
-          <p class="text-slate-700">Fix the problem and submit again.</p>
+          <p class="text-ink-soft">Fix the problem and submit again.</p>
         {/if}
         {#if !current.publicVisible && current.status !== 'REJECTED'}
-          <p class="text-slate-700">Your result will appear publicly once your bib is verified.</p>
+          <p class="text-ink-soft">Your result will appear publicly once your bib is verified.</p>
         {/if}
       </section>
     {/if}
@@ -177,7 +174,7 @@
         <legend class={LABEL_CLASS}>Finish time</legend>
         <div class="flex gap-3">
           <div class="flex w-20 flex-col gap-1">
-            <label for="result-hours" class="text-sm text-slate-700">Hours</label>
+            <label for="result-hours" class="text-sm text-ink-soft">Hours</label>
             <input
               id="result-hours"
               class={TIME_INPUT_CLASS}
@@ -188,7 +185,7 @@
             />
           </div>
           <div class="flex w-20 flex-col gap-1">
-            <label for="result-minutes" class="text-sm text-slate-700">Minutes</label>
+            <label for="result-minutes" class="text-sm text-ink-soft">Minutes</label>
             <input
               id="result-minutes"
               class={TIME_INPUT_CLASS}
@@ -199,7 +196,7 @@
             />
           </div>
           <div class="flex w-20 flex-col gap-1">
-            <label for="result-seconds" class="text-sm text-slate-700">Seconds</label>
+            <label for="result-seconds" class="text-sm text-ink-soft">Seconds</label>
             <input
               id="result-seconds"
               class={TIME_INPUT_CLASS}
@@ -223,16 +220,12 @@
           aria-describedby="result-photo-help"
           onchange={handlePhoto}
         />
-        <p id="result-photo-help" class="text-sm text-slate-700">
+        <p id="result-photo-help" class="text-sm text-ink-soft">
           JPEG, PNG or WebP, up to 10 MB. Only staff can see it.
           {#if current != null}Leave empty to keep your current photo.{/if}
         </p>
         {#if photoPreview != null}
-          <img
-            src={photoPreview}
-            alt="Selected finish clock"
-            class="mt-1 max-h-48 w-fit rounded border border-slate-300"
-          />
+          <img src={photoPreview} alt="Selected finish clock" class="mt-1 max-h-48 w-fit rounded border border-line" />
         {/if}
       </div>
 
@@ -246,7 +239,7 @@
           aria-describedby="result-url-help"
           bind:value={proofUrl}
         />
-        <p id="result-url-help" class="text-sm text-slate-700">
+        <p id="result-url-help" class="text-sm text-ink-soft">
           Only staff see this link. Leaving it empty removes a saved link.
         </p>
       </div>
@@ -258,7 +251,7 @@
       </div>
       <div role="status">
         {#if notice != null}
-          <p class="text-sm text-green-800">{notice}</p>
+          <p class="text-sm text-success-ink">{notice}</p>
         {/if}
       </div>
 

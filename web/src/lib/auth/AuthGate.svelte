@@ -30,7 +30,7 @@
 </script>
 
 {#if session.status === 'loading'}
-  <p role="status" class="p-6 text-sm text-slate-700">Checking session...</p>
+  <p role="status" class="p-6 text-sm text-ink-soft">Checking session...</p>
 {:else if session.status === 'authenticated'}
   {@render children()}
 {/if}

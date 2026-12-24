@@ -116,14 +116,14 @@
       aria-describedby={`${inputId}-help`}
       onchange={handleFile}
     />
-    <p id={`${inputId}-help`} class="text-sm text-slate-700">
+    <p id={`${inputId}-help`} class="text-sm text-ink-soft">
       JPEG, PNG or WebP photo up to 10 MB, or MP4 or MOV video up to 150 MB. Only staff can see it.
     </p>
   </div>
 
   {#if phase === 'uploading'}
     <div class="flex flex-col gap-1">
-      <label for={`${inputId}-progress`} class="text-sm text-slate-700">Uploading. Keep this page open.</label>
+      <label for={`${inputId}-progress`} class="text-sm text-ink-soft">Uploading. Keep this page open.</label>
       <progress id={`${inputId}-progress`} class="w-full" value={progress} max="1"></progress>
     </div>
   {/if}

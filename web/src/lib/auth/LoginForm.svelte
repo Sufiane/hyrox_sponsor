@@ -121,7 +121,7 @@
   {/if}
 
   {#if resendSent}
-    <p role="status" class="text-sm text-green-700">Verification email sent. Check your inbox.</p>
+    <p role="status" class="text-sm text-success-ink">Verification email sent. Check your inbox.</p>
   {/if}
 
   <button type="submit" class={PRIMARY_BUTTON_CLASS} disabled={pending}>

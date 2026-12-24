@@ -122,8 +122,8 @@
 
 {#if verificationSent}
   <div class="flex w-full max-w-sm flex-col gap-4" role="status">
-    <p class="text-sm text-slate-900">Check your email for a verification link.</p>
-    <p class="text-sm text-slate-700">We sent a verification link to {email.trim()}.</p>
+    <p class="text-sm text-ink">Check your email for a verification link.</p>
+    <p class="text-sm text-ink-soft">We sent a verification link to {email.trim()}.</p>
 
     <div role="alert">
       {#if resendError != null}
@@ -142,7 +142,7 @@
     </button>
 
     {#if resendSent}
-      <p class="text-sm text-green-700">Verification email sent. Check your inbox.</p>
+      <p class="text-sm text-success-ink">Verification email sent. Check your inbox.</p>
     {/if}
   </div>
 {:else}
@@ -190,7 +190,7 @@
         aria-invalid={fieldErrors.password != null}
         aria-describedby={fieldErrors.password != null ? 'signup-password-error' : 'signup-password-hint'}
       />
-      <p id="signup-password-hint" class="text-xs text-slate-700">10 to 128 characters.</p>
+      <p id="signup-password-hint" class="text-xs text-ink-soft">10 to 128 characters.</p>
       {#if fieldErrors.password != null}
         <p id="signup-password-error" class={ERROR_CLASS}>{fieldErrors.password}</p>
       {/if}
@@ -213,10 +213,10 @@
     </div>
 
     <div class="flex flex-col gap-1">
-      <label class="flex items-center gap-2 text-sm text-slate-900">
+      <label class="flex items-center gap-2 text-sm text-ink">
         <input
           type="checkbox"
-          class="size-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          class="size-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-dark"
           bind:checked={adultAttested}
           aria-invalid={fieldErrors.adultAttested != null}
           aria-describedby={fieldErrors.adultAttested != null ? 'signup-adult-error' : undefined}
@@ -229,10 +229,10 @@
     </div>
 
     <div class="flex flex-col gap-1">
-      <label class="flex items-start gap-2 text-sm text-slate-900">
+      <label class="flex items-start gap-2 text-sm text-ink">
         <input
           type="checkbox"
-          class="mt-0.5 size-4 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          class="mt-0.5 size-4 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-dark"
           bind:checked={tosAccepted}
           aria-invalid={fieldErrors.tosAccepted != null}
           aria-describedby={fieldErrors.tosAccepted != null ? 'signup-tos-error' : undefined}
@@ -240,7 +240,7 @@
         <span>
           I agree to the
           <a
-            class="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+            class="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-dark"
             href="/terms"
             target="_blank"
             rel="noopener">Terms of Service</a

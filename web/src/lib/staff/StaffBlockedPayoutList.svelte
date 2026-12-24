@@ -80,46 +80,43 @@
 </script>
 
 {#if noticeError != null}
-  <p role="alert" class="text-sm text-red-700">{noticeError}</p>
+  <p role="alert" class="text-sm text-danger">{noticeError}</p>
 {/if}
 
 {#if notice != null}
-  <p role="status" class="text-sm text-slate-700">{notice}</p>
+  <p role="status" class="text-sm text-ink-soft">{notice}</p>
 {/if}
 
 {#if items.length === 0}
-  <p class="max-w-md text-sm text-slate-700">No blocked payouts.</p>
+  <p class="max-w-md text-sm text-ink-soft">No blocked payouts.</p>
 {:else}
   {#if total > items.length}
-    <p class="max-w-md text-sm text-slate-700">Showing {items.length} of {total}</p>
+    <p class="max-w-md text-sm text-ink-soft">Showing {items.length} of {total}</p>
   {/if}
 
   <ul class="flex flex-col gap-3">
     {#each items as item (item.raceEntryId)}
       {@const reason = disabledReason(item)}
-      <li
-        class="flex flex-col gap-3 rounded border border-slate-300 bg-white p-3 text-slate-900 sm:flex-row sm:justify-between"
-      >
+      <li class="flex flex-col gap-3 rounded border border-line bg-surface p-3 text-ink sm:flex-row sm:justify-between">
         <div class="flex min-w-0 flex-col gap-1">
           <span class="flex flex-wrap items-center gap-2">
             <span class="font-medium">{item.athlete.name}</span>
             {#if item.isBanned}
-              <span class="rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-900">Banned</span>
+              <span class="rounded bg-danger-bg px-1.5 py-0.5 text-xs font-medium text-danger-ink">Banned</span>
             {/if}
             {#if !item.emailVerified}
-              <span class="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">Email unverified</span
-              >
+              <span class="rounded bg-alert-bg px-1.5 py-0.5 text-xs font-medium text-alert-ink">Email unverified</span>
             {/if}
           </span>
-          <span class="text-sm break-all text-slate-700">{item.athlete.email}</span>
-          <span class="text-sm text-slate-700">{item.raceName}</span>
-          <span class="text-sm text-slate-900">{STATUS_COPY[item.connectStatus]}</span>
-          <span class="text-sm text-slate-700">
+          <span class="text-sm break-all text-ink-soft">{item.athlete.email}</span>
+          <span class="text-sm text-ink-soft">{item.raceName}</span>
+          <span class="text-sm text-ink">{STATUS_COPY[item.connectStatus]}</span>
+          <span class="text-sm text-ink-soft">
             {plural(item.waitingCount, 'sponsorship')} waiting
           </span>
-          <span class="text-sm text-slate-700">{plural(item.daysWaiting, 'day')}</span>
-          <span class="text-sm text-slate-700">{reminderLabel(item)}</span>
-          <span class="text-sm text-slate-700">
+          <span class="text-sm text-ink-soft">{plural(item.daysWaiting, 'day')}</span>
+          <span class="text-sm text-ink-soft">{reminderLabel(item)}</span>
+          <span class="text-sm text-ink-soft">
             {item.lastStaffNudgeAt == null ? 'Never nudged' : `Nudged ${formatRaceDate(item.lastStaffNudgeAt, 'UTC')}`}
           </span>
         </div>
@@ -135,7 +132,7 @@
             {nudgingId === item.raceEntryId ? 'Sending...' : 'Nudge'}
           </button>
           {#if reason != null}
-            <span id={`nudge-reason-${item.raceEntryId}`} class="max-w-48 text-xs text-slate-700 sm:text-right">
+            <span id={`nudge-reason-${item.raceEntryId}`} class="max-w-48 text-xs text-ink-soft sm:text-right">
               {reason}
             </span>
           {/if}

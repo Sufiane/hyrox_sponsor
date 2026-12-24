@@ -138,21 +138,21 @@
 
 <div class="flex max-w-md flex-col gap-3">
   {#if loading && media == null && loadError == null}
-    <p role="status" class="text-sm text-slate-700">Loading media...</p>
+    <p role="status" class="text-sm text-ink-soft">Loading media...</p>
   {:else if loadError != null}
-    <p role="alert" class="text-sm text-red-700">{loadError}</p>
+    <p role="alert" class="text-sm text-danger">{loadError}</p>
     <div>
       <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={handleReload}>Reload</button>
     </div>
   {:else if expired}
-    <p role="status" class="text-sm text-slate-700">Media link expired. Reloading...</p>
+    <p role="status" class="text-sm text-ink-soft">Media link expired. Reloading...</p>
   {:else if media != null}
     {#if media.mediaKind === 'PHOTO'}
       <img
         src={media.url}
         alt="Sponsorship proof"
         referrerPolicy="no-referrer"
-        class="max-h-96 w-full rounded border border-slate-300 object-contain"
+        class="max-h-96 w-full rounded border border-line object-contain"
       />
     {:else}
       <!-- svelte-ignore a11y_media_has_caption -->
@@ -160,7 +160,7 @@
         src={media.url}
         controls
         {...{ referrerpolicy: 'no-referrer' }}
-        class="max-h-96 w-full rounded border border-slate-300"
+        class="max-h-96 w-full rounded border border-line"
       >
       </video>
     {/if}
@@ -170,12 +170,12 @@
         download
         referrerpolicy="no-referrer"
         rel="noopener"
-        class="text-sm font-medium text-slate-900 underline"
+        class="text-sm font-medium text-ink underline"
       >
         Download original
       </a>
     </div>
-    <p class="text-sm text-slate-700">{item.mediaKind} · {item.contentType} · {sizeLabel(item.sizeBytes)}</p>
-    <p class="text-sm text-slate-700">Link expires {expiresLabel(media.expiresAt)}</p>
+    <p class="text-sm text-ink-soft">{item.mediaKind} · {item.contentType} · {sizeLabel(item.sizeBytes)}</p>
+    <p class="text-sm text-ink-soft">Link expires {expiresLabel(media.expiresAt)}</p>
   {/if}
 </div>
