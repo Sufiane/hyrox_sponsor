@@ -1,0 +1,1 @@
+var e=class extends Error{status;code;constructor(e,t){super(t),this.status=e,this.code=t,this.name=`AuthApiError`}},t=class extends Error{constructor(){super(`not_authenticated`),this.name=`NotAuthenticatedError`}};export{t as n,e as t};

@@ -1,0 +1,1 @@
+var e=3600;function t(e){return String(e).padStart(2,`0`)}function n(n){let r=Math.floor(n/e),i=Math.floor(n%e/60),a=n%60;return`${r}:${t(i)}:${t(a)}`}export{n as t};

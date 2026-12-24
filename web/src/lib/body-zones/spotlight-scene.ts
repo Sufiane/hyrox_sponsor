@@ -1,5 +1,6 @@
 import {
   ACESFilmicToneMapping,
+  AdditiveBlending,
   AmbientLight,
   CircleGeometry,
   CanvasTexture,
@@ -14,6 +15,7 @@ import {
   PMREMGenerator,
   Quaternion,
   Matrix4,
+  NormalBlending,
   Raycaster,
   Scene,
   ShaderMaterial,
@@ -35,9 +37,9 @@ import { ZONE_GEOMETRY } from './zone-geometry.ts';
 import type { Vec3 } from './zone-geometry.ts';
 
 const VOLT = 0xa3e635;
-const SKIN = 0xc8a58c;
 const AVAILABLE_GLOW = 0xe2e8f0;
-const CLOTH = 0x242f3c;
+const SOLID_GREY = 0x8d9096;
+const SCAN_BASE = 0x0d1712;
 const MAX_PROXIES = 10;
 const ARM_DROP_RADIANS = 1.25;
 const DRAG_RADIANS_PER_PIXEL = 0.011;
@@ -55,11 +57,14 @@ function nearestAngle(current: number, target: number): number {
   return current + wrapped;
 }
 
+export type SpotlightLook = 'scan' | 'solid';
+
 export interface SpotlightSceneOptions {
   container: HTMLElement;
   labelLayer: HTMLElement;
   modelUrl: string;
   reducedMotion: boolean;
+  look: SpotlightLook;
   onSelect: (zone: BodyZone | null) => void;
   onHover: (zone: BodyZone | null) => void;
   onSlow: (fps: number) => void;
@@ -125,28 +130,92 @@ function createGlowMaterial(): ShaderMaterial {
   });
 }
 
-function createSkinMaterial(): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({ color: SKIN, roughness: 0.62, metalness: 0, vertexColors: true });
+function createSolidMaterial(): MeshStandardMaterial {
+  return new MeshStandardMaterial({ color: SOLID_GREY, roughness: 0.74, metalness: 0 });
+}
 
-  material.onBeforeCompile = (shader): void => {
-    shader.uniforms.uCloth = { value: new Color(CLOTH) };
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uCloth;')
-      .replace(
-        '#include <color_fragment>',
-        `
-        vec3 fields = vColor.rgb;
-        vec3 edge = max(fwidth(fields), vec3(0.0005));
-        float garment =
-          smoothstep(-edge.x, edge.x, fields.x - 0.5) *
-          smoothstep(-edge.y, edge.y, fields.y - 0.5) *
-          smoothstep(-edge.z, edge.z, fields.z - 0.5);
-        diffuseColor.rgb = mix(diffuseColor.rgb, uCloth, garment);
-        `,
-      );
-  };
+function createScanMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: {
+      uVolt: { value: new Color(VOLT) },
+      uBase: { value: new Color(SCAN_BASE) },
+      uTime: { value: 0 },
+    },
+    vertexShader: `
+      #include <common>
+      #include <skinning_pars_vertex>
+      varying vec3 vBind;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
+        #include <defaultnormal_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        vBind = position;
+        vec4 viewPosition = modelViewMatrix * vec4(transformed, 1.0);
+        vNormalView = normalize(transformedNormal);
+        vViewDir = normalize(-viewPosition.xyz);
+        gl_Position = projectionMatrix * viewPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uVolt;
+      uniform vec3 uBase;
+      uniform float uTime;
+      varying vec3 vBind;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
 
-  return material;
+      float gridLine(float coord) {
+        float width = max(length(vec2(dFdx(coord), dFdy(coord))), 0.0001);
+        float distanceToLine = abs(fract(coord - 0.5) - 0.5);
+        return 1.0 - smoothstep(0.35 * width, 1.15 * width, distanceToLine);
+      }
+
+      float angleCoord(vec2 offset, float count) {
+        float direct = atan(offset.y, offset.x) / 6.2831853 * count;
+        return direct;
+      }
+
+      void main() {
+        vec3 p = vBind;
+        float isArm = step(0.2, abs(p.x)) * step(1.3, p.y);
+        float isLeg = (1.0 - isArm) * step(p.y, 0.93);
+        float side = p.x < 0.0 ? -1.0 : 1.0;
+
+        float ring = mix(p.y, abs(p.x), isArm) / 0.042;
+        vec2 around = mix(
+          mix(vec2(p.x, p.z + 0.02), vec2(p.z + 0.02, p.y - 1.455), isArm),
+          vec2(p.x - side * 0.1, p.z + 0.02),
+          isLeg
+        );
+        float meridians = mix(mix(44.0, 16.0, isArm), 18.0, isLeg);
+        float angle = angleCoord(around, meridians);
+        float angleShifted = angleCoord(vec2(-around.x, -around.y), meridians);
+        float seamSafe = min(
+          length(vec2(dFdx(angle), dFdy(angle))),
+          length(vec2(dFdx(angleShifted), dFdy(angleShifted)))
+        );
+        float meridianWidth = max(seamSafe, 0.0001);
+        float meridian = 1.0 - smoothstep(0.35 * meridianWidth, 1.15 * meridianWidth, abs(fract(angle - 0.5) - 0.5));
+        float lines = max(gridLine(ring), meridian);
+
+        float facing = clamp(dot(normalize(vNormalView), normalize(vViewDir)), 0.0, 1.0);
+        float rim = pow(1.0 - facing, 2.4);
+        float shade = 0.12 + 0.1 * dot(normalize(vNormalView), normalize(vec3(0.3, 0.6, 0.7)));
+
+        float sweep = exp(-pow((p.y - (0.1 + fract(uTime * 0.16) * 1.8)) / 0.045, 2.0)) * 0.5;
+        vec3 color = uBase * (0.6 + shade);
+        color += uVolt * lines * (0.22 + 0.5 * rim + sweep);
+        color += uVolt * rim * 0.75;
+        color += uVolt * sweep * 0.12;
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+  });
 }
 
 function createFloorTexture(): CanvasTexture {
@@ -180,6 +249,9 @@ export class SpotlightScene {
   private readonly pointer = new Vector2();
   private readonly probe = new FrameProbe();
   private readonly glowMaterial = createGlowMaterial();
+  private readonly solidMaterial = createSolidMaterial();
+  private readonly scanMaterial = createScanMaterial();
+  private look: SpotlightLook = 'scan';
   private readonly proxyInverse = new Matrix4();
   private readonly localPoint = new Vector3();
   private readonly visuals = new Map<BodyZone, ZoneVisual>();
@@ -219,6 +291,7 @@ export class SpotlightScene {
 
   constructor(options: SpotlightSceneOptions) {
     this.options = options;
+    this.look = options.look;
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0x000000, 0);
@@ -300,6 +373,12 @@ export class SpotlightScene {
     this.afterTargetChange();
   }
 
+  setLook(look: SpotlightLook): void {
+    this.look = look;
+    this.applyLook();
+    this.requestFrame();
+  }
+
   setView(view: BodyView): void {
     this.markInteraction();
     this.selected = null;
@@ -358,6 +437,8 @@ export class SpotlightScene {
     }
 
     this.glowMaterial.dispose();
+    this.solidMaterial.dispose();
+    this.scanMaterial.dispose();
     this.scene.environment?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -403,24 +484,29 @@ export class SpotlightScene {
   }
 
   private buildFigure(model: Object3D): void {
-    const skin = createSkinMaterial();
-    const eyes = new MeshStandardMaterial({ color: 0x1b1410, roughness: 0.3, metalness: 0 });
     this.bodyMeshes = [];
 
     model.traverse((object) => {
       if (object instanceof Mesh) {
-        const isEyes = object.name.startsWith('Face');
-        object.material = isEyes ? eyes : skin;
         object.frustumCulled = false;
-
-        if (!isEyes) {
-          this.bodyMeshes.push(object);
-        }
+        this.bodyMeshes.push(object);
       }
     });
 
     this.figure.add(model);
     this.figure.updateMatrixWorld(true);
+    this.applyLook();
+  }
+
+  private applyLook(): void {
+    const scan = this.look === 'scan';
+
+    for (const body of this.bodyMeshes) {
+      body.material = scan ? this.scanMaterial : this.solidMaterial;
+    }
+
+    this.glowMaterial.blending = scan ? AdditiveBlending : NormalBlending;
+    this.glowMaterial.needsUpdate = true;
   }
 
   private buildZones(zones: readonly SpotlightZone[]): void {
@@ -574,6 +660,7 @@ export class SpotlightScene {
     this.lastFrameMs = now;
     const deltaSeconds = deltaMs / 1000;
     this.elapsed += deltaSeconds;
+    this.scanMaterial.uniforms.uTime.value = this.options.reducedMotion ? 0.4 : this.elapsed;
 
     const animating = this.updateMotion(deltaSeconds, now);
     this.updateZoneGlow();

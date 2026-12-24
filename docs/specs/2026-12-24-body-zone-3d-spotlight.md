@@ -56,3 +56,16 @@ bones: `spine_02/03`, `pelvis`, `upperarm_l/r`, `thigh_l/r`; glutes are two prox
 
 `BodyZoneSpotlight` takes `zones: SpotlightZone[]` (default: all nine available, no fake sponsors on the public page).
 Wire real per-athlete/race availability by passing `zones`. `/dev/body-zones` (dev only) shows the sponsored state.
+
+## Update 2 (owner feedback): slimmer, faceless, scan look
+
+- Same CC0 asset (Superhero Male, license unchanged), but `optimize-athlete-model.mjs` now warps the mesh by bone
+  weights (torso 0.8 wide / 0.88 deep, arms/thighs/calves thinned, legs narrowed, arms pulled in) and rebuilds joint
+  positions and inverse bind matrices so the rig and zone proxies stay consistent. The head is projected onto a smooth
+  ellipsoid (no face, no hair, eyes/eyebrows dropped). Regular/Teen variants are paid-only; Universal Animation Library's
+  CC0 mannequin was tested and rejected (robotic, segmented).
+- Looks (`look` option / "Scan look" toggle, default **scan**): `scan` = dark body, volt fresnel rim, thin volt
+  ring/meridian grid (bind-pose coordinates, anti-aliased with derivatives) and a slow scan sweep; `solid` = neutral
+  grey studio figure. Zone glow blends additively in scan, normally in solid.
+- Perf: lazy chunk 676 KB raw / 168 KB gzip; model 103 KB (72 KB gzip). Software-GL Chromium (M2 Pro): ~58 fps desktop,
+  ~43 fps at 390 px.

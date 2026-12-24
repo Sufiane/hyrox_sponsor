@@ -1,0 +1,1 @@
+function e(e,t){return new Intl.DateTimeFormat(`en-GB`,{timeZone:t,day:`numeric`,month:`long`,year:`numeric`}).format(new Date(e))}function t(t,n){try{return e(t,n)}catch{return e(t,`UTC`)}}export{t};
