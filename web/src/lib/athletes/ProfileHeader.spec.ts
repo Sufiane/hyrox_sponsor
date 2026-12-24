@@ -3,15 +3,14 @@ import ProfileHeader from './ProfileHeader.svelte';
 
 describe('ProfileHeader', () => {
   beforeEach(() => {
-    render(ProfileHeader, { displayName: 'Sam K.', score: 65, band: 'good' });
+    render(ProfileHeader, { displayName: 'Sam K.' });
   });
 
   it('shows the display name as the heading', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Sam K.' })).toBeInTheDocument();
   });
 
-  it('shows the trust score and band', () => {
-    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '65');
-    expect(screen.getByText('Good standing')).toBeInTheDocument();
+  it('labels the hero as a Hyrox athlete profile', () => {
+    expect(screen.getByText('Hyrox athlete')).toBeInTheDocument();
   });
 });

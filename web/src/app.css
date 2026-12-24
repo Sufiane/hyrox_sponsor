@@ -1,1 +1,8 @@
 @import 'tailwindcss';
+
+@theme {
+  --color-pitch: #0b0f14;
+  --color-carbon: #161e27;
+  --color-volt: #a3e635;
+  --color-volt-dark: #3f6212;
+}

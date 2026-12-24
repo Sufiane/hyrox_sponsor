@@ -35,6 +35,14 @@ describe('athlete public profile page', () => {
     expect(screen.getByText('$12,500')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Race history' })).toBeInTheDocument();
   });
+
+  it('shows the trust score as a meter', () => {
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '65');
+  });
+
+  it('offers a sponsor CTA to all races when no race is upcoming', () => {
+    expect(screen.getByRole('link', { name: 'Browse all races' })).toHaveAttribute('href', '/results');
+  });
 });
 
 describe('athlete public profile page sharing', () => {
@@ -95,9 +103,16 @@ describe('athlete public profile page with race entries', () => {
   it('shows each race with its result state', () => {
     expect(screen.getByRole('link', { name: 'Hyrox Berlin' })).toBeInTheDocument();
     expect(screen.getByText('1:12:01')).toBeInTheDocument();
-    expect(screen.getByText(/Verified/)).toBeInTheDocument();
+    expect(screen.getByText('Verified')).toBeInTheDocument();
     expect(screen.getByText('1:30:00')).toBeInTheDocument();
     expect(screen.getByText(/Unverified/)).toBeInTheDocument();
     expect(screen.getByText('Upcoming')).toBeInTheDocument();
+  });
+
+  it('links the sponsor CTA to the nearest upcoming race', () => {
+    expect(screen.getByRole('link', { name: 'See Hyrox Tokyo — next race' })).toHaveAttribute(
+      'href',
+      '/results/race-3?division=SINGLE_OPEN_MEN',
+    );
   });
 });
