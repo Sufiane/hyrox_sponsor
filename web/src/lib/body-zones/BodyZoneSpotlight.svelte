@@ -12,7 +12,7 @@
     zoneStatusText,
   } from './zone-data.ts';
   import type { BodyView, SpotlightZone } from './zone-data.ts';
-  import type { SpotlightScene } from './spotlight-scene.ts';
+  import type { SpotlightLook, SpotlightScene } from './spotlight-scene.ts';
 
   interface Props {
     zones?: readonly SpotlightZone[];
@@ -27,6 +27,7 @@
   let selected = $state<BodyZone | null>(null);
   let hovered = $state<BodyZone | null>(null);
   let view = $state<BodyView>('front');
+  let look = $state<SpotlightLook>('scan');
   let canvasHost = $state<HTMLDivElement | null>(null);
   let labelLayer = $state<HTMLDivElement | null>(null);
   let scene = $state.raw<SpotlightScene | null>(null);
@@ -73,6 +74,7 @@
           labelLayer: layer,
           modelUrl,
           reducedMotion: prefersReducedMotion(),
+          look,
           onSelect: (zone) => {
             selected = zone;
           },
@@ -112,6 +114,10 @@
 
   $effect(() => {
     scene?.setSelected(selected);
+  });
+
+  $effect(() => {
+    scene?.setLook(look);
   });
 
   function toggleZone(zone: BodyZone): void {
@@ -178,6 +184,14 @@
       Back
     </button>
     {#if phase === 'ready'}
+      <button
+        type="button"
+        class="{buttonBase} bg-carbon text-white"
+        aria-pressed={look === 'scan'}
+        onclick={() => (look = look === 'scan' ? 'solid' : 'scan')}
+      >
+        Scan look
+      </button>
       <button
         type="button"
         class="{buttonBase} bg-carbon text-white"

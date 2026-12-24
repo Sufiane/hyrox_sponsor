@@ -1,0 +1,1 @@
+var e=`request_failed`;async function t(t){try{let n=(await t.json()).message;return typeof n==`string`?n:e}catch{return e}}export{t};

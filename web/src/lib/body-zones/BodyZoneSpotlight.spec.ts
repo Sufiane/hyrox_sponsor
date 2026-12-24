@@ -20,6 +20,7 @@ vi.mock('./spotlight-scene.ts', () => ({
     readonly setZones = vi.fn();
     readonly setSelected = vi.fn();
     readonly setView = vi.fn();
+    readonly setLook = vi.fn();
     readonly rotateBy = vi.fn();
     readonly dispose = vi.fn();
     readonly load = vi.fn(async (): Promise<void> => {
@@ -40,6 +41,7 @@ interface FakeScene {
   setZones: ReturnType<typeof vi.fn>;
   setSelected: ReturnType<typeof vi.fn>;
   setView: ReturnType<typeof vi.fn>;
+  setLook: ReturnType<typeof vi.fn>;
   rotateBy: ReturnType<typeof vi.fn>;
   dispose: ReturnType<typeof vi.fn>;
   load: ReturnType<typeof vi.fn>;
@@ -124,6 +126,7 @@ describe('BodyZoneSpotlight', () => {
         expect(screen.getByTestId('body-zone-canvas')).toBeInTheDocument();
         expect(lastScene().load).toHaveBeenCalledOnce();
         expect(lastScene().options.modelUrl).toBe('/models/athlete-body.glb');
+        expect(lastScene().options.look).toBe('scan');
       });
 
       it('offers rotate controls', async () => {
@@ -153,6 +156,16 @@ describe('BodyZoneSpotlight', () => {
             'aria-pressed',
             'true',
           );
+        });
+      });
+
+      describe('when the scan look is toggled off', () => {
+        beforeEach(async () => {
+          await userEvent.click(screen.getByRole('button', { name: 'Scan look' }));
+        });
+
+        it('switches the scene to the solid look', () => {
+          expect(lastScene().setLook).toHaveBeenLastCalledWith('solid');
         });
       });
 
