@@ -103,4 +103,52 @@ describe('TrustScoreService', () => {
       });
     });
   });
+  describe('getPublicForAthletes', () => {
+    describe('when ids are empty', () => {
+      it('returns an empty map', async () => {
+        db.loadSignalsBatch.mockResolvedValue(new Map());
+
+        await expect(service.getPublicForAthletes([])).resolves.toEqual(new Map());
+      });
+    });
+
+    describe('when signals exist for an athlete', () => {
+      const signals = {
+        isBanned: false,
+        verifiedEntries: 2,
+        verifiedResults: 1,
+        completedSponsorships: 0,
+        activeStrikes: 0,
+      };
+
+      beforeEach(() => {
+        db.loadSignalsBatch.mockResolvedValue(new Map([[id, signals]]));
+        db.loadSignals.mockResolvedValue(signals);
+      });
+
+      it('returns the public trust', async () => {
+        const result = await service.getPublicForAthletes([id]);
+
+        expect(result.get(id)).toEqual({ score: 65, band: 'good' });
+      });
+
+      it('equals the single athlete path', async () => {
+        const result = await service.getPublicForAthletes([id]);
+
+        expect(result.get(id)).toEqual(await service.getPublicForAthlete(id));
+      });
+    });
+
+    describe('when an athlete has no signals', () => {
+      beforeEach(() => {
+        db.loadSignalsBatch.mockResolvedValue(new Map());
+      });
+
+      it('leaves the id out of the map', async () => {
+        const result = await service.getPublicForAthletes([id]);
+
+        expect(result.has(id)).toBe(false);
+      });
+    });
+  });
 });

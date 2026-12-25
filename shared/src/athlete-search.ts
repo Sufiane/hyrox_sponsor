@@ -1,0 +1,39 @@
+export const ATHLETE_SEARCH_SORTS = ['name', 'sponsored'] as const;
+export type AthleteSearchSort = (typeof ATHLETE_SEARCH_SORTS)[number];
+
+export const DEFAULT_ATHLETE_SEARCH_LIMIT = 20;
+export const MAX_ATHLETE_SEARCH_LIMIT = 50;
+export const ATHLETE_SEARCH_QUERY_MAX_LENGTH = 50;
+export const ATHLETE_SEARCH_QUERY_PATTERN = /^[\p{L}\p{M} '.-]+$/u;
+
+export const RACE_DIVISIONS = [
+  'SINGLE_OPEN_MEN',
+  'SINGLE_OPEN_WOMEN',
+  'SINGLE_PRO_MEN',
+  'SINGLE_PRO_WOMEN',
+  'DOUBLES_OPEN_MEN',
+  'DOUBLES_OPEN_WOMEN',
+  'DOUBLES_OPEN_MIXED',
+  'DOUBLES_PRO_MEN',
+  'DOUBLES_PRO_WOMEN',
+  'RELAY_MEN',
+  'RELAY_WOMEN',
+  'RELAY_MIXED',
+] as const;
+export type RaceDivisionCode = (typeof RACE_DIVISIONS)[number];
+
+export type AthleteSearchBand = 'low' | 'building' | 'good' | 'excellent';
+
+export type AthleteSearchItem = {
+  id: string;
+  displayName: string;
+  trust: { score: number; band: AthleteSearchBand };
+  lifetimeSponsorshipCents: number;
+  upcomingRaceCount: number;
+  hasOpenAuctions: boolean;
+};
+
+export type AthleteSearchPage = {
+  items: AthleteSearchItem[];
+  nextCursor: string | null;
+};

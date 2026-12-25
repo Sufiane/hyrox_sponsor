@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { AthleteId } from '../common/ids';
+import { athleteId as toAthleteId, type AthleteId } from '../common/ids';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACTIVE_STRIKE_FILTER } from './strike.db';
 import type { TrustSignals } from './trust-score-policy';
@@ -32,5 +32,41 @@ export class TrustSignalsDb {
       completedSponsorships,
       activeStrikes,
     };
+  }
+
+  async loadSignalsBatch(athleteIds: AthleteId[]): Promise<Map<AthleteId, TrustSignals>> {
+    const signals = new Map<AthleteId, TrustSignals>();
+
+    if (athleteIds.length === 0) {
+      return signals;
+    }
+
+    const rows = await this.prisma.athlete.findMany({
+      where: { id: { in: athleteIds } },
+      select: {
+        id: true,
+        isBanned: true,
+        raceEntries: {
+          select: {
+            verificationStatus: true,
+            raceResult: { select: { status: true } },
+            auctions: { where: { outcome: 'COMPLETED' }, select: { id: true } },
+          },
+        },
+        strikes: { where: ACTIVE_STRIKE_FILTER, select: { id: true } },
+      },
+    });
+
+    for (const row of rows) {
+      signals.set(toAthleteId(row.id), {
+        isBanned: row.isBanned,
+        verifiedEntries: row.raceEntries.filter((entry) => entry.verificationStatus === 'VERIFIED').length,
+        verifiedResults: row.raceEntries.filter((entry) => entry.raceResult?.status === 'VERIFIED').length,
+        completedSponsorships: row.raceEntries.reduce((total, entry) => total + entry.auctions.length, 0),
+        activeStrikes: row.strikes.length,
+      });
+    }
+
+    return signals;
   }
 }
