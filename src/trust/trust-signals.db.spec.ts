@@ -69,4 +69,69 @@ describe('TrustSignalsDb', () => {
       });
     });
   });
+  describe('loadSignalsBatch', () => {
+    describe('when ids are empty', () => {
+      it('returns an empty map', async () => {
+        await expect(db.loadSignalsBatch([])).resolves.toEqual(new Map());
+      });
+
+      it('issues no query', async () => {
+        await db.loadSignalsBatch([]);
+
+        expect(prisma.athlete.findMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when an athlete is missing', () => {
+      beforeEach(() => {
+        prisma.athlete.findMany.mockResolvedValue([]);
+      });
+
+      it('leaves the athlete out of the map', async () => {
+        const signals = await db.loadSignalsBatch([id]);
+
+        expect(signals.has(id)).toBe(false);
+      });
+    });
+
+    describe('when entries carry results and auctions', () => {
+      beforeEach(() => {
+        prisma.athlete.findMany.mockResolvedValue([
+          {
+            id,
+            isBanned: false,
+            raceEntries: [
+              { verificationStatus: 'VERIFIED', raceResult: { status: 'VERIFIED' }, auctions: [{ id: 'x' }] },
+              {
+                verificationStatus: 'PENDING',
+                raceResult: { status: 'PENDING' },
+                auctions: [{ id: 'y' }, { id: 'z' }],
+              },
+              { verificationStatus: 'REJECTED', raceResult: null, auctions: [] },
+            ],
+            strikes: [{ id: 's1' }],
+          },
+        ] as never);
+      });
+
+      it('reduces them to the five signals', async () => {
+        const signals = await db.loadSignalsBatch([id]);
+
+        expect(signals.get(id)).toEqual({
+          isBanned: false,
+          verifiedEntries: 1,
+          verifiedResults: 1,
+          completedSponsorships: 3,
+          activeStrikes: 1,
+        });
+      });
+
+      it('queries all the ids in one call', async () => {
+        await db.loadSignalsBatch([id]);
+
+        expect(prisma.athlete.findMany).toHaveBeenCalledTimes(1);
+        expect(prisma.athlete.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [id] } } }));
+      });
+    });
+  });
 });

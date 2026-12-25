@@ -1,0 +1,98 @@
+import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import type { AthleteId } from '../../common/ids';
+import type { PrismaService } from '../../prisma/prisma.service';
+import { PUBLIC_ENTRY_BASE } from '../../public-results/public-entry-where';
+import { AthleteSearchDb, type SearchQuery } from './athlete-search.db';
+import { athleteSearchWhere, type SearchFilters } from './athlete-search-where';
+
+describe('AthleteSearchDb', () => {
+  const now = new Date('2026-12-25T10:00:00Z');
+  const filters: SearchFilters = { term: null, raceId: null, division: null, openOnly: false, now };
+  const query: SearchQuery = { filters, after: null, sort: 'name', take: 21 };
+  let prisma: DeepMockProxy<PrismaService>;
+  let db: AthleteSearchDb;
+
+  beforeEach(() => {
+    prisma = mockDeep<PrismaService>();
+    db = new AthleteSearchDb(prisma);
+    prisma.athlete.findMany.mockResolvedValue([]);
+  });
+
+  describe('when the sort is name', () => {
+    it('orders by name then id', async () => {
+      await db.searchAthletes(query);
+
+      expect(prisma.athlete.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+      );
+    });
+  });
+
+  describe('when the sort is sponsored', () => {
+    it('orders by lifetime sponsorship descending then id', async () => {
+      await db.searchAthletes({ ...query, sort: 'sponsored' });
+
+      expect(prisma.athlete.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ orderBy: [{ lifetimeSponsorshipCents: 'desc' }, { id: 'asc' }] }),
+      );
+    });
+  });
+
+  describe('when searching', () => {
+    it('passes take and the built where clause', async () => {
+      const after = { sort: 'name' as const, value: 'Sam', id: 'a1' as AthleteId };
+
+      await db.searchAthletes({ ...query, after });
+
+      expect(prisma.athlete.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ take: 21, where: athleteSearchWhere(filters, after) }),
+      );
+    });
+
+    it('counts upcoming public entries against the injected clock', async () => {
+      await db.searchAthletes(query);
+
+      expect(prisma.athlete.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({
+            _count: { select: { raceEntries: { where: { ...PUBLIC_ENTRY_BASE, raceDate: { gte: now } } } } },
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('when rows come back', () => {
+    beforeEach(() => {
+      prisma.athlete.findMany.mockResolvedValue([
+        {
+          id: 'a1',
+          name: 'Sam Kowalski',
+          lifetimeSponsorshipCents: 1_250_000,
+          _count: { raceEntries: 2 },
+          raceEntries: [{ id: 'e1' }],
+        },
+        {
+          id: 'a2',
+          name: 'Jo Lee',
+          lifetimeSponsorshipCents: 0,
+          _count: { raceEntries: 0 },
+          raceEntries: [],
+        },
+      ] as never);
+    });
+
+    it('maps them to records', async () => {
+      await expect(db.searchAthletes(query)).resolves.toEqual([
+        {
+          id: 'a1',
+          name: 'Sam Kowalski',
+          lifetimeSponsorshipCents: 1_250_000,
+          upcomingRaceCount: 2,
+          hasOpenAuctions: true,
+        },
+        { id: 'a2', name: 'Jo Lee', lifetimeSponsorshipCents: 0, upcomingRaceCount: 0, hasOpenAuctions: false },
+      ]);
+    });
+  });
+});

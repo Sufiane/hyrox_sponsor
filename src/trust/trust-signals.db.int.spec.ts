@@ -157,4 +157,48 @@ describe.skipIf(!reachable)('TrustSignalsDb (postgres)', () => {
       await expect(db.loadSignals(target)).resolves.toMatchObject({ activeStrikes: 2 });
     });
   });
+  describe('loadSignalsBatch', () => {
+    describe('when athletes have a mix of signals', () => {
+      it('equals loadSignals for every athlete', async () => {
+        const banned = (await createAthlete(prisma, { isBanned: true })).id as AthleteId;
+        const reason = STRIKE_REASON.PROOF_MISSED_DEADLINE;
+        const verified = await seedEntry(target, 'VERIFIED');
+        const pending = await seedEntry(target, 'PENDING');
+        const rejected = await seedEntry(target, 'REJECTED');
+        const bannedEntry = await seedEntry(banned, 'VERIFIED');
+        const otherEntry = await seedEntry(other, 'VERIFIED');
+
+        await seedResult(verified, 'VERIFIED');
+        await seedResult(pending, 'PENDING');
+        await seedResult(rejected, 'REJECTED');
+        await seedResult(otherEntry, 'VERIFIED');
+        await createAuction(prisma, { raceEntryId: verified, zone: 'LEFT_PEC', outcome: 'COMPLETED' });
+        await createAuction(prisma, { raceEntryId: pending, zone: 'RIGHT_PEC', outcome: 'COMPLETED' });
+        await createAuction(prisma, { raceEntryId: verified, zone: 'RIGHT_ARM', outcome: 'REFUNDED' });
+        await createAuction(prisma, { raceEntryId: bannedEntry, zone: 'LEFT_PEC', outcome: 'COMPLETED' });
+        await prisma.strike.createMany({
+          data: [
+            { athleteId: target, reason },
+            { athleteId: target, reason, excludedFromCount: true },
+            { athleteId: banned, reason, excludedFromCount: false },
+          ],
+        });
+
+        const ids = [target, other, banned];
+        const batch = await db.loadSignalsBatch(ids);
+
+        for (const id of ids) {
+          expect(batch.get(id)).toEqual(await db.loadSignals(id));
+        }
+      });
+    });
+
+    describe('when an id is unknown', () => {
+      it('leaves it out of the map', async () => {
+        const batch = await db.loadSignalsBatch([target, 'missing' as AthleteId]);
+
+        expect([...batch.keys()]).toEqual([target]);
+      });
+    });
+  });
 });

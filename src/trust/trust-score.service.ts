@@ -22,6 +22,19 @@ export class TrustScoreService {
     return { score: trust.score, band: trust.band };
   }
 
+  async getPublicForAthletes(athleteIds: AthleteId[]): Promise<Map<AthleteId, PublicAthleteTrust>> {
+    const signals = await this.signalsDb.loadSignalsBatch(athleteIds);
+    const trust = new Map<AthleteId, PublicAthleteTrust>();
+
+    for (const [id, athleteSignals] of signals) {
+      const breakdown = computeTrustScore(athleteSignals);
+
+      trust.set(id, { score: breakdown.score, band: bandFor(breakdown.score) });
+    }
+
+    return trust;
+  }
+
   private async compute(athleteId: AthleteId): Promise<AthleteTrust> {
     const signals = await this.signalsDb.loadSignals(athleteId);
 
