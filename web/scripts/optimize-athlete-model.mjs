@@ -15,8 +15,9 @@ const K = {
   legX: 0.93,
   thigh: 0.86,
   calf: 0.9,
-  upperarm: 0.82,
-  lowerarm: 0.88,
+  upperarm: 0.68,
+  lowerarm: 0.74,
+  hand: 0.78,
   ...P,
 };
 const io = new NodeIO()
@@ -67,7 +68,7 @@ function thin(p, j, n) {
   const radial = rel.clone().addScaledVector(axis, -along);
   const t = Math.min(1, Math.max(0, along / len));
   // fade thinning in at the joint ends so seams close smoothly
-  const k = 1 + (kOf[base] - 1) * Math.min(1, Math.min(t, 1 - t) * 6 + 0.35);
+  const k = 1 + (kOf[base] - 1) * Math.min(1, Math.min(t, 1 - t) * 6 + 0.7);
   return a.clone().addScaledVector(axis, along).add(radial.multiplyScalar(k));
 }
 function T(p, j) {
@@ -85,7 +86,11 @@ function T(p, j) {
     return q;
   }
   if (g === 'arm') {
-    const r = thin(q, j, n);
+    let r = thin(q, j, n);
+    if (/^(hand|index|middle|ring|pinky|thumb)/.test(n)) {
+      const wrist = wpos[idx['hand' + n.slice(-2)]];
+      r = wrist.clone().add(q.clone().sub(wrist).multiplyScalar(K.hand));
+    }
     r.x -= side(n) * shiftArm;
     return r;
   }
