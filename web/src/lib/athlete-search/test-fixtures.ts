@@ -1,0 +1,27 @@
+import type { AthleteSearchItem, AthleteSearchPage } from '@hyrox-sponsor/shared/athlete-search';
+import type { AthleteSearchParams } from './athlete-search-api.ts';
+
+export const DEFAULT_PARAMS: AthleteSearchParams = {
+  q: '',
+  raceId: null,
+  division: null,
+  hasOpenAuctions: false,
+  sort: 'name',
+  cursor: null,
+};
+
+export function athleteItem(overrides: Partial<AthleteSearchItem> = {}): AthleteSearchItem {
+  return {
+    id: 'ath_1',
+    displayName: 'Sam K.',
+    trust: { score: 65, band: 'good' },
+    lifetimeSponsorshipCents: 1_250_000,
+    upcomingRaceCount: 2,
+    hasOpenAuctions: true,
+    ...overrides,
+  };
+}
+
+export function athletePage(overrides: Partial<AthleteSearchPage> = {}): AthleteSearchPage {
+  return { items: [athleteItem()], nextCursor: null, ...overrides };
+}

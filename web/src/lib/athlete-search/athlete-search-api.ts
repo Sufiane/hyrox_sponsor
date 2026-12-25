@@ -1,0 +1,116 @@
+import { ATHLETE_SEARCH_SORTS } from '@hyrox-sponsor/shared/athlete-search';
+import type {
+  AthleteSearchBand,
+  AthleteSearchItem,
+  AthleteSearchPage,
+  AthleteSearchSort,
+  RaceDivisionCode,
+} from '@hyrox-sponsor/shared/athlete-search';
+import { REQUEST_FAILED, sendJson } from '../results/api-result.ts';
+import type { ApiResult } from '../results/api-result.ts';
+
+export interface AthleteSearchParams {
+  q: string;
+  raceId: string | null;
+  division: RaceDivisionCode | null;
+  hasOpenAuctions: boolean;
+  sort: AthleteSearchSort;
+  cursor: string | null;
+}
+
+export interface AthleteSearchApi {
+  search(params: AthleteSearchParams): Promise<ApiResult<AthleteSearchPage>>;
+}
+
+export interface AthleteSearchApiOptions {
+  baseUrl: string;
+  fetchImpl?: typeof fetch;
+  clientIp?: string | null;
+}
+
+const BANDS: readonly string[] = ['low', 'building', 'good', 'excellent'] satisfies AthleteSearchBand[];
+const DEFAULT_SORT: AthleteSearchSort = ATHLETE_SEARCH_SORTS[0];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isTrust(value: unknown): value is AthleteSearchItem['trust'] {
+  return (
+    isRecord(value) && typeof value.score === 'number' && typeof value.band === 'string' && BANDS.includes(value.band)
+  );
+}
+
+function isItem(value: unknown): value is AthleteSearchItem {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.displayName === 'string' &&
+    isTrust(value.trust) &&
+    typeof value.lifetimeSponsorshipCents === 'number' &&
+    typeof value.upcomingRaceCount === 'number' &&
+    typeof value.hasOpenAuctions === 'boolean'
+  );
+}
+
+function isPage(value: unknown): value is AthleteSearchPage {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.items) &&
+    value.items.every(isItem) &&
+    (value.nextCursor === null || typeof value.nextCursor === 'string')
+  );
+}
+
+function toQueryString(params: AthleteSearchParams): string {
+  const query = new URLSearchParams();
+
+  if (params.q !== '') {
+    query.set('q', params.q);
+  }
+
+  if (params.raceId != null) {
+    query.set('raceId', params.raceId);
+  }
+
+  if (params.division != null) {
+    query.set('division', params.division);
+  }
+
+  if (params.hasOpenAuctions) {
+    query.set('hasOpenAuctions', 'true');
+  }
+
+  if (params.sort !== DEFAULT_SORT) {
+    query.set('sort', params.sort);
+  }
+
+  if (params.cursor != null) {
+    query.set('cursor', params.cursor);
+  }
+
+  return query.toString();
+}
+
+export function createAthleteSearchApi(options: AthleteSearchApiOptions): AthleteSearchApi {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const headers: Record<string, string> = options.clientIp == null ? {} : { 'X-Forwarded-For': options.clientIp };
+
+  return {
+    async search(params: AthleteSearchParams): Promise<ApiResult<AthleteSearchPage>> {
+      const queryString = toQueryString(params);
+      const url = `${options.baseUrl}/public/athletes${queryString === '' ? '' : `?${queryString}`}`;
+      const result = await sendJson<unknown>(fetchImpl, url, { method: 'GET', headers });
+
+      if (!result.ok) {
+        return result;
+      }
+
+      if (!isPage(result.value)) {
+        return REQUEST_FAILED;
+      }
+
+      return { ok: true, value: result.value };
+    },
+  };
+}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import QuickSearch from '../lib/athlete-search/QuickSearch.svelte';
   import { authedConnectApi } from '../lib/connect/authed-connect-api.ts';
   import PayoutGateBanner from '../lib/connect/PayoutGateBanner.svelte';
   import LogoutButton from '../lib/auth/LogoutButton.svelte';
@@ -24,10 +25,12 @@
       </h1>
     </header>
     <PayoutGateBanner api={connectApi} context="home" />
+    <QuickSearch />
     <div>
       <LogoutButton {session} onloggedout={() => void goto('/')} />
     </div>
     <nav aria-label="Account" class="grid gap-2 sm:grid-cols-2">
+      <a class={CARD_CLASS} href="/athletes">Find athletes</a>
       <a class={CARD_CLASS} href="/results">Race results</a>
       <a class={CARD_CLASS} href="/account/profile">Profile</a>
       <a class={CARD_CLASS} href="/account/entries">My race entries</a>
@@ -43,8 +46,10 @@
         <a class={PRIMARY_BUTTON_ON_DARK_CLASS} href="/login">Sign in</a>
         <a class={`text-sm font-bold text-volt ${LINK_CLASS}`} href="/signup">Create account</a>
       </p>
+      <QuickSearch />
     </header>
-    <p>
+    <p class="flex flex-wrap gap-x-6 gap-y-2">
+      <a class={LINK_CLASS} href="/athletes">Find athletes</a>
       <a class={LINK_CLASS} href="/results">Race results</a>
     </p>
   {:else}
