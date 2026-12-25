@@ -1,0 +1,53 @@
+<script lang="ts">
+  import { RACE_DIVISIONS } from '@hyrox-sponsor/shared/athlete-search';
+  import { divisionLabel } from '../results/division-label.ts';
+  import { FOCUS_RING_CLASS, LINK_CLASS, SECONDARY_BUTTON_CLASS, SELECTED_CHIP_CLASS } from '../ui/ui-classes.ts';
+  import type { AthleteSearchParams } from './athlete-search-api.ts';
+  import { buildSearchHref, hasActiveFilters } from './athlete-search-url.ts';
+
+  interface Props {
+    params: AthleteSearchParams;
+  }
+
+  const CHIP_LAYOUT = 'inline-flex min-h-10 shrink-0 items-center whitespace-nowrap';
+  const SELECTED = `${SELECTED_CHIP_CLASS} ${CHIP_LAYOUT} ${FOCUS_RING_CLASS}`;
+  const UNSELECTED = `${SECONDARY_BUTTON_CLASS} ${CHIP_LAYOUT} rounded-full! hover:bg-surface-muted`;
+
+  let { params }: Props = $props();
+</script>
+
+<nav aria-label="Filters" class="flex flex-col gap-2">
+  <ul class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+    <li class="shrink-0">
+      <a
+        class={params.hasOpenAuctions ? SELECTED : UNSELECTED}
+        aria-current={params.hasOpenAuctions ? 'true' : undefined}
+        href={buildSearchHref(params, { hasOpenAuctions: !params.hasOpenAuctions })}>Open auctions</a
+      >
+    </li>
+    {#each RACE_DIVISIONS as division (division)}
+      {@const selected = params.division === division}
+      <li class="shrink-0">
+        <a
+          class={selected ? SELECTED : UNSELECTED}
+          aria-current={selected ? 'true' : undefined}
+          href={buildSearchHref(params, { division: selected ? null : division })}>{divisionLabel(division)}</a
+        >
+      </li>
+    {/each}
+    {#if params.raceId != null}
+      <li class="shrink-0">
+        <a class={SELECTED} aria-label="Remove race filter" href={buildSearchHref(params, { raceId: null })}
+          >Race filter <span aria-hidden="true" class="ml-2">&times;</span></a
+        >
+      </li>
+    {/if}
+  </ul>
+  {#if hasActiveFilters(params)}
+    <p class="text-sm">
+      <a class={LINK_CLASS} href={buildSearchHref(params, { raceId: null, division: null, hasOpenAuctions: false })}
+        >Clear filters</a
+      >
+    </p>
+  {/if}
+</nav>

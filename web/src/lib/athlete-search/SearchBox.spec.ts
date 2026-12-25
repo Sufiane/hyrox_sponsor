@@ -1,0 +1,88 @@
+import { render, screen } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import SearchBox from './SearchBox.svelte';
+import { DEFAULT_PARAMS } from './test-fixtures.ts';
+
+const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
+
+vi.mock('$app/navigation', () => ({ goto }));
+
+describe('SearchBox', () => {
+  beforeEach(() => {
+    goto.mockReset();
+  });
+
+  describe('markup', () => {
+    it('is a GET search form with a labelled q input prefilled from params', () => {
+      render(SearchBox, { params: { ...DEFAULT_PARAMS, q: 'sam' } });
+
+      const form = screen.getByRole('search');
+      const input = screen.getByLabelText('Search athletes by name');
+
+      expect(form).toHaveAttribute('method', 'GET');
+      expect(form).toHaveAttribute('action', '/athletes');
+      expect(input).toHaveAttribute('name', 'q');
+      expect(input).toHaveAttribute('maxlength', '50');
+      expect(input).toHaveValue('sam');
+    });
+
+    it('carries active filters as hidden inputs', () => {
+      render(SearchBox, {
+        params: { ...DEFAULT_PARAMS, division: 'RELAY_MEN', raceId: 'r1', hasOpenAuctions: true },
+      });
+
+      const names = Array.from(document.querySelectorAll('input[type="hidden"]')).map(
+        (input) => `${input.getAttribute('name')}=${input.getAttribute('value')}`,
+      );
+
+      expect(names).toEqual(['division=RELAY_MEN', 'raceId=r1', 'hasOpenAuctions=1']);
+    });
+  });
+
+  describe('when typing', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('navigates once after the debounce, keeping focus and scroll via reset false', async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+      render(SearchBox, { params: { ...DEFAULT_PARAMS, hasOpenAuctions: true } });
+      await user.type(screen.getByLabelText('Search athletes by name'), 'sam');
+
+      expect(goto).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(350);
+
+      expect(goto).toHaveBeenCalledExactlyOnceWith('/athletes?q=sam&hasOpenAuctions=1', {
+        replace: true,
+        reset: false,
+      });
+    });
+
+    it('never navigates if unmounted before the delay', async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const { unmount } = render(SearchBox, { params: DEFAULT_PARAMS });
+
+      await user.type(screen.getByLabelText('Search athletes by name'), 'sam');
+      unmount();
+      vi.advanceTimersByTime(1000);
+
+      expect(goto).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the sort changes', () => {
+    it('navigates immediately with the new sort', async () => {
+      render(SearchBox, { params: { ...DEFAULT_PARAMS, q: 'sam' } });
+
+      await userEvent.selectOptions(screen.getByLabelText('Sort by'), 'sponsored');
+
+      expect(goto).toHaveBeenCalledWith('/athletes?q=sam&sort=sponsored', expect.objectContaining({ reset: false }));
+    });
+  });
+});
