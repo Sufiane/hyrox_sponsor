@@ -186,13 +186,13 @@ function createScanMaterial(): ShaderMaterial {
         float isLeg = (1.0 - isArm) * step(p.y, 0.93);
         float side = p.x < 0.0 ? -1.0 : 1.0;
 
-        float ring = mix(p.y, abs(p.x), isArm) / 0.042;
+        float ring = mix(p.y / 0.042, abs(p.x) / 0.075, isArm);
         vec2 around = mix(
           mix(vec2(p.x, p.z + 0.02), vec2(p.z + 0.02, p.y - 1.455), isArm),
           vec2(p.x - side * 0.1, p.z + 0.02),
           isLeg
         );
-        float meridians = mix(mix(44.0, 16.0, isArm), 18.0, isLeg);
+        float meridians = mix(mix(44.0, 8.0, isArm), 18.0, isLeg);
         float angle = angleCoord(around, meridians);
         float angleShifted = angleCoord(vec2(-around.x, -around.y), meridians);
         float seamSafe = min(

@@ -69,3 +69,7 @@ Wire real per-athlete/race availability by passing `zones`. `/dev/body-zones` (d
   grey studio figure. Zone glow blends additively in scan, normally in solid.
 - Perf: lazy chunk 676 KB raw / 168 KB gzip; model 103 KB (72 KB gzip). Software-GL Chromium (M2 Pro): ~58 fps desktop,
   ~43 fps at 390 px.
+
+## Update 3: arm proportions
+
+Upper arm 0.68, forearm 0.74 (thinning now also covers the shoulder/deltoid end), hands and fingers scaled 0.78 about the wrist; joints and IBMs rebuilt so arm proxies stay aligned. Scan grid on arms is coarser (8 meridians, wider rings).
