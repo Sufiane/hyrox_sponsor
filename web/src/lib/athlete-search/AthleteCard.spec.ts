@@ -36,6 +36,22 @@ describe('AthleteCard', () => {
     });
   });
 
+  describe('when the athlete shares a country', () => {
+    it('shows the flag and code', () => {
+      render(AthleteCard, { athlete: athleteItem({ country: 'ES' }) });
+
+      expect(screen.getByTitle('Spain')).toHaveTextContent('ES');
+    });
+  });
+
+  describe('when the country is null', () => {
+    it('shows no flag', () => {
+      render(AthleteCard, { athlete: athleteItem({ country: null }) });
+
+      expect(document.querySelector('[title]')).toBeNull();
+    });
+  });
+
   describe('when there are no upcoming races', () => {
     it('hides the race count', () => {
       render(AthleteCard, { athlete: athleteItem({ upcomingRaceCount: 0 }) });

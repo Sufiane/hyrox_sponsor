@@ -118,6 +118,50 @@ describe('SearchBox', () => {
     });
   });
 
+  describe('country select', () => {
+    it('lists Any country first and every country', () => {
+      render(SearchBox, { params: DEFAULT_PARAMS });
+
+      const options = screen.getByLabelText('Country').querySelectorAll('option');
+
+      expect(options[0]).toHaveTextContent('Any country');
+      expect(options[0]).toHaveValue('');
+      expect(options.length).toBeGreaterThan(200);
+    });
+
+    it('reflects params.country', () => {
+      render(SearchBox, { params: { ...DEFAULT_PARAMS, country: 'ES' } });
+
+      expect(screen.getByLabelText('Country')).toHaveValue('ES');
+    });
+
+    it('submits with the form so the filter survives a text search', () => {
+      render(SearchBox, { params: { ...DEFAULT_PARAMS, country: 'ES' } });
+
+      expect(screen.getByLabelText('Country')).toHaveAttribute('name', 'country');
+    });
+
+    describe('when a country is picked', () => {
+      it('navigates with the country and drops the cursor', async () => {
+        render(SearchBox, { params: { ...DEFAULT_PARAMS, q: 'sam', cursor: 'abc' } });
+
+        await userEvent.selectOptions(screen.getByLabelText('Country'), 'FR');
+
+        expect(goto).toHaveBeenCalledWith('/athletes?q=sam&country=FR', expect.objectContaining({ reset: false }));
+      });
+    });
+
+    describe('when Any country is picked', () => {
+      it('navigates without the country', async () => {
+        render(SearchBox, { params: { ...DEFAULT_PARAMS, country: 'ES' } });
+
+        await userEvent.selectOptions(screen.getByLabelText('Country'), '');
+
+        expect(goto).toHaveBeenCalledWith('/athletes', expect.objectContaining({ reset: false }));
+      });
+    });
+  });
+
   describe('when the sort changes', () => {
     it('navigates immediately with the new sort', async () => {
       render(SearchBox, { params: { ...DEFAULT_PARAMS, q: 'sam' } });

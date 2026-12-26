@@ -12,7 +12,7 @@ describe('parseSearchParams', () => {
     it('keeps them', () => {
       const parsed = parseSearchParams(
         new URLSearchParams(
-          'q=%20sam%20&division=RELAY_MIXED&hasOpenAuctions=1&sort=soonest&dir=desc&gender=mixed&raceWithinDays=90&trustBand=excellent&raceId=r1&cursor=abc',
+          'q=%20sam%20&division=RELAY_MIXED&hasOpenAuctions=1&sort=soonest&dir=desc&gender=mixed&raceWithinDays=90&trustBand=excellent&country=es&raceId=r1&cursor=abc',
         ),
       );
 
@@ -24,6 +24,7 @@ describe('parseSearchParams', () => {
         gender: 'mixed',
         raceWithinDays: 90,
         trustBand: 'excellent',
+        country: 'ES',
         sort: 'soonest',
         dir: 'desc',
         cursor: 'abc',
@@ -39,7 +40,7 @@ describe('parseSearchParams', () => {
     it('drops unknown division, sort, dir, gender, window and trust band', () => {
       const parsed = parseSearchParams(
         new URLSearchParams(
-          'division=NOPE&sort=bogus&dir=up&gender=x&raceWithinDays=45&trustBand=elite&hasOpenAuctions=false',
+          'division=NOPE&sort=bogus&dir=up&gender=x&raceWithinDays=45&trustBand=elite&country=XX&hasOpenAuctions=false',
         ),
       );
 
@@ -222,6 +223,7 @@ describe('buildSearchHref sort default', () => {
       gender: 'women' as const,
       raceWithinDays: 90 as const,
       trustBand: 'building' as const,
+      country: 'ES' as const,
       sort: 'soonest' as const,
       dir: 'desc' as const,
       cursor: 'abc',
@@ -230,6 +232,18 @@ describe('buildSearchHref sort default', () => {
     const parsed = parseSearchParams(new URL(href, 'http://x').searchParams);
 
     expect(parsed).toEqual(params);
+  });
+});
+
+describe('country', () => {
+  it('is included when building a href', () => {
+    expect(buildSearchHref(DEFAULT_PARAMS, { country: 'FR' })).toBe('/athletes?country=FR');
+  });
+
+  describe('when null', () => {
+    it('is omitted from the href', () => {
+      expect(buildSearchHref({ ...DEFAULT_PARAMS, country: 'FR' }, { country: null })).toBe('/athletes');
+    });
   });
 });
 
@@ -245,6 +259,7 @@ describe('hasActiveFilters', () => {
     { raceWithinDays: 30 as const },
     { trustBand: 'low' as const },
     { hasOpenAuctions: true },
+    { country: 'ES' as const },
   ])('is true for %o', (patch) => {
     expect(hasActiveFilters({ ...DEFAULT_PARAMS, ...patch })).toBe(true);
   });

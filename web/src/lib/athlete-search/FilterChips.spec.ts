@@ -105,6 +105,31 @@ describe('FilterChips', () => {
     });
   });
 
+  describe('when a country is active', () => {
+    beforeEach(() => {
+      render(FilterChips, { params: { ...DEFAULT_PARAMS, q: 'sam', country: 'ES' } });
+    });
+
+    it('shows a chip with flag code that removes only the country', () => {
+      const chip = screen.getByRole('link', { name: 'Remove country filter: Spain' });
+
+      expect(chip).toHaveTextContent('ES');
+      expect(chip).toHaveAttribute('href', '/athletes?q=sam');
+    });
+
+    it('offers clear filters', () => {
+      expect(screen.getByRole('link', { name: 'Clear filters' })).toHaveAttribute('href', '/athletes?q=sam');
+    });
+  });
+
+  describe('when no country is active', () => {
+    it('shows no country chip', () => {
+      render(FilterChips, { params: DEFAULT_PARAMS });
+
+      expect(screen.queryByRole('link', { name: /country filter/ })).toBeNull();
+    });
+  });
+
   describe('when gender and race window are active', () => {
     beforeEach(() => {
       render(FilterChips, { params: { ...DEFAULT_PARAMS, gender: 'men', raceWithinDays: 90 } });

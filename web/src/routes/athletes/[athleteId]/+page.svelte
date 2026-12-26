@@ -49,7 +49,7 @@
   </div>
 
   <div class="flex flex-col">
-    <ProfileHeader displayName={data.displayName} />
+    <ProfileHeader displayName={data.displayName} country={data.country} />
     <ProfileStats
       cents={data.lifetimeSponsorshipCents}
       racesListed={data.entries.length}

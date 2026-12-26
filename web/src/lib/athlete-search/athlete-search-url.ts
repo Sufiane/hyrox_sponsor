@@ -8,6 +8,8 @@ import {
   RACE_DIVISIONS,
   defaultDirFor,
 } from '@hyrox-sponsor/shared/athlete-search';
+import { isCountryCode } from '@hyrox-sponsor/shared/country';
+import type { CountryCodeValue } from '@hyrox-sponsor/shared/country';
 import type {
   AthleteSearchBand,
   AthleteSearchGender,
@@ -46,6 +48,12 @@ function asRaceWithinDays(value: string | null): AthleteSearchRaceWithinDays | n
   return ATHLETE_SEARCH_RACE_WITHIN_DAYS.find((days) => String(days) === value) ?? null;
 }
 
+function asCountry(value: string | null): CountryCodeValue | null {
+  const code = value?.toUpperCase() ?? '';
+
+  return isCountryCode(code) ? code : null;
+}
+
 function boundedOrNull(value: string | null, maxLength: number): string | null {
   if (value == null || value === '' || value.length > maxLength) {
     return null;
@@ -73,6 +81,7 @@ export function parseSearchParams(search: URLSearchParams): AthleteSearchParams 
     gender: asGender(search.get('gender')),
     raceWithinDays: asRaceWithinDays(search.get('raceWithinDays')),
     trustBand: asTrustBand(search.get('trustBand')),
+    country: asCountry(search.get('country')),
     sort,
     dir,
     cursor: boundedOrNull(search.get('cursor'), MAX_CURSOR_LENGTH),
@@ -86,6 +95,7 @@ export function hasActiveFilters(params: AthleteSearchParams): boolean {
     params.gender != null ||
     params.raceWithinDays != null ||
     params.trustBand != null ||
+    params.country != null ||
     params.hasOpenAuctions
   );
 }
@@ -133,6 +143,10 @@ export function buildSearchHref(params: AthleteSearchParams, patch: Partial<Athl
 
   if (next.trustBand != null) {
     query.set('trustBand', next.trustBand);
+  }
+
+  if (next.country != null) {
+    query.set('country', next.country);
   }
 
   if (next.sort !== DEFAULT_SORT) {

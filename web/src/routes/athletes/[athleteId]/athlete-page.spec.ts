@@ -11,6 +11,7 @@ vi.mock('$app/state', () => ({
 
 const DATA: AthleteProfile = {
   displayName: 'Sam K.',
+  country: 'ES',
   trust: { score: 65, band: 'good' },
   lifetimeSponsorshipCents: 1_250_000,
   entriesTruncated: false,
@@ -34,6 +35,10 @@ describe('athlete public profile page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Sam K.' })).toBeInTheDocument();
     expect(screen.getByText('$12,500')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Race history' })).toBeInTheDocument();
+  });
+
+  it('shows the country in the header', () => {
+    expect(screen.getByText('ES')).toBeInTheDocument();
   });
 
   it('shows the trust score as a meter', () => {

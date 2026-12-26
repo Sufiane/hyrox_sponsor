@@ -19,6 +19,7 @@ export interface ProfileEntry {
 
 export interface AthleteProfile {
   displayName: string;
+  country: string | null;
   trust: { score: number; band: TrustBand };
   lifetimeSponsorshipCents: number;
   entriesTruncated: boolean;
@@ -67,6 +68,7 @@ function isProfile(value: unknown): value is AthleteProfile {
   return (
     isRecord(value) &&
     typeof value.displayName === 'string' &&
+    (value.country === null || typeof value.country === 'string') &&
     isTrust(value.trust) &&
     typeof value.lifetimeSponsorshipCents === 'number' &&
     typeof value.entriesTruncated === 'boolean' &&
