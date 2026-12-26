@@ -1,8 +1,8 @@
-export const ATHLETE_SEARCH_SORTS = ['name', 'sponsored', 'soonest'] as const;
+export const ATHLETE_SEARCH_SORTS = ['name', 'sponsored', 'soonest', 'trust', 'finish'] as const;
 export type AthleteSearchSort = (typeof ATHLETE_SEARCH_SORTS)[number];
 
-export const ATHLETE_SEARCH_ORDERS = ['asc', 'desc'] as const;
-export type AthleteSearchOrder = (typeof ATHLETE_SEARCH_ORDERS)[number];
+export const ATHLETE_SEARCH_DIRS = ['asc', 'desc'] as const;
+export type AthleteSearchDir = (typeof ATHLETE_SEARCH_DIRS)[number];
 
 export const ATHLETE_SEARCH_GENDERS = ['men', 'women', 'mixed'] as const;
 export type AthleteSearchGender = (typeof ATHLETE_SEARCH_GENDERS)[number];
@@ -10,8 +10,8 @@ export type AthleteSearchGender = (typeof ATHLETE_SEARCH_GENDERS)[number];
 export const ATHLETE_SEARCH_RACE_WITHIN_DAYS = [30, 90] as const;
 export type AthleteSearchRaceWithinDays = (typeof ATHLETE_SEARCH_RACE_WITHIN_DAYS)[number];
 
-export function defaultOrderFor(sort: AthleteSearchSort): AthleteSearchOrder {
-  if (sort === 'sponsored') {
+export function defaultDirFor(sort: AthleteSearchSort): AthleteSearchDir {
+  if (sort === 'sponsored' || sort === 'trust') {
     return 'desc';
   }
 
