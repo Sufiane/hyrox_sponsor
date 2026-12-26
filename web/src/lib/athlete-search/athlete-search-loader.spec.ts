@@ -43,6 +43,26 @@ describe('loadAthleteSearch', () => {
     });
   });
 
+  describe('when the url asks for finish sort without a race', () => {
+    it('drops the sort before calling the api', async () => {
+      const api = apiReturning({ ok: true, value: athletePage() });
+
+      await loadAthleteSearch(api, NO_RACES, new URLSearchParams('sort=finish'));
+
+      expect(api.search).toHaveBeenCalledWith(expect.objectContaining({ sort: 'name', dir: 'asc', raceId: null }));
+    });
+  });
+
+  describe('when the url asks for finish sort with a race', () => {
+    it('sends it through', async () => {
+      const api = apiReturning({ ok: true, value: athletePage() });
+
+      await loadAthleteSearch(api, NO_RACES, new URLSearchParams('sort=finish&raceId=r1'));
+
+      expect(api.search).toHaveBeenCalledWith(expect.objectContaining({ sort: 'finish', raceId: 'r1' }));
+    });
+  });
+
   describe.each([
     [429, 'rate_limited'],
     [400, 'invalid'],

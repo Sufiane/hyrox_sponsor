@@ -1,15 +1,15 @@
 import {
   ATHLETE_SEARCH_GENDERS,
-  ATHLETE_SEARCH_ORDERS,
+  ATHLETE_SEARCH_DIRS,
   ATHLETE_SEARCH_QUERY_MAX_LENGTH,
   ATHLETE_SEARCH_RACE_WITHIN_DAYS,
   ATHLETE_SEARCH_SORTS,
   RACE_DIVISIONS,
-  defaultOrderFor,
+  defaultDirFor,
 } from '@hyrox-sponsor/shared/athlete-search';
 import type {
   AthleteSearchGender,
-  AthleteSearchOrder,
+  AthleteSearchDir,
   AthleteSearchRaceWithinDays,
   AthleteSearchSort,
   RaceDivisionCode,
@@ -28,8 +28,8 @@ function asSort(value: string | null): AthleteSearchSort {
   return ATHLETE_SEARCH_SORTS.find((sort) => sort === value) ?? DEFAULT_SORT;
 }
 
-function asOrder(value: string | null, sort: AthleteSearchSort): AthleteSearchOrder {
-  return ATHLETE_SEARCH_ORDERS.find((order) => order === value) ?? defaultOrderFor(sort);
+function asDir(value: string | null, sort: AthleteSearchSort): AthleteSearchDir {
+  return ATHLETE_SEARCH_DIRS.find((dir) => dir === value) ?? defaultDirFor(sort);
 }
 
 function asGender(value: string | null): AthleteSearchGender | null {
@@ -48,19 +48,26 @@ function boundedOrNull(value: string | null, maxLength: number): string | null {
   return value;
 }
 
+function withRaceGuard(sort: AthleteSearchSort, raceId: string | null): AthleteSearchSort {
+  return sort === 'finish' && raceId == null ? DEFAULT_SORT : sort;
+}
+
 export function parseSearchParams(search: URLSearchParams): AthleteSearchParams {
   const hasOpen = search.get('hasOpenAuctions');
-  const sort = asSort(search.get('sort'));
+  const raceId = boundedOrNull(search.get('raceId'), MAX_RACE_ID_LENGTH);
+  const requestedSort = asSort(search.get('sort'));
+  const sort = withRaceGuard(requestedSort, raceId);
+  const dir = sort === requestedSort ? asDir(search.get('dir'), sort) : defaultDirFor(sort);
 
   return {
     q: (search.get('q') ?? '').trim().slice(0, ATHLETE_SEARCH_QUERY_MAX_LENGTH),
-    raceId: boundedOrNull(search.get('raceId'), MAX_RACE_ID_LENGTH),
+    raceId,
     division: asDivision(search.get('division')),
     hasOpenAuctions: hasOpen === '1' || hasOpen === 'true',
     gender: asGender(search.get('gender')),
     raceWithinDays: asRaceWithinDays(search.get('raceWithinDays')),
     sort,
-    order: asOrder(search.get('order'), sort),
+    dir,
     cursor: boundedOrNull(search.get('cursor'), MAX_CURSOR_LENGTH),
   };
 }
@@ -82,8 +89,12 @@ export function buildSearchHref(params: AthleteSearchParams, patch: Partial<Athl
     next.cursor = null;
   }
 
-  if ('sort' in patch && !('order' in patch)) {
-    next.order = defaultOrderFor(next.sort);
+  const sortBefore = next.sort;
+
+  next.sort = withRaceGuard(next.sort, next.raceId);
+
+  if (('sort' in patch || next.sort !== sortBefore) && !('dir' in patch)) {
+    next.dir = defaultDirFor(next.sort);
   }
 
   const query = new URLSearchParams();
@@ -116,8 +127,8 @@ export function buildSearchHref(params: AthleteSearchParams, patch: Partial<Athl
     query.set('sort', next.sort);
   }
 
-  if (next.order !== defaultOrderFor(next.sort)) {
-    query.set('order', next.order);
+  if (next.dir !== defaultDirFor(next.sort)) {
+    query.set('dir', next.dir);
   }
 
   if (next.cursor != null) {
