@@ -28,14 +28,29 @@ describe('SearchBox', () => {
 
     it('carries active filters as hidden inputs', () => {
       render(SearchBox, {
-        params: { ...DEFAULT_PARAMS, division: 'RELAY_MEN', raceId: 'r1', hasOpenAuctions: true },
+        params: {
+          ...DEFAULT_PARAMS,
+          division: 'RELAY_MEN',
+          raceId: 'r1',
+          hasOpenAuctions: true,
+          gender: 'men',
+          raceWithinDays: 30,
+          order: 'desc',
+        },
       });
 
       const names = Array.from(document.querySelectorAll('input[type="hidden"]')).map(
         (input) => `${input.getAttribute('name')}=${input.getAttribute('value')}`,
       );
 
-      expect(names).toEqual(['division=RELAY_MEN', 'raceId=r1', 'hasOpenAuctions=1']);
+      expect(names).toEqual([
+        'division=RELAY_MEN',
+        'raceId=r1',
+        'hasOpenAuctions=1',
+        'gender=men',
+        'raceWithinDays=30',
+        'order=desc',
+      ]);
     });
   });
 
@@ -100,6 +115,38 @@ describe('SearchBox', () => {
       await userEvent.selectOptions(screen.getByLabelText('Sort by'), 'sponsored');
 
       expect(goto).toHaveBeenCalledWith('/athletes?q=sam&sort=sponsored', expect.objectContaining({ reset: false }));
+    });
+  });
+
+  describe('sort options', () => {
+    it('offers Soonest race', () => {
+      render(SearchBox, { params: DEFAULT_PARAMS });
+
+      expect(screen.getByRole('option', { name: 'Soonest race' })).toHaveValue('soonest');
+    });
+  });
+
+  describe('order toggle', () => {
+    describe('when the order is ascending', () => {
+      it('links to descending and drops the cursor', () => {
+        render(SearchBox, { params: { ...DEFAULT_PARAMS, q: 'sam', cursor: 'abc' } });
+
+        expect(screen.getByRole('link', { name: 'Ascending order, switch to descending' })).toHaveAttribute(
+          'href',
+          '/athletes?q=sam&order=desc',
+        );
+      });
+    });
+
+    describe('when sort is sponsored with its default descending order', () => {
+      it('links to ascending', () => {
+        render(SearchBox, { params: { ...DEFAULT_PARAMS, sort: 'sponsored', order: 'desc' } });
+
+        expect(screen.getByRole('link', { name: 'Descending order, switch to ascending' })).toHaveAttribute(
+          'href',
+          '/athletes?sort=sponsored&order=asc',
+        );
+      });
     });
   });
 });

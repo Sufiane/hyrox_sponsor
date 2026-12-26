@@ -1,8 +1,11 @@
-import { ATHLETE_SEARCH_SORTS } from '@hyrox-sponsor/shared/athlete-search';
+import { ATHLETE_SEARCH_SORTS, defaultOrderFor } from '@hyrox-sponsor/shared/athlete-search';
 import type {
   AthleteSearchBand,
+  AthleteSearchGender,
   AthleteSearchItem,
+  AthleteSearchOrder,
   AthleteSearchPage,
+  AthleteSearchRaceWithinDays,
   AthleteSearchSort,
   RaceDivisionCode,
 } from '@hyrox-sponsor/shared/athlete-search';
@@ -14,7 +17,10 @@ export interface AthleteSearchParams {
   raceId: string | null;
   division: RaceDivisionCode | null;
   hasOpenAuctions: boolean;
+  gender: AthleteSearchGender | null;
+  raceWithinDays: AthleteSearchRaceWithinDays | null;
   sort: AthleteSearchSort;
+  order: AthleteSearchOrder;
   cursor: string | null;
 }
 
@@ -81,8 +87,20 @@ function toQueryString(params: AthleteSearchParams): string {
     query.set('hasOpenAuctions', 'true');
   }
 
+  if (params.gender != null) {
+    query.set('gender', params.gender);
+  }
+
+  if (params.raceWithinDays != null) {
+    query.set('raceWithinDays', String(params.raceWithinDays));
+  }
+
   if (params.sort !== DEFAULT_SORT) {
     query.set('sort', params.sort);
+  }
+
+  if (params.order !== defaultOrderFor(params.sort)) {
+    query.set('order', params.order);
   }
 
   if (params.cursor != null) {
