@@ -10,7 +10,7 @@ Related: HYR-20 (`docs/specs/2026-12-13-hyr-20-public-athlete-profile-design.md`
 
 Sponsors and bidders can FIND athletes. Today a sponsor needs a direct profile link or has to browse race leaderboards (which carry no athlete ids by HYR-21 decision). This adds a public, unauthenticated, rate-limited search over the same population the public profile already shows, and a web page `/athletes` to use it, with a quick-search box on the home page.
 
-Out of scope (follow-ups, section 11): trust-score sort, "soonest race" sort, race picker UI, country filter, accent-insensitive or fuzzy matching (`pg_trgm`), athlete opt-out, sitemap or SEO indexing, search analytics, saved searches.
+Out of scope (follow-ups, section 11): trust-score sort (and trust band filter), race picker UI, country filter, accent-insensitive or fuzzy matching (`pg_trgm`), athlete opt-out, sitemap or SEO indexing, search analytics, saved searches.
 
 ## 2. Existing pieces (verified in the repo)
 
@@ -45,6 +45,8 @@ Out of scope (follow-ups, section 11): trust-score sort, "soonest race" sort, ra
 | D16 | Web is URL-driven: `/athletes?q=&division=&hasOpenAuctions=1&sort=&raceId=&cursor=`. SSR `load` calls the API. A real `<form method="GET">` makes it work without JS; with JS the input debounces (350 ms) into `goto(..., { replaceState, keepFocus, noScroll })`. Page is `noindex`. | Shareable, back-button-safe, testable, zero client state store. `noindex` matches the profile (HYR-20 D10) until the ToS public-display copy ships. |
 | D17 | Web error handling does NOT use SvelteKit `error()` for search failures. The loader returns a discriminated `status` (`ok`, `rate_limited`, `invalid`, `unavailable`) so the search box and filters stay on screen. | A failed search should not replace the page with an error screen and lose the user's query. |
 
+| D17 | Extension (owner decisions): sort `soonest`, `order` param, `gender` and `raceWithinDays` filters; cuid athlete ids stay public. `soonest` key = athlete's nearest `raceDate >= now` among ALL their verified entries (not only entries matching the filters); athletes with no upcoming verified race are always last in both directions. Tie-break `id` follows the chosen direction. Cursor encodes `{ sort, order, value, id }` where `value` is the ISO date string or `null` (the no-race group) for `soonest`; a cursor whose sort or resolved order differs from the request is `400 cursor_invalid`. No trust sort, trust band or country filter (F2, F5). | Prisma cannot `orderBy` a relation `MIN()` aggregate, so `soonest` uses a `$queryRaw` that returns the ordered, filtered page of ids with a keyset (`ORDER BY (next_race IS NULL), next_race dir, id dir`; keyset is `next_race op D OR (next_race = D AND id op I) OR next_race IS NULL`, and `next_race IS NULL AND id op I` inside the null group), then a `findMany` by those ids hydrates the same select as the other sorts and is reordered in memory. Raw SQL stays inside `athlete-search.db.ts` (the only ORM importer, hexagonal split intact); every value is a bound parameter (`Prisma.sql`), `ASC`/`DESC` come from a two-literal switch, never from input. Alternative rejected: loading all filtered ids through Prisma and sorting in memory (unbounded). Name/sponsored sorts keep the plain Prisma `findMany` keyset. Cost: the raw filter SQL mirrors `athlete-search-where.ts`; the int spec asserts both paths agree on the filters. |
+
 ## 4. API contract (pinned; backend and web build against this)
 
 `GET /public/athletes`
@@ -57,7 +59,10 @@ Query (all optional):
 | `raceId` | string | non-empty, max 64 (existing id rule) |
 | `division` | enum | one of the 12 `RaceDivisionCode` values |
 | `hasOpenAuctions` | `"true"` | only the literal `true` is accepted; omit for no filter. `false` is 400 (no tri-state) |
-| `sort` | enum | `name` (default) or `sponsored` |
+| `sort` | enum | `name` (default), `sponsored` or `soonest` |
+| `order` | enum | `asc` or `desc`. Omitted defaults: `name` asc, `sponsored` desc, `soonest` asc (`defaultOrderFor(sort)` in shared) |
+| `gender` | enum | `men`, `women`, `mixed`; derived from the division suffix `_MEN` / `_WOMEN` / `_MIXED`; same verified entry as race, division and open filters; ANDed with `division` when both are given |
+| `raceWithinDays` | `30` or `90` | only these literals; the same verified entry must have `raceDate` between now and now + N days |
 | `limit` | int | 1-50, default 20 |
 | `cursor` | string | max 200, opaque |
 
@@ -82,7 +87,7 @@ Query (all optional):
 `nextCursor` is `null` on the last page. `items` may be empty (not an error).
 
 Errors (repo domain-error shape `{ "message": "<code>" }`, plus the Nest validation 400 shape for DTO failures):
-- 400 `cursor_invalid`, 400 `search_query_invalid`, 400 validation failures for `division`, `sort`, `limit`, `hasOpenAuctions`, `raceId`.
+- 400 `cursor_invalid`, 400 `search_query_invalid`, 400 validation failures for `division`, `sort`, `order`, `gender`, `raceWithinDays`, `limit`, `hasOpenAuctions`, `raceId`.
 - 429 throttled.
 - Forbidden key regex for the contract test: `email|bib|photo|proof|password|stripe|strike|ban|reason|isAdult|reviewed|payout|connect|document` (same family as the profile contract spec). Exact key sets: top `items,nextCursor`; item `displayName,hasOpenAuctions,id,lifetimeSponsorshipCents,trust,upcomingRaceCount`; trust `band,score`.
 
@@ -164,8 +169,8 @@ Parallelism: after S0, C1 and B1 start together; B2 and W1 start after C1 and ru
 ## 11. Follow-up tickets (not slices)
 
 - F1 `pg_trgm` / functional index when athlete volume warrants it; accent-insensitive search (`unaccent`).
-- F2 Trust sort (stored score or raw SQL keyset).
-- F3 "Soonest upcoming race" sort.
+- F2 Trust sort and trust band filter. Deferred in the HYR-89 extension: trust is computed from counts at read time (`TrustScoreService`), so ordering or paging by it needs a stored, indexed score maintained when signals change. Its own design.
+- F3 (done in the HYR-89 extension, see D17) "Soonest upcoming race" sort.
 - F4 Race picker and date-window filter in the web UI.
 - F5 Country / nationality field on athlete (data model) then `country` filter.
 - F6 Link athletes from race leaderboards and results pages, and a "Find athletes" link on `/results`.
