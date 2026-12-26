@@ -46,6 +46,7 @@ describe('public athlete search contract', () => {
           lifetimeSponsorshipCents: cents(1_250_000),
           upcomingRaceCount: 2,
           hasOpenAuctions: true,
+          nextRaceDate: null,
         },
       ]);
       trust.getPublicForAthletes.mockResolvedValue(

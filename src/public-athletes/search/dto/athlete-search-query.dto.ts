@@ -1,9 +1,15 @@
 import {
   ATHLETE_SEARCH_QUERY_MAX_LENGTH,
+  ATHLETE_SEARCH_GENDERS,
+  ATHLETE_SEARCH_ORDERS,
+  ATHLETE_SEARCH_RACE_WITHIN_DAYS,
   ATHLETE_SEARCH_SORTS,
   DEFAULT_ATHLETE_SEARCH_LIMIT,
   MAX_ATHLETE_SEARCH_LIMIT,
   RACE_DIVISIONS,
+  type AthleteSearchGender,
+  type AthleteSearchOrder,
+  type AthleteSearchRaceWithinDays,
   type AthleteSearchSort,
   type RaceDivisionCode,
 } from '@hyrox-sponsor/shared/athlete-search';
@@ -29,6 +35,15 @@ export class AthleteSearchQueryDto {
   division?: RaceDivisionCode;
 
   @IsOptional()
+  @IsIn(ATHLETE_SEARCH_GENDERS)
+  gender?: AthleteSearchGender;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsIn(ATHLETE_SEARCH_RACE_WITHIN_DAYS)
+  raceWithinDays?: AthleteSearchRaceWithinDays;
+
+  @IsOptional()
   @Transform(({ value }: { value: unknown }) => (value === 'true' ? true : value))
   @Equals(true)
   hasOpenAuctions?: true;
@@ -36,6 +51,10 @@ export class AthleteSearchQueryDto {
   @IsOptional()
   @IsIn(ATHLETE_SEARCH_SORTS)
   sort: AthleteSearchSort = 'name';
+
+  @IsOptional()
+  @IsIn(ATHLETE_SEARCH_ORDERS)
+  order?: AthleteSearchOrder;
 
   @IsOptional()
   @Type(() => Number)

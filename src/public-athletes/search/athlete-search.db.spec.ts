@@ -7,8 +7,16 @@ import { athleteSearchWhere, type SearchFilters } from './athlete-search-where';
 
 describe('AthleteSearchDb', () => {
   const now = new Date('2026-12-25T10:00:00Z');
-  const filters: SearchFilters = { term: null, raceId: null, division: null, openOnly: false, now };
-  const query: SearchQuery = { filters, after: null, sort: 'name', take: 21 };
+  const filters: SearchFilters = {
+    term: null,
+    raceId: null,
+    division: null,
+    gender: null,
+    raceWithinDays: null,
+    openOnly: false,
+    now,
+  };
+  const query: SearchQuery = { filters, after: null, sort: 'name', order: 'asc', take: 21 };
   let prisma: DeepMockProxy<PrismaService>;
   let db: AthleteSearchDb;
 
@@ -28,19 +36,29 @@ describe('AthleteSearchDb', () => {
     });
   });
 
-  describe('when the sort is sponsored', () => {
-    it('orders by lifetime sponsorship descending then id', async () => {
-      await db.searchAthletes({ ...query, sort: 'sponsored' });
+  describe('when the order is descending', () => {
+    it('reverses name and id', async () => {
+      await db.searchAthletes({ ...query, order: 'desc' });
 
       expect(prisma.athlete.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ orderBy: [{ lifetimeSponsorshipCents: 'desc' }, { id: 'asc' }] }),
+        expect.objectContaining({ orderBy: [{ name: 'desc' }, { id: 'desc' }] }),
+      );
+    });
+  });
+
+  describe('when the sort is sponsored', () => {
+    it('orders by lifetime sponsorship then id in the requested direction', async () => {
+      await db.searchAthletes({ ...query, sort: 'sponsored', order: 'desc' });
+
+      expect(prisma.athlete.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ orderBy: [{ lifetimeSponsorshipCents: 'desc' }, { id: 'desc' }] }),
       );
     });
   });
 
   describe('when searching', () => {
     it('passes take and the built where clause', async () => {
-      const after = { sort: 'name' as const, value: 'Sam', id: 'a1' as AthleteId };
+      const after = { sort: 'name' as const, order: 'asc' as const, value: 'Sam', id: 'a1' as AthleteId };
 
       await db.searchAthletes({ ...query, after });
 
@@ -90,8 +108,16 @@ describe('AthleteSearchDb', () => {
           lifetimeSponsorshipCents: 1_250_000,
           upcomingRaceCount: 2,
           hasOpenAuctions: true,
+          nextRaceDate: null,
         },
-        { id: 'a2', name: 'Jo Lee', lifetimeSponsorshipCents: 0, upcomingRaceCount: 0, hasOpenAuctions: false },
+        {
+          id: 'a2',
+          name: 'Jo Lee',
+          lifetimeSponsorshipCents: 0,
+          upcomingRaceCount: 0,
+          hasOpenAuctions: false,
+          nextRaceDate: null,
+        },
       ]);
     });
   });

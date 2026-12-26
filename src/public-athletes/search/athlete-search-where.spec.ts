@@ -1,10 +1,18 @@
 import type { AthleteId, RaceId } from '../../common/ids';
 import { PUBLIC_ENTRY_BASE } from '../../public-results/public-entry-where';
-import { athleteSearchWhere, type SearchFilters } from './athlete-search-where';
+import { athleteSearchWhere, divisionsForGender, type SearchFilters } from './athlete-search-where';
 
 describe('athleteSearchWhere', () => {
   const now = new Date('2026-12-25T10:00:00Z');
-  const base: SearchFilters = { term: null, raceId: null, division: null, openOnly: false, now };
+  const base: SearchFilters = {
+    term: null,
+    raceId: null,
+    division: null,
+    gender: null,
+    raceWithinDays: null,
+    openOnly: false,
+    now,
+  };
 
   describe('when no filter is set', () => {
     it('requires an unbanned athlete with a public entry', () => {
@@ -64,7 +72,7 @@ describe('athleteSearchWhere', () => {
 
   describe('when a name cursor is given', () => {
     it('continues after the name and id', () => {
-      const where = athleteSearchWhere(base, { sort: 'name', value: 'Sam Kay', id: 'a1' as AthleteId });
+      const where = athleteSearchWhere(base, { sort: 'name', order: 'asc', value: 'Sam Kay', id: 'a1' as AthleteId });
 
       expect(where.AND).toContainEqual({
         OR: [{ name: { gt: 'Sam Kay' } }, { AND: [{ name: 'Sam Kay' }, { id: { gt: 'a1' } }] }],
@@ -74,13 +82,82 @@ describe('athleteSearchWhere', () => {
 
   describe('when a sponsored cursor is given', () => {
     it('continues below the amount then by id', () => {
-      const where = athleteSearchWhere(base, { sort: 'sponsored', value: 5_000, id: 'a1' as AthleteId });
+      const where = athleteSearchWhere(base, { sort: 'sponsored', order: 'desc', value: 5_000, id: 'a1' as AthleteId });
 
       expect(where.AND).toContainEqual({
         OR: [
           { lifetimeSponsorshipCents: { lt: 5_000 } },
+          { AND: [{ lifetimeSponsorshipCents: 5_000 }, { id: { lt: 'a1' } }] },
+        ],
+      });
+    });
+  });
+
+  describe('when a descending name cursor is given', () => {
+    it('continues below the name and id', () => {
+      const where = athleteSearchWhere(base, { sort: 'name', order: 'desc', value: 'Sam Kay', id: 'a1' as AthleteId });
+
+      expect(where.AND).toContainEqual({
+        OR: [{ name: { lt: 'Sam Kay' } }, { AND: [{ name: 'Sam Kay' }, { id: { lt: 'a1' } }] }],
+      });
+    });
+  });
+
+  describe('when an ascending sponsored cursor is given', () => {
+    it('continues above the amount then by id', () => {
+      const where = athleteSearchWhere(base, { sort: 'sponsored', order: 'asc', value: 5_000, id: 'a1' as AthleteId });
+
+      expect(where.AND).toContainEqual({
+        OR: [
+          { lifetimeSponsorshipCents: { gt: 5_000 } },
           { AND: [{ lifetimeSponsorshipCents: 5_000 }, { id: { gt: 'a1' } }] },
         ],
+      });
+    });
+  });
+
+  describe('when a soonest cursor is given', () => {
+    it('adds no clause because soonest is keyset-paged in raw sql', () => {
+      const where = athleteSearchWhere(base, { sort: 'soonest', order: 'asc', value: null, id: 'a1' as AthleteId });
+
+      expect(where.AND).toHaveLength(2);
+    });
+  });
+
+  describe('when gender is set', () => {
+    it.each([
+      ['men', ['SINGLE_OPEN_MEN', 'SINGLE_PRO_MEN', 'DOUBLES_OPEN_MEN', 'DOUBLES_PRO_MEN', 'RELAY_MEN']],
+      ['women', ['SINGLE_OPEN_WOMEN', 'SINGLE_PRO_WOMEN', 'DOUBLES_OPEN_WOMEN', 'DOUBLES_PRO_WOMEN', 'RELAY_WOMEN']],
+      ['mixed', ['DOUBLES_OPEN_MIXED', 'RELAY_MIXED']],
+    ] as const)('maps %s to its divisions on the same entry', (gender, divisions) => {
+      expect(divisionsForGender(gender)).toEqual(divisions);
+
+      const where = athleteSearchWhere({ ...base, gender }, null);
+
+      expect(where.AND).toContainEqual({
+        raceEntries: { some: { ...PUBLIC_ENTRY_BASE, AND: [{ division: { in: divisions } }] } },
+      });
+    });
+
+    it('keeps an explicit division alongside the gender', () => {
+      const where = athleteSearchWhere({ ...base, gender: 'men', division: 'RELAY_MEN' }, null);
+
+      expect(where.AND).toContainEqual({
+        raceEntries: {
+          some: { ...PUBLIC_ENTRY_BASE, division: 'RELAY_MEN', AND: [{ division: { in: divisionsForGender('men') } }] },
+        },
+      });
+    });
+  });
+
+  describe('when raceWithinDays is set', () => {
+    it('bounds the entry race date between now and now plus the days', () => {
+      const where = athleteSearchWhere({ ...base, raceWithinDays: 30 }, null);
+
+      expect(where.AND).toContainEqual({
+        raceEntries: {
+          some: { ...PUBLIC_ENTRY_BASE, raceDate: { gte: now, lte: new Date('2027-01-24T10:00:00Z') } },
+        },
       });
     });
   });
