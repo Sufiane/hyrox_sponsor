@@ -11,7 +11,9 @@ describe('parseSearchParams', () => {
   describe('when values are valid', () => {
     it('keeps them', () => {
       const parsed = parseSearchParams(
-        new URLSearchParams('q=%20sam%20&division=RELAY_MIXED&hasOpenAuctions=1&sort=sponsored&raceId=r1&cursor=abc'),
+        new URLSearchParams(
+          'q=%20sam%20&division=RELAY_MIXED&hasOpenAuctions=1&sort=soonest&order=desc&gender=mixed&raceWithinDays=90&raceId=r1&cursor=abc',
+        ),
       );
 
       expect(parsed).toEqual({
@@ -19,7 +21,10 @@ describe('parseSearchParams', () => {
         raceId: 'r1',
         division: 'RELAY_MIXED',
         hasOpenAuctions: true,
-        sort: 'sponsored',
+        gender: 'mixed',
+        raceWithinDays: 90,
+        sort: 'soonest',
+        order: 'desc',
         cursor: 'abc',
       });
     });
@@ -30,8 +35,10 @@ describe('parseSearchParams', () => {
   });
 
   describe('when values are junk', () => {
-    it('drops unknown division and sort', () => {
-      const parsed = parseSearchParams(new URLSearchParams('division=NOPE&sort=trust&hasOpenAuctions=false'));
+    it('drops unknown division, sort, order, gender and window', () => {
+      const parsed = parseSearchParams(
+        new URLSearchParams('division=NOPE&sort=trust&order=up&gender=x&raceWithinDays=45&hasOpenAuctions=false'),
+      );
 
       expect(parsed).toEqual(DEFAULT_PARAMS);
     });
@@ -81,6 +88,51 @@ describe('buildSearchHref', () => {
     });
   });
 
+  describe('when order is omitted', () => {
+    it('defaults to the sort default', () => {
+      expect(parseSearchParams(new URLSearchParams('sort=sponsored')).order).toBe('desc');
+      expect(parseSearchParams(new URLSearchParams('sort=soonest')).order).toBe('asc');
+    });
+  });
+});
+
+describe('buildSearchHref ordering', () => {
+  describe('when order differs from the sort default', () => {
+    it('keeps it in the url', () => {
+      expect(buildSearchHref(DEFAULT_PARAMS, { order: 'desc' })).toBe('/athletes?order=desc');
+    });
+  });
+
+  describe('when order equals the sort default', () => {
+    it('omits it', () => {
+      expect(buildSearchHref({ ...DEFAULT_PARAMS, order: 'desc' }, { order: 'asc' })).toBe('/athletes');
+    });
+  });
+
+  describe('when the sort changes', () => {
+    it('resets the order to the new default', () => {
+      const href = buildSearchHref({ ...DEFAULT_PARAMS, order: 'desc' }, { sort: 'sponsored' });
+
+      expect(href).toBe('/athletes?sort=sponsored');
+    });
+  });
+
+  describe('when toggling the order on a paged result', () => {
+    it('clears the cursor', () => {
+      expect(buildSearchHref({ ...DEFAULT_PARAMS, cursor: 'abc' }, { order: 'desc' })).toBe('/athletes?order=desc');
+    });
+  });
+
+  describe('when setting gender and race window', () => {
+    it('adds them', () => {
+      expect(buildSearchHref(DEFAULT_PARAMS, { gender: 'men', raceWithinDays: 30 })).toBe(
+        '/athletes?gender=men&raceWithinDays=30',
+      );
+    });
+  });
+});
+
+describe('buildSearchHref sort default', () => {
   describe('when sort is the default', () => {
     it('omits it', () => {
       expect(buildSearchHref({ ...DEFAULT_PARAMS, sort: 'sponsored' }, { sort: 'name' })).toBe('/athletes');
@@ -93,7 +145,10 @@ describe('buildSearchHref', () => {
       raceId: 'r1',
       division: 'DOUBLES_PRO_MEN' as const,
       hasOpenAuctions: true,
-      sort: 'sponsored' as const,
+      gender: 'women' as const,
+      raceWithinDays: 90 as const,
+      sort: 'soonest' as const,
+      order: 'desc' as const,
       cursor: 'abc',
     };
     const href = buildSearchHref(params, { cursor: params.cursor });
@@ -108,10 +163,13 @@ describe('hasActiveFilters', () => {
     expect(hasActiveFilters({ ...DEFAULT_PARAMS, q: 'sam' })).toBe(false);
   });
 
-  it.each([{ raceId: 'r1' }, { division: 'RELAY_MEN' as const }, { hasOpenAuctions: true }])(
-    'is true for %o',
-    (patch) => {
-      expect(hasActiveFilters({ ...DEFAULT_PARAMS, ...patch })).toBe(true);
-    },
-  );
+  it.each([
+    { raceId: 'r1' },
+    { division: 'RELAY_MEN' as const },
+    { gender: 'men' as const },
+    { raceWithinDays: 30 as const },
+    { hasOpenAuctions: true },
+  ])('is true for %o', (patch) => {
+    expect(hasActiveFilters({ ...DEFAULT_PARAMS, ...patch })).toBe(true);
+  });
 });

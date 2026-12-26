@@ -32,7 +32,10 @@ describe('createAthleteSearchApi', () => {
         raceId: 'race_1',
         division: 'SINGLE_OPEN_MEN',
         hasOpenAuctions: true,
+        gender: 'women',
+        raceWithinDays: 30,
         sort: 'sponsored',
+        order: 'asc',
         cursor: 'abc',
       });
 
@@ -44,7 +47,10 @@ describe('createAthleteSearchApi', () => {
         raceId: 'race_1',
         division: 'SINGLE_OPEN_MEN',
         hasOpenAuctions: 'true',
+        gender: 'women',
+        raceWithinDays: '30',
         sort: 'sponsored',
+        order: 'asc',
         cursor: 'abc',
       });
     });
@@ -55,6 +61,14 @@ describe('createAthleteSearchApi', () => {
       await api().search(DEFAULT_PARAMS);
 
       expect(requestedUrl()).toBe('http://api.test/public/athletes');
+    });
+  });
+
+  describe('when the order is the default for the sort', () => {
+    it('omits order', async () => {
+      await api().search({ ...DEFAULT_PARAMS, sort: 'sponsored', order: 'desc' });
+
+      expect(new URL(requestedUrl()).searchParams.has('order')).toBe(false);
     });
   });
 

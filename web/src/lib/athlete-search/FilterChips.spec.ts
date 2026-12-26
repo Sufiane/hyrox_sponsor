@@ -8,9 +8,10 @@ describe('FilterChips', () => {
       render(FilterChips, { params: { ...DEFAULT_PARAMS, q: 'sam', cursor: 'abc' } });
     });
 
-    it('shows the open auctions chip and 12 division chips, none selected', () => {
-      expect(screen.getAllByRole('link')).toHaveLength(13);
-      expect(document.querySelector('[aria-current]')).toBeNull();
+    it('shows open auctions, 3 gender, 12 division and 3 window chips, none selected but Any time', () => {
+      expect(screen.getAllByRole('link')).toHaveLength(19);
+      expect(document.querySelectorAll('[aria-current]')).toHaveLength(1);
+      expect(screen.getByRole('link', { name: 'Any time' })).toHaveAttribute('aria-current', 'true');
     });
 
     it('builds chip hrefs that keep q and drop the cursor', () => {
@@ -21,6 +22,14 @@ describe('FilterChips', () => {
       expect(screen.getByRole('link', { name: 'Relay Mixed' })).toHaveAttribute(
         'href',
         '/athletes?q=sam&division=RELAY_MIXED',
+      );
+    });
+
+    it('builds gender and window hrefs', () => {
+      expect(screen.getByRole('link', { name: 'Women' })).toHaveAttribute('href', '/athletes?q=sam&gender=women');
+      expect(screen.getByRole('link', { name: 'Next 30 days' })).toHaveAttribute(
+        'href',
+        '/athletes?q=sam&raceWithinDays=30',
       );
     });
 
@@ -51,6 +60,27 @@ describe('FilterChips', () => {
 
     it('offers clear filters that keeps q', () => {
       expect(screen.getByRole('link', { name: 'Clear filters' })).toHaveAttribute('href', '/athletes?q=sam');
+    });
+  });
+
+  describe('when gender and race window are active', () => {
+    beforeEach(() => {
+      render(FilterChips, { params: { ...DEFAULT_PARAMS, gender: 'men', raceWithinDays: 90 } });
+    });
+
+    it('marks them current', () => {
+      expect(screen.getByRole('link', { name: 'Men' })).toHaveAttribute('aria-current', 'true');
+      expect(screen.getByRole('link', { name: 'Next 90 days' })).toHaveAttribute('aria-current', 'true');
+      expect(screen.getByRole('link', { name: 'Any time' })).not.toHaveAttribute('aria-current');
+    });
+
+    it('toggles gender off and Any time clears the window', () => {
+      expect(screen.getByRole('link', { name: 'Men' })).toHaveAttribute('href', '/athletes?raceWithinDays=90');
+      expect(screen.getByRole('link', { name: 'Any time' })).toHaveAttribute('href', '/athletes?gender=men');
+    });
+
+    it('clear filters drops both', () => {
+      expect(screen.getByRole('link', { name: 'Clear filters' })).toHaveAttribute('href', '/athletes');
     });
   });
 
