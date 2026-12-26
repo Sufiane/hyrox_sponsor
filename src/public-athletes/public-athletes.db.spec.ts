@@ -5,11 +5,17 @@ import { PublicAthletesDb } from './public-athletes.db';
 
 describe('PublicAthletesDb', () => {
   const id = athleteId('athlete-1');
+  const now = new Date('2026-12-01T00:00:00Z');
   let prisma: DeepMockProxy<PrismaService>;
   let db: PublicAthletesDb;
 
+  function raceRow(date: Date): object {
+    return { name: 'Hyrox Chicago', location: 'Chicago', date, timezone: 'America/Chicago' };
+  }
+
   function entryRow(overrides: Record<string, unknown> = {}): never {
     return {
+      id: 'entry-1',
       raceId: 'race-1',
       division: 'SINGLE_OPEN_MEN',
       race: {
@@ -35,11 +41,11 @@ describe('PublicAthletesDb', () => {
       });
 
       it('returns null', async () => {
-        await expect(db.findProfile(id, 51)).resolves.toBeNull();
+        await expect(db.findProfile(id, 51, now)).resolves.toBeNull();
       });
 
       it('does not query entries', async () => {
-        await db.findProfile(id, 51);
+        await db.findProfile(id, 51, now);
 
         expect(prisma.raceEntry.findMany).not.toHaveBeenCalled();
       });
@@ -55,11 +61,11 @@ describe('PublicAthletesDb', () => {
       });
 
       it('returns null', async () => {
-        await expect(db.findProfile(id, 51)).resolves.toBeNull();
+        await expect(db.findProfile(id, 51, now)).resolves.toBeNull();
       });
 
       it('does not query entries', async () => {
-        await db.findProfile(id, 51);
+        await db.findProfile(id, 51, now);
 
         expect(prisma.raceEntry.findMany).not.toHaveBeenCalled();
       });
@@ -78,7 +84,7 @@ describe('PublicAthletesDb', () => {
       });
 
       it('selects only the athlete fields it needs', async () => {
-        await db.findProfile(id, 51);
+        await db.findProfile(id, 51, now);
 
         expect(prisma.athlete.findUnique).toHaveBeenCalledWith({
           where: { id },
@@ -87,13 +93,14 @@ describe('PublicAthletesDb', () => {
       });
 
       it('queries verified entries of the athlete, newest first, with the limit', async () => {
-        await db.findProfile(id, 51);
+        await db.findProfile(id, 51, now);
 
         expect(prisma.raceEntry.findMany).toHaveBeenCalledWith({
           where: { verificationStatus: 'VERIFIED', athlete: { isBanned: false }, athleteId: id },
           orderBy: [{ race: { date: 'desc' } }, { id: 'desc' }],
           take: 51,
           select: {
+            id: true,
             raceId: true,
             division: true,
             race: { select: { name: true, location: true, date: true, timezone: true } },
@@ -103,12 +110,13 @@ describe('PublicAthletesDb', () => {
       });
 
       it('returns the name, total and mapped entries', async () => {
-        await expect(db.findProfile(id, 51)).resolves.toEqual({
+        await expect(db.findProfile(id, 51, now)).resolves.toEqual({
           name: 'Sam Kowalski',
           country: 'ES',
           lifetimeSponsorshipCents: 1_250_000,
           entries: [
             {
+              raceEntryId: 'entry-1',
               raceId: 'race-1',
               raceName: 'Hyrox Chicago',
               location: 'Chicago',
@@ -116,8 +124,80 @@ describe('PublicAthletesDb', () => {
               timezone: 'America/Chicago',
               division: 'SINGLE_OPEN_MEN',
               result: null,
+              auctions: null,
             },
           ],
+        });
+      });
+
+      describe('when an entry is upcoming', () => {
+        beforeEach(() => {
+          prisma.raceEntry.findMany.mockResolvedValue([
+            entryRow({ id: 'entry-up', race: raceRow(new Date('2027-01-01T10:00:00Z')) }),
+            entryRow({ id: 'entry-past' }),
+          ]);
+          prisma.auction.findMany.mockResolvedValue([
+            {
+              raceEntryId: 'entry-up',
+              zone: 'LEFT_PEC',
+              status: 'OPEN',
+              outcome: 'PENDING',
+              currentLeadingBidId: 'bid-1',
+            },
+            {
+              raceEntryId: 'entry-up',
+              zone: 'ASS',
+              status: 'SCHEDULED',
+              outcome: 'PENDING',
+              currentLeadingBidId: null,
+            },
+          ] as never);
+        });
+
+        it('queries auctions of upcoming entries only, selecting no bid or amount columns', async () => {
+          await db.findProfile(id, 51, now);
+
+          expect(prisma.auction.findMany).toHaveBeenCalledWith({
+            where: { raceEntryId: { in: ['entry-up'] } },
+            select: { raceEntryId: true, zone: true, status: true, outcome: true, currentLeadingBidId: true },
+          });
+        });
+
+        it('maps the leader to a boolean on upcoming entries and null on past ones', async () => {
+          const profile = await db.findProfile(id, 51, now);
+
+          expect(profile?.entries[0].auctions).toEqual([
+            { zone: 'LEFT_PEC', status: 'OPEN', outcome: 'PENDING', hasLeader: true },
+            { zone: 'ASS', status: 'SCHEDULED', outcome: 'PENDING', hasLeader: false },
+          ]);
+          expect(profile?.entries[1].auctions).toBeNull();
+        });
+
+        it('carries the entry id', async () => {
+          const profile = await db.findProfile(id, 51, now);
+
+          expect(profile?.entries.map((entry) => entry.raceEntryId)).toEqual(['entry-up', 'entry-past']);
+        });
+      });
+
+      describe('when no entry is upcoming', () => {
+        it('does not query auctions', async () => {
+          await db.findProfile(id, 51, now);
+
+          expect(prisma.auction.findMany).not.toHaveBeenCalled();
+        });
+      });
+
+      describe('when an entry races exactly now', () => {
+        beforeEach(() => {
+          prisma.raceEntry.findMany.mockResolvedValue([entryRow({ race: raceRow(now) })]);
+        });
+
+        it('is not upcoming', async () => {
+          const profile = await db.findProfile(id, 51, now);
+
+          expect(profile?.entries[0].auctions).toBeNull();
+          expect(prisma.auction.findMany).not.toHaveBeenCalled();
         });
       });
 
@@ -133,7 +213,7 @@ describe('PublicAthletesDb', () => {
         });
 
         it('hides the country', async () => {
-          const profile = await db.findProfile(id, 51);
+          const profile = await db.findProfile(id, 51, now);
 
           expect(profile?.country).toBeNull();
         });
@@ -147,7 +227,7 @@ describe('PublicAthletesDb', () => {
         });
 
         it('maps it as verified', async () => {
-          const profile = await db.findProfile(id, 51);
+          const profile = await db.findProfile(id, 51, now);
 
           expect(profile?.entries[0].result).toEqual({ finishTimeSeconds: 4_321, verified: true });
         });
@@ -161,7 +241,7 @@ describe('PublicAthletesDb', () => {
         });
 
         it('maps it as unverified', async () => {
-          const profile = await db.findProfile(id, 51);
+          const profile = await db.findProfile(id, 51, now);
 
           expect(profile?.entries[0].result).toEqual({ finishTimeSeconds: 4_321, verified: false });
         });
@@ -175,7 +255,7 @@ describe('PublicAthletesDb', () => {
         });
 
         it('maps it to no result', async () => {
-          const profile = await db.findProfile(id, 51);
+          const profile = await db.findProfile(id, 51, now);
 
           expect(profile?.entries[0].result).toBeNull();
         });

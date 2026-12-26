@@ -158,6 +158,7 @@ Athletes self-report a finish time with a clock photo and an optional proof link
 | `GET /public/races` | none | `limit`, `cursor`; races with a public result |
 | `GET /public/races/:raceId` | none | divisions with counts |
 | `GET /public/races/:raceId/results` | none | `division` required, `limit` (max 100), `offset` (max 10000) |
+| `GET /public/athletes/:athleteId` | none | public profile; each `entries[]` item has `zones`: `null` for races not in the future, else nine `{ zone, state }` items in `ZONE_ORDER` (`state` is `available`, `held` or `sponsored`, derived from the zone auction; no amounts, bids or bidder data) |
 
 Public routes send `Cache-Control: public, max-age=60` and never expose photo, proof link, ids, email or bib. Error codes: `race_entry_not_found`, `athlete_banned`, `race_not_finished`, `proof_photo_missing`, `proof_photo_too_large`, `proof_photo_type_unsupported`, `finish_time_out_of_range`, `seconds_invalid`, `proof_url_invalid`, `proof_url_host_not_allowed`, `result_state_changed`, `race_result_not_found`, `result_not_pending`, `result_changed`, `rejection_reason_required`, `race_not_found`, `cursor_invalid`.
 
@@ -396,14 +397,12 @@ The web app keeps the access token in memory only. The refresh token lives in an
 The repo is an npm workspace: the backend stays at the root, with two packages beside it.
 
 - `shared/` (`@hyrox-sponsor/shared`): framework-free zone model. `body-zone.ts` (`BODY_ZONES`, `BodyZone`), `body-zone-labels.ts`, `body-map-geometry.ts` (views, silhouette and region paths, `regionsForZone`). Import from the specific file, e.g. `@hyrox-sponsor/shared/body-zone`.
-- `web/`: SvelteKit + Tailwind + Vitest. Run `npm run -w web dev`, then open `/dev/body-map` for the harness. Checks: `npm run -w web check`, `npm run -w web test`, `npm run -w web build`. Shared: `npm run -w shared test`.
+- `web/`: SvelteKit + Tailwind + Vitest. Run `npm run -w web dev`, then open `/dev/body-zones` for the 3D spotlight harness and `/account/floor-prices` for the floor-price setup. Checks: `npm run -w web check`, `npm run -w web test`, `npm run -w web build`. Shared: `npm run -w shared test`.
 
-`web/src/lib/body-map/BodyMap.svelte` API (consumed by HYR-27):
+`web/src/lib/body-zones/BodyZoneSpotlight.svelte` (3D picker with SVG fallback and keyboard zone list):
 
-- `selected: BodyZone | null` (bindable), single selection; re-clicking keeps it selected.
-- `zoneStates?: Partial<Record<BodyZone, { badge?: string; disabled?: boolean }>>`
-- `disabled?: boolean` for the whole map.
-- `onselect(zone: BodyZone)` callback.
+- `zones?: SpotlightZone[]` with `availability: 'available' | 'held' | 'sponsored'`.
+- `selected: BodyZone | null` (bindable) and `onselect(zone | null)` callback.
 
 `LEFT_*` is the athlete's own left (viewer's right on the front view). The artwork is a placeholder: replace the path strings in `shared/src/body-map-geometry.ts` to swap it.
 

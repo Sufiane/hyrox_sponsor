@@ -3,10 +3,11 @@ import { type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import type { CountryCode } from '../common/country-code';
 import { NotFoundError } from '../common/domain-error';
-import { athleteId, type RaceId } from '../common/ids';
+import { athleteId, raceEntryId, type RaceId } from '../common/ids';
 import type { Cents } from '../common/money';
 import type { Seconds } from '../common/seconds';
 import type { TrustScore } from '../common/trust-score';
+import { ZONE_ORDER } from '../zones/zone-order';
 import { TrustScoreService } from '../trust/trust-score.service';
 import type { ProfileEntryRecord, ProfileRecord } from './public-athletes.db';
 import { PublicAthletesDb } from './public-athletes.db';
@@ -14,6 +15,7 @@ import { PublicAthletesService } from './public-athletes.service';
 
 function entry(index: number): ProfileEntryRecord {
   return {
+    raceEntryId: raceEntryId(`entry-${index}`),
     raceId: `race-${index}` as RaceId,
     raceName: `Race ${index}`,
     location: 'Chicago',
@@ -21,6 +23,7 @@ function entry(index: number): ProfileEntryRecord {
     timezone: 'America/Chicago',
     division: 'SINGLE_OPEN_MEN',
     result: { finishTimeSeconds: 4_321 as Seconds, verified: true },
+    auctions: null,
   };
 }
 
@@ -33,6 +36,8 @@ function record(entryCount: number): ProfileRecord {
   };
 }
 
+const NOW = new Date('2026-12-01T00:00:00Z');
+
 describe('PublicAthletesService', () => {
   const id = athleteId('athlete-1');
   let db: DeepMockProxy<PublicAthletesDb>;
@@ -44,11 +49,13 @@ describe('PublicAthletesService', () => {
     db = mockDeep<PublicAthletesDb>();
     trust = mockDeep<TrustScoreService>();
     service = new PublicAthletesService(db, trust);
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     trust.getPublicForAthlete.mockResolvedValue({ score: 65 as TrustScore, band: 'good' });
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -106,7 +113,7 @@ describe('PublicAthletesService', () => {
       it('asks the db for one more than the cap', async () => {
         await service.getProfile(id);
 
-        expect(db.findProfile).toHaveBeenCalledWith(id, 51);
+        expect(db.findProfile).toHaveBeenCalledWith(id, 51, NOW);
       });
     });
 
@@ -140,6 +147,51 @@ describe('PublicAthletesService', () => {
 
       it('returns null', async () => {
         await expect(service.getProfile(id)).resolves.toMatchObject({ country: null });
+      });
+    });
+
+    describe('when an entry is upcoming', () => {
+      beforeEach(() => {
+        const upcoming: ProfileEntryRecord = {
+          ...entry(0),
+          result: null,
+          auctions: [{ zone: 'RIGHT_PEC', status: 'OPEN', outcome: 'PENDING', hasLeader: true }],
+        };
+
+        db.findProfile.mockResolvedValue({ ...record(0), entries: [upcoming, entry(1)] });
+      });
+
+      it('returns nine ordered zones', async () => {
+        const profile = await service.getProfile(id);
+
+        expect(profile.entries[0].zones?.map((item) => item.zone)).toEqual([...ZONE_ORDER]);
+        expect(profile.entries[0].zones?.find((item) => item.zone === 'RIGHT_PEC')?.state).toBe('held');
+      });
+
+      it('strips the entry id and raw auction rows', async () => {
+        const profile = await service.getProfile(id);
+
+        expect(Object.keys(profile.entries[0])).not.toContain('raceEntryId');
+        expect(Object.keys(profile.entries[0])).not.toContain('auctions');
+      });
+
+      it('returns null zones for past entries', async () => {
+        const profile = await service.getProfile(id);
+
+        expect(profile.entries[1].zones).toBeNull();
+      });
+    });
+
+    describe('when an upcoming entry has no auction rows', () => {
+      beforeEach(() => {
+        db.findProfile.mockResolvedValue({ ...record(0), entries: [{ ...entry(0), auctions: [] }] });
+      });
+
+      it('returns nine available zones', async () => {
+        const profile = await service.getProfile(id);
+
+        expect(profile.entries[0].zones).toHaveLength(9);
+        expect(profile.entries[0].zones?.every((item) => item.state === 'available')).toBe(true);
       });
     });
 

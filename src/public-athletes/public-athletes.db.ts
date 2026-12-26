@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { CountryCode } from '../common/country-code';
-import { raceId, type AthleteId } from '../common/ids';
+import { raceEntryId, raceId, type AthleteId, type RaceEntryId } from '../common/ids';
 import { cents, type Cents } from '../common/money';
 import { seconds } from '../common/seconds';
 import { publicCountry } from '../athletes/public-country';
@@ -11,8 +11,12 @@ import {
   type PublicResultStatus,
 } from '../public-results/public-entry-where';
 import type { PublicProfileEntry, PublicProfileResult } from './dto/public-athlete-profile-response';
+import type { AuctionZoneRow } from './zone-state';
 
-export type ProfileEntryRecord = PublicProfileEntry;
+export type ProfileEntryRecord = Omit<PublicProfileEntry, 'zones'> & {
+  raceEntryId: RaceEntryId;
+  auctions: AuctionZoneRow[] | null;
+};
 
 export type ProfileRecord = {
   name: string;
@@ -39,7 +43,7 @@ function toResult(row: ResultRow): PublicProfileResult | null {
 export class PublicAthletesDb {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findProfile(id: AthleteId, entryLimit: number): Promise<ProfileRecord | null> {
+  async findProfile(id: AthleteId, entryLimit: number, now: Date): Promise<ProfileRecord | null> {
     const athlete = await this.prisma.athlete.findUnique({
       where: { id },
       select: { name: true, country: true, countryPublic: true, isBanned: true, lifetimeSponsorshipCents: true },
@@ -54,6 +58,7 @@ export class PublicAthletesDb {
       orderBy: [{ race: { date: 'desc' } }, { id: 'desc' }],
       take: entryLimit,
       select: {
+        id: true,
         raceId: true,
         division: true,
         race: { select: { name: true, location: true, date: true, timezone: true } },
@@ -61,11 +66,17 @@ export class PublicAthletesDb {
       },
     });
 
+    const flagged = entries.map((entry) => ({ entry, isUpcoming: entry.race.date > now }));
+    const upcomingIds = flagged.filter((item) => item.isUpcoming).map((item) => raceEntryId(item.entry.id));
+    const auctions =
+      upcomingIds.length > 0 ? await this.findAuctionRows(upcomingIds) : new Map<RaceEntryId, AuctionZoneRow[]>();
+
     return {
       name: athlete.name,
       country: publicCountry(athlete),
       lifetimeSponsorshipCents: cents(athlete.lifetimeSponsorshipCents),
-      entries: entries.map((entry) => ({
+      entries: flagged.map(({ entry, isUpcoming }) => ({
+        raceEntryId: raceEntryId(entry.id),
         raceId: raceId(entry.raceId),
         raceName: entry.race.name,
         location: entry.race.location,
@@ -73,7 +84,31 @@ export class PublicAthletesDb {
         timezone: entry.race.timezone,
         division: entry.division,
         result: toResult(entry.raceResult),
+        auctions: isUpcoming ? (auctions.get(raceEntryId(entry.id)) ?? []) : null,
       })),
     };
+  }
+
+  private async findAuctionRows(raceEntryIds: RaceEntryId[]): Promise<Map<RaceEntryId, AuctionZoneRow[]>> {
+    const rows = await this.prisma.auction.findMany({
+      where: { raceEntryId: { in: raceEntryIds } },
+      select: { raceEntryId: true, zone: true, status: true, outcome: true, currentLeadingBidId: true },
+    });
+    const byEntry = new Map<RaceEntryId, AuctionZoneRow[]>();
+
+    for (const row of rows) {
+      const entryId = raceEntryId(row.raceEntryId);
+      const zoneRows = byEntry.get(entryId) ?? [];
+
+      zoneRows.push({
+        zone: row.zone,
+        status: row.status,
+        outcome: row.outcome,
+        hasLeader: row.currentLeadingBidId != null,
+      });
+      byEntry.set(entryId, zoneRows);
+    }
+
+    return byEntry;
   }
 }
