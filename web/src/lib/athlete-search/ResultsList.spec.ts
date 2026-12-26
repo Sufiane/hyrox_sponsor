@@ -4,7 +4,7 @@ import type { AthleteSearchData } from './athlete-search-loader.ts';
 import { DEFAULT_PARAMS, athleteItem, athletePage } from './test-fixtures.ts';
 
 function data(overrides: Partial<AthleteSearchData> = {}): AthleteSearchData {
-  return { params: DEFAULT_PARAMS, status: 'ok', page: athletePage(), ...overrides };
+  return { params: DEFAULT_PARAMS, status: 'ok', page: athletePage(), races: [], ...overrides };
 }
 
 describe('ResultsList', () => {

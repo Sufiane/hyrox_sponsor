@@ -1,13 +1,13 @@
 import { render, screen } from '@testing-library/svelte';
 import type { AthleteSearchData } from '../../lib/athlete-search/athlete-search-loader.ts';
-import { DEFAULT_PARAMS, athletePage } from '../../lib/athlete-search/test-fixtures.ts';
+import { DEFAULT_PARAMS, athletePage, raceItem } from '../../lib/athlete-search/test-fixtures.ts';
 import AthletesPage from './+page.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ navigating: { to: null } }));
 
 function data(overrides: Partial<AthleteSearchData> = {}): AthleteSearchData {
-  return { params: DEFAULT_PARAMS, status: 'ok', page: athletePage(), ...overrides };
+  return { params: DEFAULT_PARAMS, status: 'ok', page: athletePage(), races: [], ...overrides };
 }
 
 describe('athletes search page', () => {
@@ -33,6 +33,23 @@ describe('athletes search page', () => {
 
     it('lists the athletes', () => {
       expect(screen.getByRole('link', { name: /Sam K\./ })).toHaveAttribute('href', '/athletes/ath_1');
+    });
+  });
+
+  describe('when races are loaded', () => {
+    it('shows the race picker', () => {
+      render(AthletesPage, { data: data({ races: [raceItem()] }) });
+
+      expect(screen.getByLabelText('Race')).toBeInTheDocument();
+    });
+  });
+
+  describe('when no races are loaded', () => {
+    it('hides the race picker but still lists athletes', () => {
+      render(AthletesPage, { data: data() });
+
+      expect(screen.queryByLabelText('Race')).toBeNull();
+      expect(screen.getByRole('link', { name: /Sam K\./ })).toBeInTheDocument();
     });
   });
 

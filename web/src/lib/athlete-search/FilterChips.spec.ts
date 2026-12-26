@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/svelte';
 import FilterChips from './FilterChips.svelte';
-import { DEFAULT_PARAMS } from './test-fixtures.ts';
+import { DEFAULT_PARAMS, raceItem } from './test-fixtures.ts';
 
 describe('FilterChips', () => {
   describe('with no filters', () => {
@@ -59,6 +59,15 @@ describe('FilterChips', () => {
       render(FilterChips, { params: { ...DEFAULT_PARAMS, raceId: 'r1' } });
 
       expect(screen.getByRole('link', { name: 'Remove race filter' })).toHaveAttribute('href', '/athletes');
+      expect(screen.getByRole('link', { name: 'Remove race filter' })).toHaveTextContent('Race filter');
+    });
+  });
+
+  describe('when the filtered race is known', () => {
+    it('names the chip after the race', () => {
+      render(FilterChips, { params: { ...DEFAULT_PARAMS, raceId: 'r1' }, races: [raceItem()] });
+
+      expect(screen.getByRole('link', { name: 'Remove race filter' })).toHaveTextContent('Hyrox Berlin');
     });
   });
 });

@@ -3,17 +3,21 @@
   import { divisionLabel } from '../results/division-label.ts';
   import { FOCUS_RING_CLASS, LINK_CLASS, SECONDARY_BUTTON_CLASS, SELECTED_CHIP_CLASS } from '../ui/ui-classes.ts';
   import type { AthleteSearchParams } from './athlete-search-api.ts';
+  import type { PublicRaceListItem } from '../results/results-types.ts';
   import { buildSearchHref, hasActiveFilters } from './athlete-search-url.ts';
 
   interface Props {
     params: AthleteSearchParams;
+    races?: PublicRaceListItem[];
   }
 
   const CHIP_LAYOUT = 'inline-flex min-h-10 shrink-0 items-center whitespace-nowrap';
   const SELECTED = `${SELECTED_CHIP_CLASS} ${CHIP_LAYOUT} ${FOCUS_RING_CLASS}`;
   const UNSELECTED = `${SECONDARY_BUTTON_CLASS} ${CHIP_LAYOUT} rounded-full! hover:bg-surface-muted`;
 
-  let { params }: Props = $props();
+  let { params, races = [] }: Props = $props();
+
+  const raceName = $derived(races.find((race) => race.id === params.raceId)?.name ?? 'Race filter');
 </script>
 
 <nav aria-label="Filters" class="flex flex-col gap-2">
@@ -38,7 +42,7 @@
     {#if params.raceId != null}
       <li class="shrink-0">
         <a class={SELECTED} aria-label="Remove race filter" href={buildSearchHref(params, { raceId: null })}
-          >Race filter <span aria-hidden="true" class="ml-2">&times;</span></a
+          >{raceName} <span aria-hidden="true" class="ml-2">&times;</span></a
         >
       </li>
     {/if}

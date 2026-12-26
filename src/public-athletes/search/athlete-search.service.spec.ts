@@ -110,17 +110,17 @@ describe('AthleteSearchService', () => {
     });
   });
 
-  describe('when the query has a surname', () => {
+  describe('when the query has a full name', () => {
     beforeEach(() => {
       db.searchAthletes.mockResolvedValue([]);
     });
 
-    it('passes only the first name and the surname initial', async () => {
+    it('passes every token to the db', async () => {
       await service.search(query({ q: 'Sam Kowalski' }));
 
       expect(db.searchAthletes).toHaveBeenCalledWith(
         expect.objectContaining({
-          filters: { term: { first: 'Sam', lastInitial: 'K' }, raceId: null, division: null, openOnly: false, now },
+          filters: { term: { tokens: ['Sam', 'Kowalski'] }, raceId: null, division: null, openOnly: false, now },
         }),
       );
     });

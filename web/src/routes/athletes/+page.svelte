@@ -19,10 +19,10 @@
   <header class="{HERO_CLASS} flex flex-col gap-4">
     <p class={EYEBROW_CLASS}>Hyrox Sponsor</p>
     <h1 class="text-2xl font-black tracking-tight uppercase">Find athletes</h1>
-    <SearchBox params={data.params} />
+    <SearchBox params={data.params} races={data.races} />
   </header>
 
-  <FilterChips params={data.params} />
+  <FilterChips params={data.params} races={data.races} />
   <ResultsList {data} {loading} />
 
   <p class="text-sm"><a class={LINK_CLASS} href="/results">Race results</a></p>

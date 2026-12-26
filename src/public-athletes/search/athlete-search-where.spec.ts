@@ -34,21 +34,31 @@ describe('athleteSearchWhere', () => {
     });
   });
 
-  describe('when a term has only a first name', () => {
-    it('matches the name prefix case-insensitively', () => {
-      const where = athleteSearchWhere({ ...base, term: { first: 'Sam', lastInitial: null } }, null);
+  describe('when a term has one token', () => {
+    it('matches a word start case-insensitively', () => {
+      const where = athleteSearchWhere({ ...base, term: { tokens: ['Sam'] } }, null);
 
-      expect(where.AND).toContainEqual({ name: { startsWith: 'Sam', mode: 'insensitive' } });
+      expect(where.AND).toContainEqual({
+        OR: [{ name: { startsWith: 'Sam', mode: 'insensitive' } }, { name: { contains: ' Sam', mode: 'insensitive' } }],
+      });
       expect(where.AND).toHaveLength(3);
     });
   });
 
-  describe('when a term has first name and initial', () => {
-    it('matches the name prefix and a later word initial case-insensitively', () => {
-      const where = athleteSearchWhere({ ...base, term: { first: 'Sam', lastInitial: 'K' } }, null);
+  describe('when a term has several tokens', () => {
+    it('requires every token to match a word start', () => {
+      const where = athleteSearchWhere({ ...base, term: { tokens: ['kowal', 'sam'] } }, null);
 
-      expect(where.AND).toContainEqual({ name: { startsWith: 'Sam', mode: 'insensitive' } });
-      expect(where.AND).toContainEqual({ name: { contains: ' K', mode: 'insensitive' } });
+      expect(where.AND).toContainEqual({
+        OR: [
+          { name: { startsWith: 'kowal', mode: 'insensitive' } },
+          { name: { contains: ' kowal', mode: 'insensitive' } },
+        ],
+      });
+      expect(where.AND).toContainEqual({
+        OR: [{ name: { startsWith: 'sam', mode: 'insensitive' } }, { name: { contains: ' sam', mode: 'insensitive' } }],
+      });
+      expect(where.AND).toHaveLength(4);
     });
   });
 

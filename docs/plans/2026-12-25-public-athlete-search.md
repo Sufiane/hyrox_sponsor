@@ -8,7 +8,7 @@
 
 **Tech Stack:** NestJS 12, Prisma 6 (Postgres 16, `mode: 'insensitive'` = ILIKE, no extension), Vitest (`vitest-mock-extended`), class-validator, SvelteKit + Svelte 5 + Tailwind, `@testing-library/svelte`. No new dependencies, so no version pins.
 
-**Spec:** `docs/specs/2026-12-25-public-athlete-search-design.md`. Assumes every decision in spec section 3. If D4 (name matching privacy), D6 or D12 change, stop and re-plan the affected slice.
+**Spec:** `docs/specs/2026-12-25-public-athlete-search-design.md`. Assumes every decision in spec section 3. If D4 (name matching; owner decided full-name search), D6 or D12 change, stop and re-plan the affected slice.
 
 ## Proposed ticket split (stacked or parallel PRs; each independently mergeable, one layer and one actor (public) each)
 
@@ -33,7 +33,7 @@ Parallelism: C1 and B1 start together. After C1, B2 and W1 run in parallel. B3 a
 - Page size: default 20, hard max 50. `q`: 1-50 chars, regex `^[\p{L}\p{M} '.-]+$`. Sorts: `name` (default), `sponsored`.
 - Response item keys exactly: `id, displayName, trust{score,band}, lifetimeSponsorshipCents, upcomingRaceCount, hasOpenAuctions`. No email, bib, proof, strike, ban, Stripe, payout fields.
 - Visibility = not banned AND at least one `VERIFIED` entry (`PUBLIC_ENTRY_BASE`). Payout-unready athletes are NOT excluded.
-- Name matching: first-name prefix plus optional last-name initial only. Never match a surname prefix.
+- Name matching (owner-decided full-name search, reverses original D4): `q` is split on whitespace into at most 5 tokens; every token must case-insensitively prefix-match some word of the stored name, in any order. Display name stays "First L.".
 - Repo style (CLAUDE.md): explicit return types; no single-letter variables; braces and own-line bodies; blank line before `if/for/while/return/throw` unless first in block; `private readonly` constructor params; no comments except a non-obvious why; no barrel files; numeric separators on literals of 5+ digits; no nested function declarations; no `!!`.
 - Hexagonal: service never imports Prisma (`npm run lint:arch`). Brand casts (`athleteId`, `raceId`, `cents`) only in `*.db.ts`. Pure helpers may import Prisma TYPES only.
 - Errors: snake_case codes (`cursor_invalid`, `search_query_invalid`); pure helpers throw the code only and never log.
@@ -307,7 +307,7 @@ All files in `src/public-athletes/search/`. Specs next to each file.
 
 **Files:** Create `search-term.ts`, `search-term.spec.ts`
 
-**Interfaces:** Produces `type SearchTerm = { first: string; lastInitial: string | null }` and `parseSearchTerm(raw: string | undefined): SearchTerm | null`. Throws `InvalidValueError('search_query_invalid')`.
+**Interfaces:** Produces `type SearchTerm = { tokens: string[] }` and `parseSearchTerm(raw: string | undefined): SearchTerm | null`. Throws `InvalidValueError('search_query_invalid')`.
 
 - [ ] **Step 1: Failing test**
 
@@ -322,18 +322,20 @@ describe('parseSearchTerm', () => {
   });
 
   describe('when the query is one token', () => {
-    it('returns the first name only', () => {
-      expect(parseSearchTerm('  Sam ')).toEqual({ first: 'Sam', lastInitial: null });
+    it('returns that token', () => {
+      expect(parseSearchTerm('  Sam ')).toEqual({ tokens: ['Sam'] });
     });
   });
 
-  describe('when the query has a surname', () => {
-    it('keeps only the surname initial', () => {
-      expect(parseSearchTerm('Sam   Kowalski')).toEqual({ first: 'Sam', lastInitial: 'K' });
+  describe('when the query has several tokens', () => {
+    it('splits on any whitespace and keeps order', () => {
+      expect(parseSearchTerm('kowal   sam')).toEqual({ tokens: ['kowal', 'sam'] });
     });
+  });
 
-    it('uses the last token for the initial', () => {
-      expect(parseSearchTerm('Mary Jane Smith')).toEqual({ first: 'Mary', lastInitial: 'S' });
+  describe('when the query has more than five tokens', () => {
+    it('rejects it', () => {
+      expect(() => parseSearchTerm('a b c d e f')).toThrow('search_query_invalid');
     });
   });
 
@@ -361,7 +363,9 @@ import {
 } from '@hyrox-sponsor/shared/athlete-search';
 import { InvalidValueError } from '../../common/domain-error';
 
-export type SearchTerm = { first: string; lastInitial: string | null };
+export const SEARCH_TERM_MAX_TOKENS = 5;
+
+export type SearchTerm = { tokens: string[] };
 
 export function parseSearchTerm(raw: string | undefined): SearchTerm | null {
   const tokens = (raw ?? '').split(/\s+/).filter((token) => token !== '');
@@ -372,13 +376,15 @@ export function parseSearchTerm(raw: string | undefined): SearchTerm | null {
 
   const joined = tokens.join(' ');
 
-  if (joined.length > ATHLETE_SEARCH_QUERY_MAX_LENGTH || !ATHLETE_SEARCH_QUERY_PATTERN.test(joined)) {
+  if (
+    tokens.length > SEARCH_TERM_MAX_TOKENS ||
+    joined.length > ATHLETE_SEARCH_QUERY_MAX_LENGTH ||
+    !ATHLETE_SEARCH_QUERY_PATTERN.test(joined)
+  ) {
     throw new InvalidValueError('search_query_invalid');
   }
 
-  const last = tokens.length > 1 ? tokens[tokens.length - 1] : null;
-
-  return { first: tokens[0], lastInitial: last == null ? null : Array.from(last)[0].toLocaleUpperCase() };
+  return { tokens };
 }
 ```
 
@@ -482,12 +488,19 @@ describe('athleteSearchWhere', () => {
     });
   });
 
-  describe('when a term has first name and initial', () => {
-    it('matches the name prefix and a later word initial case-insensitively', () => {
-      const where = athleteSearchWhere({ ...base, term: { first: 'Sam', lastInitial: 'K' } }, null);
+  describe('when a term has several tokens', () => {
+    it('requires every token to match a word start case-insensitively', () => {
+      const where = athleteSearchWhere({ ...base, term: { tokens: ['kowal', 'sam'] } }, null);
 
-      expect(where.AND).toContainEqual({ name: { startsWith: 'Sam', mode: 'insensitive' } });
-      expect(where.AND).toContainEqual({ name: { contains: ' K', mode: 'insensitive' } });
+      expect(where.AND).toContainEqual({
+        OR: [
+          { name: { startsWith: 'kowal', mode: 'insensitive' } },
+          { name: { contains: ' kowal', mode: 'insensitive' } },
+        ],
+      });
+      expect(where.AND).toContainEqual({
+        OR: [{ name: { startsWith: 'sam', mode: 'insensitive' } }, { name: { contains: ' sam', mode: 'insensitive' } }],
+      });
     });
   });
 
@@ -553,13 +566,12 @@ function termClauses(term: SearchTerm | null): Prisma.AthleteWhereInput[] {
     return [];
   }
 
-  const clauses: Prisma.AthleteWhereInput[] = [{ name: { startsWith: term.first, mode: 'insensitive' } }];
-
-  if (term.lastInitial != null) {
-    clauses.push({ name: { contains: ` ${term.lastInitial}`, mode: 'insensitive' } });
-  }
-
-  return clauses;
+  return term.tokens.map((token) => ({
+    OR: [
+      { name: { startsWith: token, mode: 'insensitive' } },
+      { name: { contains: ` ${token}`, mode: 'insensitive' } },
+    ],
+  }));
 }
 
 function cursorClause(after: SearchCursor | null): Prisma.AthleteWhereInput[] {
@@ -790,7 +802,7 @@ export type AthleteSearchResponse = { items: AthleteSearchItemResponse[]; nextCu
 - [ ] **Step 1: Failing tests** (`vi.useFakeTimers()` + `vi.setSystemTime` for `now`; db and trust via `mockDeep`):
   - `when more than limit rows come back`: returns `limit` items and a `nextCursor` that decodes to the last returned row (`name` sort: value = its name; `sponsored`: its cents)
   - `when rows equal or fewer than limit`: `nextCursor` null
-  - `when q has a surname`: db called with `filters.term = { first, lastInitial }` (never the surname)
+  - `when q has a full name`: db called with `filters.term = { tokens }`
   - `when q is invalid`: rejects `search_query_invalid`, db not called
   - `when cursor sort differs from requested sort`: rejects `cursor_invalid`
   - `when cursor is malformed`: rejects `cursor_invalid`

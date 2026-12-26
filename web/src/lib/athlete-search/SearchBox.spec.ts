@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import SearchBox from './SearchBox.svelte';
-import { DEFAULT_PARAMS } from './test-fixtures.ts';
+import { DEFAULT_PARAMS, raceItem } from './test-fixtures.ts';
 
 const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
 
@@ -36,6 +36,23 @@ describe('SearchBox', () => {
       );
 
       expect(names).toEqual(['division=RELAY_MEN', 'raceId=r1', 'hasOpenAuctions=1']);
+    });
+  });
+
+  describe('when races are available', () => {
+    it('replaces the hidden race input with the picker', () => {
+      render(SearchBox, { params: { ...DEFAULT_PARAMS, raceId: 'r1' }, races: [raceItem()] });
+
+      expect(document.querySelector('input[type="hidden"][name="raceId"]')).toBeNull();
+      expect(screen.getByLabelText('Race')).toHaveValue('r1');
+    });
+
+    it('navigates with the chosen race, dropping the cursor', async () => {
+      render(SearchBox, { params: { ...DEFAULT_PARAMS, q: 'sam', cursor: 'abc' }, races: [raceItem()] });
+
+      await userEvent.selectOptions(screen.getByLabelText('Race'), 'r1');
+
+      expect(goto).toHaveBeenCalledWith('/athletes?q=sam&raceId=r1', { replace: true, reset: false });
     });
   });
 

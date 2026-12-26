@@ -143,24 +143,38 @@ describe.skipIf(!reachable)('AthleteSearchDb (postgres)', () => {
     });
 
     describe('when the query is a surname prefix', () => {
-      it('returns nothing', async () => {
-        await expect(names({ filters: filters({ term: parseSearchTerm('kow') }) })).resolves.toEqual([]);
+      it('matches the athletes with that surname', async () => {
+        const found = await names({ filters: filters({ term: parseSearchTerm('kow') }) });
+
+        expect([...found].sort()).toEqual(['Joe Kowalski', 'Sam Kowalski']);
       });
     });
 
-    describe('when the query is a first name and a surname initial', () => {
-      it('matches the athlete with that initial', async () => {
-        await expect(names({ filters: filters({ term: parseSearchTerm('sam k') }) })).resolves.toEqual([
+    describe('when the query is a surname prefix then a first name', () => {
+      it('matches regardless of word order', async () => {
+        await expect(names({ filters: filters({ term: parseSearchTerm('kowal sam') }) })).resolves.toEqual([
           'Sam Kowalski',
         ]);
       });
     });
 
-    describe('when the query has a full surname', () => {
-      it('uses only its initial', async () => {
+    describe('when the query is a full name', () => {
+      it('matches that athlete', async () => {
         await expect(names({ filters: filters({ term: parseSearchTerm('sam kowalski') }) })).resolves.toEqual([
           'Sam Kowalski',
         ]);
+      });
+    });
+
+    describe('when a token matches only mid-word', () => {
+      it('returns nothing', async () => {
+        await expect(names({ filters: filters({ term: parseSearchTerm('owal') }) })).resolves.toEqual([]);
+      });
+    });
+
+    describe('when the query contains wildcards', () => {
+      it.each(['%', 'sam_', '100%'])('rejects %s', (raw) => {
+        expect(() => parseSearchTerm(raw)).toThrow('search_query_invalid');
       });
     });
   });
