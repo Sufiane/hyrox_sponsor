@@ -1148,3 +1148,17 @@ Markup: `<svelte:head><title>Find athletes | Hyrox Sponsor</title><meta name="ro
 - Spec coverage: D1 route (Task 10), D2 ILIKE (Tasks 6-7), D3 id only (Tasks 7, 14), D4 matching (Tasks 4, 6, 7 int cases), D5 charset (Tasks 1, 4), D6 visibility (Tasks 6, 7), D7 no payout filter (nothing excluded; asserted by absence in where spec), D8 filters on one entry (Tasks 6, 7), D9 open auction clock (Tasks 6, 7), D10 sorts (Tasks 6, 7, 9), D11 trust batch and counts (Tasks 2, 3, 7), D12 throttle and XFF (Tasks 10, 11, 12), D13 cursor (Tasks 5, 9), D14 structure (all B tasks), D15 brands (Task 7 only casts), D16 URL-driven web (Tasks 12, 16, 18), D17 loader statuses (Tasks 12, 17). Section 8 tests are in the task steps. Follow-ups F1-F8 are not tasks by design.
 - Known adjustments the executor must handle: confirm the `Athlete.strikes` relation name and the auction fixture helper before Tasks 2 and 7.
 - Type consistency: `AthleteSearchParams`, `AthleteSearchData`, `SearchFilters`, `SearchCursor`, `SearchQuery`, `AthleteSearchRecord` are defined once (Tasks 11, 12, 6, 5, 7) and used under the same names later.
+
+
+## Extension (HYR-89, owner decisions): soonest sort, order, gender, raceWithinDays
+
+Spec decision D17 governs. Order of work and files:
+
+- [x] `shared/src/athlete-search.ts`: `ATHLETE_SEARCH_SORTS` gains `soonest`; new `ATHLETE_SEARCH_ORDERS`, `ATHLETE_SEARCH_GENDERS`, `ATHLETE_SEARCH_RACE_WITHIN_DAYS`, matching types, `defaultOrderFor(sort)`. Web builder codes against these names.
+- [x] `athlete-search-cursor.ts`: cursor is `{ sort, order, value: string | number | null, id }`; `soonest` value is an ISO date or `null`.
+- [x] `dto/athlete-search-query.dto.ts`: `order`, `gender`, `raceWithinDays` (`@IsIn` on the shared constants, numeric transform for the days).
+- [x] `athlete-search-where.ts`: `gender` -> `division in divisionsForGender(...)` and `raceWithinDays` -> `raceDate` window on the same entry; keyset operators follow `order`; `soonest` cursors add no Prisma clause.
+- [x] `athlete-search.db.ts`: direction-aware `orderBy` for name and sponsored; `soonest` through `$queryRaw` id paging then Prisma hydration (D17). Records gain `nextRaceDate` (populated for `soonest`, else `null`).
+- [x] `athlete-search.service.ts`: resolves `order ?? defaultOrderFor(sort)`, rejects cursor sort or order mismatch, builds cursor values per sort.
+- [x] Specs: shared, DTO, cursor, where, db unit, service, contract, and db integration (direction, gender, window, soonest ordering, null group last in both directions, paging exactness with ties and the null group in both directions).
+- Deferred: trust sort and trust band filter (trust is computed at read time, sorting needs a stored score, see spec F2); country filter (no field, spec F5).
