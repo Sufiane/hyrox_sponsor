@@ -1,5 +1,5 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
-import { athleteId, type RaceId } from '../common/ids';
+import { athleteId, raceEntryId, type RaceId } from '../common/ids';
 import type { Cents } from '../common/money';
 import type { Seconds } from '../common/seconds';
 import type { TrustScore } from '../common/trust-score';
@@ -24,8 +24,12 @@ function collectKeys(value: unknown): string[] {
   return Object.entries(value).flatMap(([key, nested]) => [key, ...collectKeys(nested)]);
 }
 
-function entry(result: ProfileEntryRecord['result']): ProfileEntryRecord {
+function entry(
+  result: ProfileEntryRecord['result'],
+  auctions: ProfileEntryRecord['auctions'] = null,
+): ProfileEntryRecord {
   return {
+    raceEntryId: raceEntryId('entry-secret-1'),
     raceId: 'race-1' as RaceId,
     raceName: 'Hyrox Chicago',
     location: 'Chicago',
@@ -33,6 +37,7 @@ function entry(result: ProfileEntryRecord['result']): ProfileEntryRecord {
     timezone: 'America/Chicago',
     division: 'SINGLE_OPEN_MEN',
     result,
+    auctions,
   };
 }
 
@@ -67,7 +72,7 @@ describe('public athlete profile contract', () => {
       );
       expect(Object.keys(body.trust).sort()).toEqual(['band', 'score']);
       expect(Object.keys(body.entries[0]).sort()).toEqual(
-        ['date', 'division', 'location', 'raceId', 'raceName', 'result', 'timezone'].sort(),
+        ['date', 'division', 'location', 'raceId', 'raceName', 'result', 'timezone', 'zones'].sort(),
       );
       expect(Object.keys(body.entries[0].result ?? {}).sort()).toEqual(['finishTimeSeconds', 'verified']);
     });
@@ -99,6 +104,59 @@ describe('public athlete profile contract', () => {
       const body = await controller.get({ athleteId: id });
 
       expect(body.entries[0].result).toBeNull();
+    });
+  });
+
+  describe('when the entry is upcoming with mixed auction states', () => {
+    beforeEach(() => {
+      db.findProfile.mockResolvedValue({
+        name: 'Sam Kowalski',
+        country: null,
+        lifetimeSponsorshipCents: 0 as Cents,
+        entries: [
+          entry(null, [
+            { zone: 'LEFT_PEC', status: 'CLOSED', outcome: 'AWAITING_PROOF', hasLeader: true },
+            { zone: 'RIGHT_PEC', status: 'OPEN', outcome: 'PENDING', hasLeader: true },
+            { zone: 'ASS', status: 'SCHEDULED', outcome: 'PENDING', hasLeader: false },
+          ]),
+        ],
+      });
+    });
+
+    it('exposes zones with only zone and state keys', async () => {
+      const body = await controller.get({ athleteId: id });
+
+      expect(body.entries[0].zones).toHaveLength(9);
+
+      for (const item of body.entries[0].zones ?? []) {
+        expect(Object.keys(item).sort()).toEqual(['state', 'zone']);
+        expect(['available', 'held', 'sponsored']).toContain(item.state);
+      }
+    });
+
+    it('leaks no amount, bid, floor, bidder, auction or raceEntry key', async () => {
+      const body = await controller.get({ athleteId: id });
+      const keys = collectKeys(JSON.parse(JSON.stringify(body)));
+
+      expect(keys.filter((key) => forbiddenKey.test(key))).toEqual([]);
+      expect(keys.filter((key) => /amount|bid|floor|bidder|auction|raceEntry/i.test(key))).toEqual([]);
+    });
+  });
+
+  describe('when the entry is past', () => {
+    beforeEach(() => {
+      db.findProfile.mockResolvedValue({
+        name: 'Sam Kowalski',
+        country: null,
+        lifetimeSponsorshipCents: 0 as Cents,
+        entries: [entry(null)],
+      });
+    });
+
+    it('serializes zones as null', async () => {
+      const body = await controller.get({ athleteId: id });
+
+      expect(body.entries[0].zones).toBeNull();
     });
   });
 });

@@ -3,9 +3,14 @@ import type { Cents } from '../../common/money';
 import type { RaceId } from '../../common/ids';
 import type { Seconds } from '../../common/seconds';
 import type { RaceDivisionCode } from '../../races/race-division';
+import type { BodyZoneValue } from '../../zones/zone-order';
 import type { PublicAthleteTrust } from '../../trust/dto/public-athlete-trust-response';
 
 export type PublicProfileResult = { finishTimeSeconds: Seconds; verified: boolean };
+
+export type PublicZoneState = 'available' | 'held' | 'sponsored';
+
+export type PublicProfileZone = { zone: BodyZoneValue; state: PublicZoneState };
 
 export type PublicProfileEntry = {
   raceId: RaceId;
@@ -15,6 +20,7 @@ export type PublicProfileEntry = {
   timezone: string;
   division: RaceDivisionCode;
   result: PublicProfileResult | null;
+  zones: PublicProfileZone[] | null;
 };
 
 export type PublicAthleteProfile = {

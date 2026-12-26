@@ -1,6 +1,6 @@
 import type { AthleteId } from '../common/ids';
 import type { PrismaService } from '../prisma/prisma.service';
-import { createAthlete, createRace, createRaceEntry } from '../testing/fixture-utilities';
+import { createAthlete, createAuction, createBidder, createRace, createRaceEntry } from '../testing/fixture-utilities';
 import {
   createThrowawayDatabase,
   DEFAULT_ADMIN_DATABASE_URL,
@@ -20,6 +20,7 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
   let target: AthleteId;
   let other: AthleteId;
   let dayOffset: number;
+  const now = new Date();
 
   async function seedEntry(
     athleteId: AthleteId,
@@ -63,6 +64,10 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
   });
 
   beforeEach(async () => {
+    await prisma.auction.updateMany({ data: { currentLeadingBidId: null } });
+    await prisma.bid.deleteMany();
+    await prisma.auction.deleteMany();
+    await prisma.bidder.deleteMany();
     await prisma.raceResult.deleteMany();
     await prisma.raceEntry.deleteMany();
     await prisma.race.deleteMany();
@@ -79,7 +84,7 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
 
   describe('when the athlete id is unknown', () => {
     it('returns null', async () => {
-      await expect(db.findProfile('missing' as AthleteId, 51)).resolves.toBeNull();
+      await expect(db.findProfile('missing' as AthleteId, 51, now)).resolves.toBeNull();
     });
   });
 
@@ -88,7 +93,7 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
       await seedEntry(target);
       await prisma.athlete.update({ where: { id: target }, data: { isBanned: true } });
 
-      await expect(db.findProfile(target, 51)).resolves.toBeNull();
+      await expect(db.findProfile(target, 51, now)).resolves.toBeNull();
     });
   });
 
@@ -99,7 +104,7 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
       await seedEntry(target, 'REJECTED');
       await seedEntry(other, 'VERIFIED');
 
-      const profile = await db.findProfile(target, 51);
+      const profile = await db.findProfile(target, 51, now);
 
       expect(profile?.entries).toHaveLength(1);
     });
@@ -107,7 +112,7 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
     it('returns the name and lifetime total', async () => {
       await seedEntry(target);
 
-      await expect(db.findProfile(target, 51)).resolves.toMatchObject({
+      await expect(db.findProfile(target, 51, now)).resolves.toMatchObject({
         name: 'Sam Kowalski',
         lifetimeSponsorshipCents: 250_000,
       });
@@ -123,7 +128,7 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
       it('returns it', async () => {
         await prisma.athlete.update({ where: { id: target }, data: { country: 'ES', countryPublic: true } });
 
-        await expect(db.findProfile(target, 51)).resolves.toMatchObject({ country: 'ES' });
+        await expect(db.findProfile(target, 51, now)).resolves.toMatchObject({ country: 'ES' });
       });
     });
 
@@ -131,13 +136,13 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
       it('hides it', async () => {
         await prisma.athlete.update({ where: { id: target }, data: { country: 'ES', countryPublic: false } });
 
-        await expect(db.findProfile(target, 51)).resolves.toMatchObject({ country: null });
+        await expect(db.findProfile(target, 51, now)).resolves.toMatchObject({ country: null });
       });
     });
 
     describe('when they have no country', () => {
       it('returns null', async () => {
-        await expect(db.findProfile(target, 51)).resolves.toMatchObject({ country: null });
+        await expect(db.findProfile(target, 51, now)).resolves.toMatchObject({ country: null });
       });
     });
   });
@@ -146,7 +151,7 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
     it('returns the profile with no entries', async () => {
       await seedEntry(target, 'PENDING');
 
-      await expect(db.findProfile(target, 51)).resolves.toMatchObject({ entries: [] });
+      await expect(db.findProfile(target, 51, now)).resolves.toMatchObject({ entries: [] });
     });
   });
 
@@ -157,7 +162,7 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
       await seedResult(await seedEntry(target, 'VERIFIED', new Date('2026-03-01T10:00:00Z')), 'REJECTED');
       await seedEntry(target, 'VERIFIED', new Date('2026-04-01T10:00:00Z'));
 
-      const profile = await db.findProfile(target, 51);
+      const profile = await db.findProfile(target, 51, now);
 
       expect(profile?.entries.map((entry) => entry.result)).toEqual([
         null,
@@ -176,7 +181,7 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
     });
 
     it('orders newest race first', async () => {
-      const profile = await db.findProfile(target, 51);
+      const profile = await db.findProfile(target, 51, now);
 
       expect(profile?.entries.map((entry) => entry.date.toISOString())).toEqual([
         '2026-03-01T10:00:00.000Z',
@@ -186,9 +191,58 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
     });
 
     it('honours the limit', async () => {
-      const profile = await db.findProfile(target, 2);
+      const profile = await db.findProfile(target, 2, now);
 
       expect(profile?.entries).toHaveLength(2);
+    });
+  });
+
+  describe('when the athlete has an upcoming and a past entry', () => {
+    let upcomingEntryId: string;
+
+    beforeEach(async () => {
+      const bidder = await createBidder(prisma);
+
+      upcomingEntryId = await seedEntry(target, 'VERIFIED', new Date(Date.now() + 10 * 86_400_000));
+      await seedEntry(target, 'VERIFIED', new Date('2026-01-01T10:00:00Z'));
+      await createAuction(prisma, { raceEntryId: upcomingEntryId, zone: 'LEFT_PEC', status: 'SCHEDULED' });
+      const open = await createAuction(prisma, { raceEntryId: upcomingEntryId, zone: 'RIGHT_PEC', status: 'OPEN' });
+      const bid = await prisma.bid.create({
+        data: { auctionId: open.id, bidderId: bidder.id, amountCents: 2_000, status: 'LEADING' },
+      });
+
+      await prisma.auction.update({ where: { id: open.id }, data: { currentLeadingBidId: bid.id } });
+      await createAuction(prisma, {
+        raceEntryId: upcomingEntryId,
+        zone: 'UPPER_BACK',
+        status: 'CLOSED',
+        outcome: 'AWAITING_PROOF',
+      });
+      await createAuction(prisma, {
+        raceEntryId: upcomingEntryId,
+        zone: 'LOWER_BACK',
+        status: 'CLOSED',
+        outcome: 'NO_SALE',
+      });
+    });
+
+    it('returns raw auction rows for the upcoming entry only', async () => {
+      const profile = await db.findProfile(target, 51, now);
+      const upcoming = profile?.entries.find((entry) => entry.raceEntryId === upcomingEntryId);
+      const rows = [...(upcoming?.auctions ?? [])].sort((left, right) => left.zone.localeCompare(right.zone));
+
+      expect(rows).toEqual([
+        { zone: 'LEFT_PEC', status: 'SCHEDULED', outcome: 'PENDING', hasLeader: false },
+        { zone: 'LOWER_BACK', status: 'CLOSED', outcome: 'NO_SALE', hasLeader: false },
+        { zone: 'RIGHT_PEC', status: 'OPEN', outcome: 'PENDING', hasLeader: true },
+        { zone: 'UPPER_BACK', status: 'CLOSED', outcome: 'AWAITING_PROOF', hasLeader: false },
+      ]);
+    });
+
+    it('returns null auctions for the past entry', async () => {
+      const profile = await db.findProfile(target, 51, now);
+
+      expect(profile?.entries.at(-1)?.auctions).toBeNull();
     });
   });
 });
