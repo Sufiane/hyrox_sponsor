@@ -1,16 +1,12 @@
 import {
   ATHLETE_SEARCH_QUERY_MAX_LENGTH,
   ATHLETE_SEARCH_GENDERS,
-  ATHLETE_SEARCH_ORDERS,
   ATHLETE_SEARCH_RACE_WITHIN_DAYS,
-  ATHLETE_SEARCH_SORTS,
   DEFAULT_ATHLETE_SEARCH_LIMIT,
   MAX_ATHLETE_SEARCH_LIMIT,
   RACE_DIVISIONS,
   type AthleteSearchGender,
-  type AthleteSearchOrder,
   type AthleteSearchRaceWithinDays,
-  type AthleteSearchSort,
   type RaceDivisionCode,
 } from '@hyrox-sponsor/shared/athlete-search';
 import { Transform, Type } from 'class-transformer';
@@ -18,6 +14,7 @@ import { Equals, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from '
 import { raceId, type RaceId } from '../../../common/ids';
 
 const CURSOR_MAX_LENGTH = 200;
+const SORT_PARAM_MAX_LENGTH = 20;
 
 export class AthleteSearchQueryDto {
   @IsOptional()
@@ -49,12 +46,14 @@ export class AthleteSearchQueryDto {
   hasOpenAuctions?: true;
 
   @IsOptional()
-  @IsIn(ATHLETE_SEARCH_SORTS)
-  sort: AthleteSearchSort = 'name';
+  @IsString()
+  @MaxLength(SORT_PARAM_MAX_LENGTH)
+  sort?: string;
 
   @IsOptional()
-  @IsIn(ATHLETE_SEARCH_ORDERS)
-  order?: AthleteSearchOrder;
+  @IsString()
+  @MaxLength(SORT_PARAM_MAX_LENGTH)
+  dir?: string;
 
   @IsOptional()
   @Type(() => Number)

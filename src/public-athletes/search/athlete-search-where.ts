@@ -63,11 +63,11 @@ function termClauses(term: SearchTerm | null): Prisma.AthleteWhereInput[] {
 }
 
 function cursorClauses(after: SearchCursor | null): Prisma.AthleteWhereInput[] {
-  if (after == null || after.sort === 'soonest' || after.value == null) {
+  if (after == null || (after.sort !== 'name' && after.sort !== 'sponsored') || after.value == null) {
     return [];
   }
 
-  const compare = after.order === 'asc' ? 'gt' : 'lt';
+  const compare = after.dir === 'asc' ? 'gt' : 'lt';
 
   if (typeof after.value === 'string') {
     return [

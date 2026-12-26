@@ -72,7 +72,7 @@ describe('athleteSearchWhere', () => {
 
   describe('when a name cursor is given', () => {
     it('continues after the name and id', () => {
-      const where = athleteSearchWhere(base, { sort: 'name', order: 'asc', value: 'Sam Kay', id: 'a1' as AthleteId });
+      const where = athleteSearchWhere(base, { sort: 'name', dir: 'asc', value: 'Sam Kay', id: 'a1' as AthleteId });
 
       expect(where.AND).toContainEqual({
         OR: [{ name: { gt: 'Sam Kay' } }, { AND: [{ name: 'Sam Kay' }, { id: { gt: 'a1' } }] }],
@@ -82,7 +82,7 @@ describe('athleteSearchWhere', () => {
 
   describe('when a sponsored cursor is given', () => {
     it('continues below the amount then by id', () => {
-      const where = athleteSearchWhere(base, { sort: 'sponsored', order: 'desc', value: 5_000, id: 'a1' as AthleteId });
+      const where = athleteSearchWhere(base, { sort: 'sponsored', dir: 'desc', value: 5_000, id: 'a1' as AthleteId });
 
       expect(where.AND).toContainEqual({
         OR: [
@@ -95,7 +95,7 @@ describe('athleteSearchWhere', () => {
 
   describe('when a descending name cursor is given', () => {
     it('continues below the name and id', () => {
-      const where = athleteSearchWhere(base, { sort: 'name', order: 'desc', value: 'Sam Kay', id: 'a1' as AthleteId });
+      const where = athleteSearchWhere(base, { sort: 'name', dir: 'desc', value: 'Sam Kay', id: 'a1' as AthleteId });
 
       expect(where.AND).toContainEqual({
         OR: [{ name: { lt: 'Sam Kay' } }, { AND: [{ name: 'Sam Kay' }, { id: { lt: 'a1' } }] }],
@@ -105,7 +105,7 @@ describe('athleteSearchWhere', () => {
 
   describe('when an ascending sponsored cursor is given', () => {
     it('continues above the amount then by id', () => {
-      const where = athleteSearchWhere(base, { sort: 'sponsored', order: 'asc', value: 5_000, id: 'a1' as AthleteId });
+      const where = athleteSearchWhere(base, { sort: 'sponsored', dir: 'asc', value: 5_000, id: 'a1' as AthleteId });
 
       expect(where.AND).toContainEqual({
         OR: [
@@ -116,9 +116,13 @@ describe('athleteSearchWhere', () => {
     });
   });
 
-  describe('when a soonest cursor is given', () => {
-    it('adds no clause because soonest is keyset-paged in raw sql', () => {
-      const where = athleteSearchWhere(base, { sort: 'soonest', order: 'asc', value: null, id: 'a1' as AthleteId });
+  describe.each([
+    ['soonest', null],
+    ['trust', 70],
+    ['finish', 754],
+  ] as const)('when a %s cursor is given', (sort, value) => {
+    it('adds no clause because the sort is keyset-paged in raw sql', () => {
+      const where = athleteSearchWhere(base, { sort, dir: 'asc', value, id: 'a1' as AthleteId });
 
       expect(where.AND).toHaveLength(2);
     });

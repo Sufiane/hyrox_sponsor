@@ -24,10 +24,11 @@ describe('AthleteSearchQueryDto', () => {
     it('applies the defaults', async () => {
       const result = await parse({});
 
-      expect(result).toMatchObject({ sort: 'name', limit: 20 });
+      expect(result).toMatchObject({ limit: 20 });
+      expect(result.sort).toBeUndefined();
       expect(result.q).toBeUndefined();
       expect(result.hasOpenAuctions).toBeUndefined();
-      expect(result.order).toBeUndefined();
+      expect(result.dir).toBeUndefined();
     });
   });
 
@@ -39,7 +40,7 @@ describe('AthleteSearchQueryDto', () => {
         division: 'SINGLE_OPEN_MEN',
         hasOpenAuctions: 'true',
         sort: 'soonest',
-        order: 'desc',
+        dir: 'desc',
         gender: 'women',
         raceWithinDays: '30',
         limit: '50',
@@ -52,12 +53,18 @@ describe('AthleteSearchQueryDto', () => {
         division: 'SINGLE_OPEN_MEN',
         hasOpenAuctions: true,
         sort: 'soonest',
-        order: 'desc',
+        dir: 'desc',
         gender: 'women',
         raceWithinDays: 30,
         limit: 50,
         cursor: 'abc',
       });
+    });
+  });
+
+  describe('when sort or dir has an unknown value', () => {
+    it('passes it through so the service can reject it with a specific code', async () => {
+      await expect(parse({ sort: 'bogus', dir: 'up' })).resolves.toMatchObject({ sort: 'bogus', dir: 'up' });
     });
   });
 
@@ -67,8 +74,8 @@ describe('AthleteSearchQueryDto', () => {
       ['limit 51', { limit: '51' }],
       ['unknown division', { division: 'NOPE' }],
       ['hasOpenAuctions false', { hasOpenAuctions: 'false' }],
-      ['unknown sort', { sort: 'trust' }],
-      ['unknown order', { order: 'up' }],
+      ['sort too long', { sort: 'a'.repeat(21) }],
+      ['dir too long', { dir: 'a'.repeat(21) }],
       ['unknown gender', { gender: 'other' }],
       ['raceWithinDays 60', { raceWithinDays: '60' }],
       ['raceWithinDays text', { raceWithinDays: 'soon' }],

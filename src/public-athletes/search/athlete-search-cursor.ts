@@ -1,7 +1,7 @@
 import {
-  ATHLETE_SEARCH_ORDERS,
+  ATHLETE_SEARCH_DIRS,
   ATHLETE_SEARCH_SORTS,
-  type AthleteSearchOrder,
+  type AthleteSearchDir,
   type AthleteSearchSort,
 } from '@hyrox-sponsor/shared/athlete-search';
 import { InvalidValueError } from '../../common/domain-error';
@@ -9,16 +9,16 @@ import { athleteId, type AthleteId } from '../../common/ids';
 
 export type SearchCursor = {
   sort: AthleteSearchSort;
-  order: AthleteSearchOrder;
+  dir: AthleteSearchDir;
   value: string | number | null;
   id: AthleteId;
 };
 
-type RawCursor = { sort?: unknown; order?: unknown; value?: unknown; id?: unknown };
+type RawCursor = { sort?: unknown; dir?: unknown; value?: unknown; id?: unknown };
 
 export function encodeSearchCursor(cursor: SearchCursor): string {
   return Buffer.from(
-    JSON.stringify({ sort: cursor.sort, order: cursor.order, value: cursor.value, id: cursor.id }),
+    JSON.stringify({ sort: cursor.sort, dir: cursor.dir, value: cursor.value, id: cursor.id }),
   ).toString('base64url');
 }
 
@@ -26,8 +26,8 @@ function isSort(value: unknown): value is AthleteSearchSort {
   return (ATHLETE_SEARCH_SORTS as readonly unknown[]).includes(value);
 }
 
-function isOrder(value: unknown): value is AthleteSearchOrder {
-  return (ATHLETE_SEARCH_ORDERS as readonly unknown[]).includes(value);
+function isDir(value: unknown): value is AthleteSearchDir {
+  return (ATHLETE_SEARCH_DIRS as readonly unknown[]).includes(value);
 }
 
 function isIsoDate(value: unknown): boolean {
@@ -43,6 +43,14 @@ function valueMatchesSort(sort: AthleteSearchSort, value: unknown): value is str
     return typeof value === 'number' && Number.isInteger(value);
   }
 
+  if (sort === 'trust') {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
+  }
+
+  if (sort === 'finish') {
+    return value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0);
+  }
+
   return value === null || isIsoDate(value);
 }
 
@@ -52,14 +60,14 @@ export function decodeSearchCursor(raw: string): SearchCursor {
 
     if (
       !isSort(parsed.sort) ||
-      !isOrder(parsed.order) ||
+      !isDir(parsed.dir) ||
       !valueMatchesSort(parsed.sort, parsed.value) ||
       typeof parsed.id !== 'string'
     ) {
       throw new InvalidValueError('cursor_invalid');
     }
 
-    return { sort: parsed.sort, order: parsed.order, value: parsed.value, id: athleteId(parsed.id) };
+    return { sort: parsed.sort, dir: parsed.dir, value: parsed.value, id: athleteId(parsed.id) };
   } catch {
     throw new InvalidValueError('cursor_invalid');
   }
