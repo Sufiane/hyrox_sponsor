@@ -1,6 +1,10 @@
 import {
   ATHLETE_SEARCH_QUERY_PATTERN,
+  ATHLETE_SEARCH_GENDERS,
+  ATHLETE_SEARCH_ORDERS,
+  ATHLETE_SEARCH_RACE_WITHIN_DAYS,
   ATHLETE_SEARCH_SORTS,
+  defaultOrderFor,
   MAX_ATHLETE_SEARCH_LIMIT,
   RACE_DIVISIONS,
 } from './athlete-search.ts';
@@ -17,7 +21,23 @@ describe('athlete search contract', () => {
   });
 
   it('exposes the sorts with name first', () => {
-    expect(ATHLETE_SEARCH_SORTS).toEqual(['name', 'sponsored']);
+    expect(ATHLETE_SEARCH_SORTS).toEqual(['name', 'sponsored', 'soonest']);
+  });
+
+  it('exposes orders, genders and race windows', () => {
+    expect(ATHLETE_SEARCH_ORDERS).toEqual(['asc', 'desc']);
+    expect(ATHLETE_SEARCH_GENDERS).toEqual(['men', 'women', 'mixed']);
+    expect(ATHLETE_SEARCH_RACE_WITHIN_DAYS).toEqual([30, 90]);
+  });
+
+  describe('defaultOrderFor', () => {
+    it.each([
+      ['name', 'asc'],
+      ['sponsored', 'desc'],
+      ['soonest', 'asc'],
+    ] as const)('maps %s to %s', (sort, order) => {
+      expect(defaultOrderFor(sort)).toBe(order);
+    });
   });
 
   it('caps the page size at 50', () => {
