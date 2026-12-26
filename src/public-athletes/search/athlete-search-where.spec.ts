@@ -11,6 +11,7 @@ describe('athleteSearchWhere', () => {
     gender: null,
     raceWithinDays: null,
     openOnly: false,
+    trustBand: null,
     now,
   };
 
@@ -19,6 +20,12 @@ describe('athleteSearchWhere', () => {
       expect(athleteSearchWhere(base, null)).toEqual({
         AND: [{ isBanned: false }, { raceEntries: { some: PUBLIC_ENTRY_BASE } }],
       });
+    });
+  });
+
+  describe('when trustBand is set', () => {
+    it('leaves the prisma where unchanged', () => {
+      expect(athleteSearchWhere({ ...base, trustBand: 'good' }, null)).toEqual(athleteSearchWhere(base, null));
     });
   });
 

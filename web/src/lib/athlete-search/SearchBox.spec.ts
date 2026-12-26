@@ -35,6 +35,7 @@ describe('SearchBox', () => {
           hasOpenAuctions: true,
           gender: 'men',
           raceWithinDays: 30,
+          trustBand: 'good',
           dir: 'desc',
         },
       });
@@ -49,8 +50,17 @@ describe('SearchBox', () => {
         'hasOpenAuctions=1',
         'gender=men',
         'raceWithinDays=30',
+        'trustBand=good',
         'dir=desc',
       ]);
+    });
+  });
+
+  describe('when no trust band is active', () => {
+    it('omits the hidden trustBand input', () => {
+      render(SearchBox, { params: DEFAULT_PARAMS });
+
+      expect(document.querySelector('input[name="trustBand"]')).toBeNull();
     });
   });
 

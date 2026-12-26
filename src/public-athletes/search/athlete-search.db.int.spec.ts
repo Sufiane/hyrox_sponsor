@@ -1,7 +1,16 @@
 import { Prisma, type BodyZone, type RaceDivision } from '@prisma/client';
-import { defaultDirFor, type AthleteSearchDir, type AthleteSearchSort } from '@hyrox-sponsor/shared/athlete-search';
+import {
+  ATHLETE_SEARCH_DIRS,
+  ATHLETE_SEARCH_SORTS,
+  ATHLETE_SEARCH_TRUST_BANDS,
+  defaultDirFor,
+  type AthleteSearchBand,
+  type AthleteSearchDir,
+  type AthleteSearchSort,
+} from '@hyrox-sponsor/shared/athlete-search';
 import { athleteId, type AthleteId, type RaceId } from '../../common/ids';
-import { computeTrustScore } from '../../trust/trust-score-policy';
+import { trustScore } from '../../common/trust-score';
+import { bandFor, computeTrustScore } from '../../trust/trust-score-policy';
 import { TrustSignalsDb } from '../../trust/trust-signals.db';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { createAthlete, createAuction, createRace, createRaceEntry } from '../../testing/fixture-utilities';
@@ -36,6 +45,7 @@ describe.skipIf(!reachable)('AthleteSearchDb (postgres)', () => {
       gender: null,
       raceWithinDays: null,
       openOnly: false,
+      trustBand: null,
       now,
       ...overrides,
     };
@@ -468,67 +478,70 @@ describe.skipIf(!reachable)('AthleteSearchDb (postgres)', () => {
     });
   });
 
-  describe('trust sort', () => {
-    const ZONES: BodyZone[] = [
-      'LEFT_PEC',
-      'RIGHT_PEC',
-      'UPPER_BACK',
-      'LOWER_BACK',
-      'LEFT_ARM',
-      'RIGHT_ARM',
-      'LEFT_THIGH',
-    ];
+  const ZONES: BodyZone[] = [
+    'LEFT_PEC',
+    'RIGHT_PEC',
+    'UPPER_BACK',
+    'LOWER_BACK',
+    'LEFT_ARM',
+    'RIGHT_ARM',
+    'LEFT_THIGH',
+  ];
 
-    type Profile = {
-      entries?: number;
-      pendingEntries?: number;
-      results?: number;
-      pendingResults?: number;
-      completedSponsorships?: number;
-      refundedSponsorships?: number;
-      strikes?: (boolean | null)[];
-      banned?: boolean;
-    };
+  type Profile = {
+    entries?: number;
+    pendingEntries?: number;
+    results?: number;
+    pendingResults?: number;
+    completedSponsorships?: number;
+    refundedSponsorships?: number;
+    strikes?: (boolean | null)[];
+    banned?: boolean;
+    firstRaceId?: string;
+  };
 
-    async function seedProfile(name: string, profile: Profile = {}): Promise<AthleteId> {
-      const athlete = await createAthlete(prisma, { name, isBanned: profile.banned ?? false });
-      const entryIds: string[] = [];
+  async function seedProfile(name: string, profile: Profile = {}): Promise<AthleteId> {
+    const athlete = await createAthlete(prisma, { name, isBanned: profile.banned ?? false });
+    const entryIds: string[] = [];
 
-      for (let i = 0; i < (profile.entries ?? 0); i += 1) {
-        entryIds.push(await seedEntry(athlete.id));
-      }
+    for (let i = 0; i < (profile.entries ?? 0); i += 1) {
+      const firstRace = i === 0 ? profile.firstRaceId : undefined;
 
-      for (let i = 0; i < (profile.pendingEntries ?? 0); i += 1) {
-        await seedEntry(athlete.id, { status: 'PENDING' });
-      }
-
-      for (let i = 0; i < (profile.results ?? 0); i += 1) {
-        await seedResult(entryIds[i], 'VERIFIED', 4_000 + i);
-      }
-
-      for (let i = 0; i < (profile.pendingResults ?? 0); i += 1) {
-        await seedResult(entryIds[(profile.results ?? 0) + i], 'PENDING', 4_500);
-      }
-
-      for (let i = 0; i < (profile.completedSponsorships ?? 0); i += 1) {
-        await createAuction(prisma, { raceEntryId: entryIds[0], zone: ZONES[i], outcome: 'COMPLETED' });
-      }
-
-      for (let i = 0; i < (profile.refundedSponsorships ?? 0); i += 1) {
-        await createAuction(prisma, {
-          raceEntryId: entryIds[0],
-          zone: ZONES[(profile.completedSponsorships ?? 0) + i],
-          outcome: 'REFUNDED',
-        });
-      }
-
-      for (const excludedFromCount of profile.strikes ?? []) {
-        await prisma.strike.create({ data: { athleteId: athlete.id, reason: 'test', excludedFromCount } });
-      }
-
-      return athlete.id as AthleteId;
+      entryIds.push(await seedEntry(athlete.id, { raceId: firstRace }));
     }
 
+    for (let i = 0; i < (profile.pendingEntries ?? 0); i += 1) {
+      await seedEntry(athlete.id, { status: 'PENDING' });
+    }
+
+    for (let i = 0; i < (profile.results ?? 0); i += 1) {
+      await seedResult(entryIds[i], 'VERIFIED', 4_000 + i);
+    }
+
+    for (let i = 0; i < (profile.pendingResults ?? 0); i += 1) {
+      await seedResult(entryIds[(profile.results ?? 0) + i], 'PENDING', 4_500);
+    }
+
+    for (let i = 0; i < (profile.completedSponsorships ?? 0); i += 1) {
+      await createAuction(prisma, { raceEntryId: entryIds[0], zone: ZONES[i], outcome: 'COMPLETED' });
+    }
+
+    for (let i = 0; i < (profile.refundedSponsorships ?? 0); i += 1) {
+      await createAuction(prisma, {
+        raceEntryId: entryIds[0],
+        zone: ZONES[(profile.completedSponsorships ?? 0) + i],
+        outcome: 'REFUNDED',
+      });
+    }
+
+    for (const excludedFromCount of profile.strikes ?? []) {
+      await prisma.strike.create({ data: { athleteId: athlete.id, reason: 'test', excludedFromCount } });
+    }
+
+    return athlete.id as AthleteId;
+  }
+
+  describe('trust sort', () => {
     describe('score parity with computeTrustScore', () => {
       const EXPECTED: Record<string, number> = {
         Blank: 50,
@@ -600,6 +613,179 @@ describe.skipIf(!reachable)('AthleteSearchDb (postgres)', () => {
           await expect(names({ sort: 'trust', filters: filters({ term: parseSearchTerm('mid') }) })).resolves.toEqual([
             'Mid Max',
           ]);
+        });
+      });
+    });
+  });
+
+  describe('trustBand filter', () => {
+    const PROFILES: [string, number, Profile][] = [
+      ['Aria Fifteen', 15, { entries: 1, strikes: [null, null] }],
+      ['Bela Twenty', 20, { entries: 2, strikes: [null, null] }],
+      ['Cara Twentyfive', 25, { entries: 3, strikes: [null, null] }],
+      ['Dana Fiftyfive', 55, { entries: 1 }],
+      ['Eli Sixty', 60, { entries: 2 }],
+      ['Finn Eighty', 80, { entries: 3, results: 2, completedSponsorships: 1 }],
+      ['Gus Eightyfive', 85, { entries: 3, results: 2, completedSponsorships: 2 }],
+      ['Hana Hundred', 100, { entries: 3, results: 2, completedSponsorships: 5 }],
+    ];
+    const BAND_NAMES: Record<AthleteSearchBand, string[]> = {
+      low: ['Aria Fifteen', 'Bela Twenty'],
+      building: ['Cara Twentyfive', 'Dana Fiftyfive'],
+      good: ['Eli Sixty', 'Finn Eighty'],
+      excellent: ['Gus Eightyfive', 'Hana Hundred'],
+    };
+    let sharedRace: RaceId;
+
+    beforeEach(async () => {
+      sharedRace = (await createRace(prisma)).id as RaceId;
+
+      for (const [index, [name, , profile]] of PROFILES.entries()) {
+        const id = await seedProfile(name, { ...profile, firstRaceId: sharedRace });
+
+        await prisma.athlete.update({ where: { id }, data: { lifetimeSponsorshipCents: (index % 3) * 1_000 } });
+      }
+
+      await seedProfile('Ivan Banned', { entries: 3, results: 2, completedSponsorships: 5, banned: true });
+    });
+
+    function bandOf(name: string): AthleteSearchBand | undefined {
+      return ATHLETE_SEARCH_TRUST_BANDS.find((band) => BAND_NAMES[band].includes(name));
+    }
+
+    it('seeds the expected scores and bands', () => {
+      for (const [name, score] of PROFILES) {
+        expect(bandOf(name)).toBe(bandFor(trustScore(score)));
+      }
+    });
+
+    describe.each(ATHLETE_SEARCH_TRUST_BANDS)('when the band is %s', (band) => {
+      it('returns only athletes in range', async () => {
+        const result = await names({ filters: filters({ trustBand: band }) });
+
+        expect([...result].sort()).toEqual([...BAND_NAMES[band]].sort());
+      });
+    });
+
+    describe('when the band is excellent', () => {
+      it('never returns the banned athlete', async () => {
+        await expect(names({ filters: filters({ trustBand: 'excellent' }) })).resolves.not.toContain('Ivan Banned');
+      });
+    });
+
+    describe('when the band is low', () => {
+      it('never returns the banned athlete although its score is 0', async () => {
+        await expect(names({ filters: filters({ trustBand: 'low' }) })).resolves.not.toContain('Ivan Banned');
+      });
+    });
+
+    describe('when combined with a name term', () => {
+      it('applies both', async () => {
+        await expect(
+          names({ filters: filters({ trustBand: 'good', term: parseSearchTerm('sixty') }) }),
+        ).resolves.toEqual(['Eli Sixty']);
+        await expect(
+          names({ filters: filters({ trustBand: 'low', term: parseSearchTerm('sixty') }) }),
+        ).resolves.toEqual([]);
+      });
+    });
+
+    describe('when combined with a division', () => {
+      it('applies both', async () => {
+        const matching = await names({ filters: filters({ trustBand: 'good', division: 'SINGLE_OPEN_MEN' }) });
+        const other = await names({ filters: filters({ trustBand: 'good', division: 'SINGLE_OPEN_WOMEN' }) });
+
+        expect([...matching].sort()).toEqual(['Eli Sixty', 'Finn Eighty']);
+        expect(other).toEqual([]);
+      });
+    });
+
+    describe('when combined with open auctions', () => {
+      it('applies both', async () => {
+        const finn = await prisma.raceEntry.findFirstOrThrow({ where: { athlete: { name: 'Finn Eighty' } } });
+
+        await createAuction(prisma, { raceEntryId: finn.id, zone: 'RIGHT_ARM' });
+
+        await expect(names({ filters: filters({ trustBand: 'good', openOnly: true }) })).resolves.toEqual([
+          'Finn Eighty',
+        ]);
+        await expect(names({ filters: filters({ trustBand: 'low', openOnly: true }) })).resolves.toEqual([]);
+      });
+    });
+
+    describe('when sorting by trust', () => {
+      it('orders by score and fills trustScore', async () => {
+        const rows = await search({ sort: 'trust', filters: filters({ trustBand: 'good' }) });
+
+        expect(rows.map((row) => row.name)).toEqual(['Finn Eighty', 'Eli Sixty']);
+        expect(rows.map((row) => row.trustScore)).toEqual([80, 60]);
+      });
+    });
+
+    describe('when no athlete is in the band', () => {
+      it('returns an empty list', async () => {
+        await prisma.athlete.updateMany({ where: { name: { in: BAND_NAMES.excellent } }, data: { isBanned: true } });
+
+        await expect(names({ filters: filters({ trustBand: 'excellent' }) })).resolves.toEqual([]);
+      });
+    });
+
+    describe('paging', () => {
+      function sortFilters(sort: AthleteSearchSort, trustBand: AthleteSearchBand | null): SearchFilters {
+        return filters({ trustBand, raceId: sort === 'finish' ? sharedRace : null });
+      }
+
+      async function walk(
+        sort: AthleteSearchSort,
+        dir: AthleteSearchDir,
+        band: AthleteSearchBand,
+        take: number,
+      ): Promise<string[]> {
+        const seen: string[] = [];
+        let after: SearchCursor | null = null;
+
+        for (let guard = 0; guard < 20; guard += 1) {
+          const rows: AthleteSearchRecord[] = await search({
+            sort,
+            dir,
+            after,
+            take,
+            filters: sortFilters(sort, band),
+          });
+
+          seen.push(...rows.map((row) => row.name));
+
+          if (rows.length < take) {
+            return seen;
+          }
+
+          after = cursorAfter(rows[rows.length - 1], sort, dir);
+        }
+
+        return seen;
+      }
+
+      async function unfilteredInBand(
+        sort: AthleteSearchSort,
+        dir: AthleteSearchDir,
+        band: AthleteSearchBand,
+      ): Promise<string[]> {
+        const rows = await search({ sort, dir, take: 50, filters: sortFilters(sort, null) });
+
+        return rows.map((row) => row.name).filter((name) => bandOf(name) === band);
+      }
+
+      describe.each(ATHLETE_SEARCH_SORTS)('when sorting by %s', (sort) => {
+        describe.each(ATHLETE_SEARCH_DIRS)('and dir %s', (dir) => {
+          describe.each([1, 2])('with take %i', (take) => {
+            it.each(ATHLETE_SEARCH_TRUST_BANDS)('walks band %s like the unfiltered listing', async (band) => {
+              const seen = await walk(sort, dir, band, take);
+
+              expect(new Set(seen).size).toBe(seen.length);
+              expect(seen).toEqual(await unfilteredInBand(sort, dir, band));
+              expect(seen).toHaveLength(BAND_NAMES[band].length);
+            });
+          });
         });
       });
     });

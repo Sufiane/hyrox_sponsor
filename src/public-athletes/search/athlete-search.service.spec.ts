@@ -140,6 +140,7 @@ describe('AthleteSearchService', () => {
             gender: null,
             raceWithinDays: null,
             openOnly: false,
+            trustBand: null,
             now,
           },
         }),
@@ -165,6 +166,42 @@ describe('AthleteSearchService', () => {
           }),
         }),
       );
+    });
+  });
+
+  describe('when trustBand is omitted', () => {
+    beforeEach(() => {
+      db.searchAthletes.mockResolvedValue([]);
+    });
+
+    it('passes null to the db', async () => {
+      await service.search(query());
+
+      expect(db.searchAthletes).toHaveBeenCalledWith(
+        expect.objectContaining({ filters: expect.objectContaining({ trustBand: null }) }),
+      );
+    });
+  });
+
+  describe.each(['low', 'building', 'good', 'excellent'])('when trustBand is %s', (band) => {
+    beforeEach(() => {
+      db.searchAthletes.mockResolvedValue([]);
+    });
+
+    it('passes it to the db', async () => {
+      await service.search(query({ trustBand: band }));
+
+      expect(db.searchAthletes).toHaveBeenCalledWith(
+        expect.objectContaining({ filters: expect.objectContaining({ trustBand: band }) }),
+      );
+    });
+  });
+
+  describe('when trustBand is unknown', () => {
+    it('rejects with trust_band_invalid and warns without querying', async () => {
+      await expect(service.search(query({ trustBand: 'elite' }))).rejects.toThrow('trust_band_invalid');
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(db.searchAthletes).not.toHaveBeenCalled();
     });
   });
 

@@ -8,8 +8,8 @@ describe('FilterChips', () => {
       render(FilterChips, { params: { ...DEFAULT_PARAMS, q: 'sam', cursor: 'abc' } });
     });
 
-    it('shows open auctions, 3 gender, 12 division and 3 window chips, none selected but Any time', () => {
-      expect(screen.getAllByRole('link')).toHaveLength(19);
+    it('shows open auctions, 3 gender, 12 division, 3 window and 4 trust chips, none selected but Any time', () => {
+      expect(screen.getAllByRole('link')).toHaveLength(23);
       expect(document.querySelectorAll('[aria-current]')).toHaveLength(1);
       expect(screen.getByRole('link', { name: 'Any time' })).toHaveAttribute('aria-current', 'true');
     });
@@ -30,6 +30,16 @@ describe('FilterChips', () => {
       expect(screen.getByRole('link', { name: 'Next 30 days' })).toHaveAttribute(
         'href',
         '/athletes?q=sam&raceWithinDays=30',
+      );
+    });
+
+    it('shows four trust chips with hrefs that set the band', () => {
+      expect(screen.getByRole('link', { name: 'Low trust' })).toHaveAttribute('href', '/athletes?q=sam&trustBand=low');
+      expect(screen.getByRole('link', { name: 'Building trust' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Good standing' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Excellent standing' })).toHaveAttribute(
+        'href',
+        '/athletes?q=sam&trustBand=excellent',
       );
     });
 
@@ -60,6 +70,38 @@ describe('FilterChips', () => {
 
     it('offers clear filters that keeps q', () => {
       expect(screen.getByRole('link', { name: 'Clear filters' })).toHaveAttribute('href', '/athletes?q=sam');
+    });
+  });
+
+  describe('when a trust band is active', () => {
+    beforeEach(() => {
+      render(FilterChips, { params: { ...DEFAULT_PARAMS, gender: 'men', trustBand: 'good' } });
+    });
+
+    it('marks it current and toggles it off', () => {
+      const chip = screen.getByRole('link', { name: 'Good standing' });
+
+      expect(chip).toHaveAttribute('aria-current', 'true');
+      expect(chip).toHaveAttribute('href', '/athletes?gender=men');
+    });
+
+    it('leaves other bands unselected and switchable', () => {
+      const chip = screen.getByRole('link', { name: 'Low trust' });
+
+      expect(chip).not.toHaveAttribute('aria-current');
+      expect(chip).toHaveAttribute('href', '/athletes?gender=men&trustBand=low');
+    });
+
+    it('clear filters drops the band', () => {
+      expect(screen.getByRole('link', { name: 'Clear filters' })).toHaveAttribute('href', '/athletes');
+    });
+  });
+
+  describe('when only a trust band is active', () => {
+    it('offers clear filters', () => {
+      render(FilterChips, { params: { ...DEFAULT_PARAMS, trustBand: 'low' } });
+
+      expect(screen.getByRole('link', { name: 'Clear filters' })).toHaveAttribute('href', '/athletes');
     });
   });
 

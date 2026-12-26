@@ -15,6 +15,7 @@ import {
   SPONSORSHIP_CAP,
   SPONSORSHIP_POINTS,
   STRIKE_PENALTY,
+  TRUST_BAND_RANGES,
   TRUST_BASE_SCORE,
 } from '../../trust/trust-score-policy';
 import type { SearchCursor } from './athlete-search-cursor';
@@ -45,9 +46,8 @@ export type SearchQuery = {
   take: number;
 };
 
-type RawSortValue = Date | number | null;
+type RawSortValue = Date | number | string | null;
 type RawRow = { id: string; sort_value: RawSortValue };
-type RawSort = 'soonest' | 'trust' | 'finish';
 type RawExtras = Pick<AthleteSearchRecord, 'nextRaceDate' | 'trustScore' | 'finishTimeSeconds'>;
 
 const NO_EXTRAS: RawExtras = { nextRaceDate: null, trustScore: null, finishTimeSeconds: null };
@@ -67,8 +67,12 @@ export function trustScoreSql(athlete: Prisma.Sql): Prisma.Sql {
     - ${STRIKE_PENALTY}::int * ${strikes})) END)`;
 }
 
-function isRawSort(sort: AthleteSearchSort): sort is RawSort {
+function needsRawSort(sort: AthleteSearchSort): boolean {
   return sort === 'soonest' || sort === 'trust' || sort === 'finish';
+}
+
+function usesRawPath(query: SearchQuery): boolean {
+  return needsRawSort(query.sort) || query.filters.trustBand != null;
 }
 
 @Injectable()
@@ -76,8 +80,8 @@ export class AthleteSearchDb {
   constructor(private readonly prisma: PrismaService) {}
 
   async searchAthletes(query: SearchQuery): Promise<AthleteSearchRecord[]> {
-    if (isRawSort(query.sort)) {
-      return this.searchByRawSort(query, query.sort);
+    if (usesRawPath(query)) {
+      return this.searchByRawSort(query);
     }
 
     const rows = await this.prisma.athlete.findMany({
@@ -93,9 +97,9 @@ export class AthleteSearchDb {
     return rows.map((row) => this.toRecord(row, NO_EXTRAS));
   }
 
-  // Prisma cannot order by a relation aggregate, so these sorts page ids with raw SQL, then hydrate through Prisma.
-  private async searchByRawSort(query: SearchQuery, sort: RawSort): Promise<AthleteSearchRecord[]> {
-    const ordered = await this.prisma.$queryRaw<RawRow[]>(this.rawSortSql(query, sort));
+  // Prisma cannot order or filter by a relation aggregate, so trust/finish sorts and any trustBand filter page ids with raw SQL, then hydrate through Prisma.
+  private async searchByRawSort(query: SearchQuery): Promise<AthleteSearchRecord[]> {
+    const ordered = await this.prisma.$queryRaw<RawRow[]>(this.rawSortSql(query));
 
     if (ordered.length === 0) {
       return [];
@@ -112,14 +116,18 @@ export class AthleteSearchDb {
       const row = byId.get(entry.id);
 
       if (row != null) {
-        records.push(this.toRecord(row, this.rawExtras(sort, entry.sort_value)));
+        records.push(this.toRecord(row, this.rawExtras(query.sort, entry.sort_value)));
       }
     }
 
     return records;
   }
 
-  private rawExtras(sort: RawSort, value: RawSortValue): RawExtras {
+  private rawExtras(sort: AthleteSearchSort, value: RawSortValue): RawExtras {
+    if (sort === 'name' || sort === 'sponsored') {
+      return NO_EXTRAS;
+    }
+
     if (sort === 'soonest') {
       return { ...NO_EXTRAS, nextRaceDate: value instanceof Date ? value : null };
     }
@@ -131,8 +139,8 @@ export class AthleteSearchDb {
     return { ...NO_EXTRAS, finishTimeSeconds: typeof value === 'number' ? value : null };
   }
 
-  private rawSortSql(query: SearchQuery, sort: RawSort): Prisma.Sql {
-    const { filters } = query;
+  private rawSortSql(query: SearchQuery): Prisma.Sql {
+    const { filters, sort } = query;
     const direction = query.dir === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
     const { value, join } = this.rawSortSource(sort, filters);
 
@@ -145,13 +153,22 @@ export class AthleteSearchDb {
         WHERE a.is_banned = false
           AND EXISTS (SELECT 1 FROM race_entries re WHERE ${this.entryPredicate(filters)})
           ${this.termPredicate(filters)}
+          ${this.trustPredicate(filters)}
       ) ranked
-      ${this.rawKeyset(query, sort)}
+      ${this.rawKeyset(query)}
       ORDER BY (ranked.sort_value IS NULL) ASC, ranked.sort_value ${direction}, ranked.id ${direction}
       LIMIT ${query.take}`;
   }
 
-  private rawSortSource(sort: RawSort, filters: SearchFilters): { value: Prisma.Sql; join: Prisma.Sql } {
+  private rawSortSource(sort: AthleteSearchSort, filters: SearchFilters): { value: Prisma.Sql; join: Prisma.Sql } {
+    if (sort === 'name') {
+      return { value: Prisma.sql`a.name`, join: Prisma.empty };
+    }
+
+    if (sort === 'sponsored') {
+      return { value: Prisma.sql`a.lifetime_sponsorship_cents`, join: Prisma.empty };
+    }
+
     if (sort === 'trust') {
       return { value: trustScoreSql(Prisma.sql`a`), join: Prisma.empty };
     }
@@ -227,8 +244,18 @@ export class AthleteSearchDb {
     return Prisma.sql`AND ${Prisma.join(clauses, ' AND ')}`;
   }
 
-  private rawKeyset(query: SearchQuery, sort: RawSort): Prisma.Sql {
-    const { after } = query;
+  private trustPredicate(filters: SearchFilters): Prisma.Sql {
+    if (filters.trustBand == null) {
+      return Prisma.empty;
+    }
+
+    const { min, max } = TRUST_BAND_RANGES[filters.trustBand];
+
+    return Prisma.sql`AND ${trustScoreSql(Prisma.sql`a`)} BETWEEN ${min}::int AND ${max}::int`;
+  }
+
+  private rawKeyset(query: SearchQuery): Prisma.Sql {
+    const { after, sort } = query;
 
     if (after == null) {
       return Prisma.empty;
@@ -240,14 +267,25 @@ export class AthleteSearchDb {
       return Prisma.sql`WHERE ranked.sort_value IS NULL AND ranked.id ${operator} ${after.id}`;
     }
 
-    const value =
-      sort === 'soonest' ? Prisma.sql`${new Date(String(after.value))}::timestamptz` : Prisma.sql`${after.value}::int`;
+    const value = this.keysetValue(sort, after.value);
 
     return Prisma.sql`WHERE (
       ranked.sort_value IS NULL
       OR ranked.sort_value ${operator} ${value}
       OR (ranked.sort_value = ${value} AND ranked.id ${operator} ${after.id})
     )`;
+  }
+
+  private keysetValue(sort: AthleteSearchSort, value: string | number): Prisma.Sql {
+    if (sort === 'soonest') {
+      return Prisma.sql`${new Date(String(value))}::timestamptz`;
+    }
+
+    if (sort === 'name') {
+      return Prisma.sql`${String(value)}::text`;
+    }
+
+    return Prisma.sql`${value}::int`;
   }
 
   private recordSelect(now: Date): Prisma.AthleteSelect {

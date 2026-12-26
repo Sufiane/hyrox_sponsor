@@ -12,7 +12,7 @@ describe('parseSearchParams', () => {
     it('keeps them', () => {
       const parsed = parseSearchParams(
         new URLSearchParams(
-          'q=%20sam%20&division=RELAY_MIXED&hasOpenAuctions=1&sort=soonest&dir=desc&gender=mixed&raceWithinDays=90&raceId=r1&cursor=abc',
+          'q=%20sam%20&division=RELAY_MIXED&hasOpenAuctions=1&sort=soonest&dir=desc&gender=mixed&raceWithinDays=90&trustBand=excellent&raceId=r1&cursor=abc',
         ),
       );
 
@@ -23,6 +23,7 @@ describe('parseSearchParams', () => {
         hasOpenAuctions: true,
         gender: 'mixed',
         raceWithinDays: 90,
+        trustBand: 'excellent',
         sort: 'soonest',
         dir: 'desc',
         cursor: 'abc',
@@ -35,9 +36,11 @@ describe('parseSearchParams', () => {
   });
 
   describe('when values are junk', () => {
-    it('drops unknown division, sort, dir, gender and window', () => {
+    it('drops unknown division, sort, dir, gender, window and trust band', () => {
       const parsed = parseSearchParams(
-        new URLSearchParams('division=NOPE&sort=bogus&dir=up&gender=x&raceWithinDays=45&hasOpenAuctions=false'),
+        new URLSearchParams(
+          'division=NOPE&sort=bogus&dir=up&gender=x&raceWithinDays=45&trustBand=elite&hasOpenAuctions=false',
+        ),
       );
 
       expect(parsed).toEqual(DEFAULT_PARAMS);
@@ -175,6 +178,34 @@ describe('buildSearchHref direction', () => {
   });
 });
 
+describe('buildSearchHref trust band', () => {
+  describe('when setting a band', () => {
+    it('adds it', () => {
+      expect(buildSearchHref(DEFAULT_PARAMS, { trustBand: 'good' })).toBe('/athletes?trustBand=good');
+    });
+
+    it('resets the cursor', () => {
+      expect(buildSearchHref({ ...DEFAULT_PARAMS, cursor: 'abc' }, { trustBand: 'low' })).toBe(
+        '/athletes?trustBand=low',
+      );
+    });
+  });
+
+  describe('when clearing a band', () => {
+    it('omits it', () => {
+      expect(buildSearchHref({ ...DEFAULT_PARAMS, trustBand: 'good' }, { trustBand: null })).toBe('/athletes');
+    });
+  });
+
+  describe('when combined with gender and sort', () => {
+    it('keeps all of them', () => {
+      expect(
+        buildSearchHref({ ...DEFAULT_PARAMS, gender: 'men', sort: 'trust', dir: 'desc' }, { trustBand: 'excellent' }),
+      ).toBe('/athletes?gender=men&trustBand=excellent&sort=trust');
+    });
+  });
+});
+
 describe('buildSearchHref sort default', () => {
   describe('when sort is the default', () => {
     it('omits it', () => {
@@ -190,6 +221,7 @@ describe('buildSearchHref sort default', () => {
       hasOpenAuctions: true,
       gender: 'women' as const,
       raceWithinDays: 90 as const,
+      trustBand: 'building' as const,
       sort: 'soonest' as const,
       dir: 'desc' as const,
       cursor: 'abc',
@@ -211,6 +243,7 @@ describe('hasActiveFilters', () => {
     { division: 'RELAY_MEN' as const },
     { gender: 'men' as const },
     { raceWithinDays: 30 as const },
+    { trustBand: 'low' as const },
     { hasOpenAuctions: true },
   ])('is true for %o', (patch) => {
     expect(hasActiveFilters({ ...DEFAULT_PARAMS, ...patch })).toBe(true);

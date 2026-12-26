@@ -56,6 +56,11 @@ export class AthleteSearchQueryDto {
   dir?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(SORT_PARAM_MAX_LENGTH)
+  trustBand?: string;
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)

@@ -1,4 +1,4 @@
-import { ATHLETE_SEARCH_SORTS, defaultDirFor } from '@hyrox-sponsor/shared/athlete-search';
+import { ATHLETE_SEARCH_SORTS, ATHLETE_SEARCH_TRUST_BANDS, defaultDirFor } from '@hyrox-sponsor/shared/athlete-search';
 import type {
   AthleteSearchBand,
   AthleteSearchGender,
@@ -19,6 +19,7 @@ export interface AthleteSearchParams {
   hasOpenAuctions: boolean;
   gender: AthleteSearchGender | null;
   raceWithinDays: AthleteSearchRaceWithinDays | null;
+  trustBand: AthleteSearchBand | null;
   sort: AthleteSearchSort;
   dir: AthleteSearchDir;
   cursor: string | null;
@@ -34,7 +35,7 @@ export interface AthleteSearchApiOptions {
   clientIp?: string | null;
 }
 
-const BANDS: readonly string[] = ['low', 'building', 'good', 'excellent'] satisfies AthleteSearchBand[];
+const BANDS: readonly string[] = ATHLETE_SEARCH_TRUST_BANDS;
 const DEFAULT_SORT: AthleteSearchSort = ATHLETE_SEARCH_SORTS[0];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -93,6 +94,10 @@ function toQueryString(params: AthleteSearchParams): string {
 
   if (params.raceWithinDays != null) {
     query.set('raceWithinDays', String(params.raceWithinDays));
+  }
+
+  if (params.trustBand != null) {
+    query.set('trustBand', params.trustBand);
   }
 
   if (params.sort !== DEFAULT_SORT) {

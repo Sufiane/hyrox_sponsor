@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import {
   RACE_DIVISIONS,
+  type AthleteSearchBand,
   type AthleteSearchGender,
   type AthleteSearchRaceWithinDays,
   type RaceDivisionCode,
@@ -17,6 +18,7 @@ export type SearchFilters = {
   gender: AthleteSearchGender | null;
   raceWithinDays: AthleteSearchRaceWithinDays | null;
   openOnly: boolean;
+  trustBand: AthleteSearchBand | null;
   now: Date;
 };
 

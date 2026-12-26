@@ -4,6 +4,7 @@ import {
   ATHLETE_SEARCH_DIRS,
   ATHLETE_SEARCH_RACE_WITHIN_DAYS,
   ATHLETE_SEARCH_SORTS,
+  ATHLETE_SEARCH_TRUST_BANDS,
   defaultDirFor,
   MAX_ATHLETE_SEARCH_LIMIT,
   RACE_DIVISIONS,
@@ -28,6 +29,10 @@ describe('athlete search contract', () => {
     expect(ATHLETE_SEARCH_DIRS).toEqual(['asc', 'desc']);
     expect(ATHLETE_SEARCH_GENDERS).toEqual(['men', 'women', 'mixed']);
     expect(ATHLETE_SEARCH_RACE_WITHIN_DAYS).toEqual([30, 90]);
+  });
+
+  it('exposes the trust bands from lowest to highest', () => {
+    expect(ATHLETE_SEARCH_TRUST_BANDS).toEqual(['low', 'building', 'good', 'excellent']);
   });
 
   describe('defaultDirFor', () => {

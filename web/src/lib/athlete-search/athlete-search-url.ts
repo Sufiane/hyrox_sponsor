@@ -4,10 +4,12 @@ import {
   ATHLETE_SEARCH_QUERY_MAX_LENGTH,
   ATHLETE_SEARCH_RACE_WITHIN_DAYS,
   ATHLETE_SEARCH_SORTS,
+  ATHLETE_SEARCH_TRUST_BANDS,
   RACE_DIVISIONS,
   defaultDirFor,
 } from '@hyrox-sponsor/shared/athlete-search';
 import type {
+  AthleteSearchBand,
   AthleteSearchGender,
   AthleteSearchDir,
   AthleteSearchRaceWithinDays,
@@ -34,6 +36,10 @@ function asDir(value: string | null, sort: AthleteSearchSort): AthleteSearchDir 
 
 function asGender(value: string | null): AthleteSearchGender | null {
   return ATHLETE_SEARCH_GENDERS.find((gender) => gender === value) ?? null;
+}
+
+function asTrustBand(value: string | null): AthleteSearchBand | null {
+  return ATHLETE_SEARCH_TRUST_BANDS.find((band) => band === value) ?? null;
 }
 
 function asRaceWithinDays(value: string | null): AthleteSearchRaceWithinDays | null {
@@ -66,6 +72,7 @@ export function parseSearchParams(search: URLSearchParams): AthleteSearchParams 
     hasOpenAuctions: hasOpen === '1' || hasOpen === 'true',
     gender: asGender(search.get('gender')),
     raceWithinDays: asRaceWithinDays(search.get('raceWithinDays')),
+    trustBand: asTrustBand(search.get('trustBand')),
     sort,
     dir,
     cursor: boundedOrNull(search.get('cursor'), MAX_CURSOR_LENGTH),
@@ -78,6 +85,7 @@ export function hasActiveFilters(params: AthleteSearchParams): boolean {
     params.division != null ||
     params.gender != null ||
     params.raceWithinDays != null ||
+    params.trustBand != null ||
     params.hasOpenAuctions
   );
 }
@@ -121,6 +129,10 @@ export function buildSearchHref(params: AthleteSearchParams, patch: Partial<Athl
 
   if (next.raceWithinDays != null) {
     query.set('raceWithinDays', String(next.raceWithinDays));
+  }
+
+  if (next.trustBand != null) {
+    query.set('trustBand', next.trustBand);
   }
 
   if (next.sort !== DEFAULT_SORT) {

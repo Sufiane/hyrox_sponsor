@@ -64,6 +64,7 @@ Query (all optional):
 | `dir` | enum | `asc` or `desc`; unknown value: 400 `dir_invalid`. Omitted defaults: `name` asc, `sponsored` desc, `soonest` asc, `trust` desc, `finish` asc (`defaultDirFor(sort)` in shared). Renamed from `order` in HYR-89; `order` is now an unknown param (400 `validation_failed`) |
 | `gender` | enum | `men`, `women`, `mixed`; derived from the division suffix `_MEN` / `_WOMEN` / `_MIXED`; same verified entry as race, division and open filters; ANDed with `division` when both are given |
 | `raceWithinDays` | `30` or `90` | only these literals; the same verified entry must have `raceDate` between now and now + N days |
+| `trustBand` | enum | `low`, `building`, `good` or `excellent`; only athletes whose current trust score is in that band. Unknown value: 400 `trust_band_invalid`. See the HYR-90 spec |
 | `limit` | int | 1-50, default 20 |
 | `cursor` | string | max 200, opaque |
 
@@ -170,7 +171,7 @@ Parallelism: after S0, C1 and B1 start together; B2 and W1 start after C1 and ru
 ## 11. Follow-up tickets (not slices)
 
 - F1 `pg_trgm` / functional index when athlete volume warrants it; accent-insensitive search (`unaccent`).
-- F2 Trust band filter (HYR-90). The trust sort shipped in HYR-89 (D18); HYR-90 reuses the exported `trustScoreSql` fragment. Revisit with a stored, indexed score if the per-query aggregation proves slow.
+- F2 (done in HYR-90, see `2026-12-26-hyr-90-trust-band-filter-design.md`) Trust band filter. The trust sort shipped in HYR-89 (D18). Revisit with a stored, indexed score if the per-query aggregation proves slow.
 - F3 (done in the HYR-89 extension, see D17) "Soonest upcoming race" sort.
 - F4 Race picker and date-window filter in the web UI.
 - F5 Country / nationality field on athlete (data model) then `country` filter.

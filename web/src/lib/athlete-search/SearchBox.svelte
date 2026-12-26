@@ -97,6 +97,9 @@
   {#if params.raceWithinDays != null}
     <input type="hidden" name="raceWithinDays" value={params.raceWithinDays} />
   {/if}
+  {#if params.trustBand != null}
+    <input type="hidden" name="trustBand" value={params.trustBand} />
+  {/if}
   {#if params.dir !== defaultDirFor(params.sort)}
     <input type="hidden" name="dir" value={params.dir} />
   {/if}
