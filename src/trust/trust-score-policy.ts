@@ -9,8 +9,8 @@ export const SPONSORSHIP_POINTS = 5;
 export const SPONSORSHIP_CAP = 5;
 export const STRIKE_PENALTY = 20;
 
-const MIN_SCORE = 0;
-const MAX_SCORE = 100;
+export const MIN_SCORE = 0;
+export const MAX_SCORE = 100;
 const BUILDING_FROM = 25;
 const GOOD_FROM = 60;
 const EXCELLENT_FROM = 85;
