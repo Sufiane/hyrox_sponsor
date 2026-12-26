@@ -7,7 +7,7 @@
   import type { UpcomingRace } from '../../../lib/athletes/SponsorCta.svelte';
   import ShareButton from '../../../lib/share/ShareButton.svelte';
   import { profileShareText, profileShareUrl } from '../../../lib/share/share-links.ts';
-  import { LINK_CLASS } from '../../../lib/ui/ui-classes.ts';
+  import Breadcrumbs from '../../../lib/shell/Breadcrumbs.svelte';
 
   let { data } = $props();
 
@@ -27,9 +27,9 @@
   <meta property="og:type" content="website" />
 </svelte:head>
 
-<main class="mx-auto flex max-w-4xl flex-col gap-8 px-4 py-6 text-ink sm:px-6">
+<div class="mx-auto flex max-w-4xl flex-col gap-8 px-4 py-6 text-ink sm:px-6">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <p class="text-sm"><a class={LINK_CLASS} href="/results">All races</a></p>
+    <Breadcrumbs items={[{ label: 'Athletes', href: '/athletes' }, { label: data.displayName }]} />
     <ShareButton {url} {title} {text} />
   </div>
 
@@ -55,4 +55,4 @@
     Hyrox Sponsor is an independent marketplace and is not affiliated with, endorsed or sponsored by HYROX or its
     organisers.
   </p>
-</main>
+</div>

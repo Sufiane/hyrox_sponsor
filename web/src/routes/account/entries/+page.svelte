@@ -2,11 +2,12 @@
   import { goto } from '$app/navigation';
   import AuthGate from '../../../lib/auth/AuthGate.svelte';
   import { session } from '../../../lib/auth/session.svelte.ts';
-  import { EYEBROW_DARK_CLASS, PAGE_TITLE_CLASS } from '../../../lib/ui/ui-classes.ts';
+  import PageHeader from '../../../lib/shell/PageHeader.svelte';
   import { authedConnectApi } from '../../../lib/connect/authed-connect-api.ts';
   import PayoutHoldsList from '../../../lib/connect/PayoutHoldsList.svelte';
   import { authedResultSubmitApi } from '../../../lib/results/authed-results-api.ts';
   import EntryList from '../../../lib/results/EntryList.svelte';
+  import type { PayoutHoldKind, PayoutHoldsResponse } from '../../../lib/connect/connect-api.ts';
   import { resultErrorMessage } from '../../../lib/results/result-errors.ts';
   import type { OwnEntry } from '../../../lib/results/results-types.ts';
 
@@ -15,6 +16,12 @@
 
   let entries = $state<OwnEntry[] | null>(null);
   let loadError = $state<string | null>(null);
+  let holdKinds = $state<Record<string, PayoutHoldKind> | null>(null);
+
+  function recordHolds(response: PayoutHoldsResponse | null): void {
+    holdKinds =
+      response == null ? null : Object.fromEntries(response.holds.map((hold) => [hold.raceEntryId, hold.kind]));
+  }
 
   async function loadEntries(): Promise<void> {
     loadError = null;
@@ -44,20 +51,17 @@
 </svelte:head>
 
 <AuthGate {session} {goto}>
-  <main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
-    <header class="flex flex-col gap-1">
-      <p class="text-sm"><a class="underline" href="/">Home</a></p>
-      <p class={EYEBROW_DARK_CLASS}>Your account</p>
-      <h1 class={PAGE_TITLE_CLASS}>My race entries</h1>
-      <PayoutHoldsList api={connectApi} />
-    </header>
+  <div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
+    <PageHeader eyebrow="Your account" title="My race entries">
+      <PayoutHoldsList api={connectApi} onloaded={recordHolds} />
+    </PageHeader>
 
     {#if loadError != null}
       <p role="alert" class="text-sm text-danger">{loadError}</p>
     {:else if entries == null}
       <p role="status" class="text-sm text-ink-soft">Loading your entries...</p>
     {:else}
-      <EntryList {entries} />
+      <EntryList {entries} {holdKinds} />
     {/if}
-  </main>
+  </div>
 </AuthGate>

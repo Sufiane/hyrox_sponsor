@@ -206,7 +206,7 @@
     </p>
   {/if}
 
-  <p role="status" aria-live="polite" class="min-h-5 text-sm text-ink-soft">
+  <p role="status" aria-live="polite" class="text-sm text-ink-soft empty:sr-only">
     {#if confirming}
       Confirming your setup with Stripe...
     {:else if requesting}

@@ -129,7 +129,7 @@ describe('PayoutHoldsList', () => {
         await renderList();
 
         expect(await screen.findByRole('status')).toHaveTextContent('Finish payout setup');
-        expect(screen.getByRole('link', { name: 'Go to payouts' })).toHaveAttribute('href', '/account/payouts');
+        expect(screen.getByRole('link', { name: 'Continue setup' })).toHaveAttribute('href', '/account/payouts');
       });
     });
   });
@@ -160,6 +160,49 @@ describe('PayoutHoldsList', () => {
       await renderList();
 
       expect(screen.queryByRole('status')).toBeNull();
+    });
+  });
+
+  describe('onloaded', () => {
+    async function renderWith(onloaded: Mock): Promise<void> {
+      render(PayoutHoldsList, {
+        props: { api: { fetchConnectStatus: vi.fn(), fetchPayoutHolds, requestOnboardingLink: vi.fn() }, onloaded },
+      });
+
+      await vi.waitFor(() => expect(onloaded).toHaveBeenCalledTimes(1));
+    }
+
+    describe('when the holds load', () => {
+      it('reports them', async () => {
+        const onloaded = vi.fn();
+        fetchPayoutHolds.mockResolvedValue(holdsResult('INCOMPLETE', [OPEN_HOLD]));
+
+        await renderWith(onloaded);
+
+        expect(onloaded).toHaveBeenCalledWith({ payoutStatus: 'INCOMPLETE', holds: [OPEN_HOLD] });
+      });
+    });
+
+    describe('when the api answers with an error', () => {
+      it('reports null', async () => {
+        const onloaded = vi.fn();
+        fetchPayoutHolds.mockResolvedValue({ ok: false, status: 500, code: 'boom' });
+
+        await renderWith(onloaded);
+
+        expect(onloaded).toHaveBeenCalledWith(null);
+      });
+    });
+
+    describe('when the request rejects', () => {
+      it('reports null', async () => {
+        const onloaded = vi.fn();
+        fetchPayoutHolds.mockRejectedValue(new Error('network'));
+
+        await renderWith(onloaded);
+
+        expect(onloaded).toHaveBeenCalledWith(null);
+      });
     });
   });
 });

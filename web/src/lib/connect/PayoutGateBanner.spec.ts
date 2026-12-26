@@ -26,10 +26,10 @@ describe('PayoutGateBanner', () => {
   });
 
   describe.each([
-    ['NOT_STARTED', /Set up payouts to get paid/],
-    ['INCOMPLETE', /Finish payout setup/],
-    ['RESTRICTED', /Payouts need attention/],
-  ] as const)('when status is %s', (status, pattern) => {
+    ['NOT_STARTED', /Set up payouts to get paid/, 'Set up payouts'],
+    ['INCOMPLETE', /Finish payout setup/, 'Continue setup'],
+    ['RESTRICTED', /Payouts need attention/, 'Fix payout details'],
+  ] as const)('when status is %s', (status, pattern, ctaLabel) => {
     beforeEach(() => {
       fetchConnectStatus.mockResolvedValue(statusResult(status));
     });
@@ -40,10 +40,10 @@ describe('PayoutGateBanner', () => {
       expect(await screen.findByRole('status')).toHaveTextContent(pattern);
     });
 
-    it('links to the payouts page', async () => {
+    it('links to the payouts page with the status call to action', async () => {
       await renderBanner();
 
-      expect(await screen.findByRole('link', { name: 'Go to payouts' })).toHaveAttribute('href', '/account/payouts');
+      expect(await screen.findByRole('link', { name: ctaLabel })).toHaveAttribute('href', '/account/payouts');
     });
   });
 

@@ -15,7 +15,7 @@
   <title>Card capture (dev)</title>
 </svelte:head>
 
-<main class="mx-auto flex max-w-md flex-col gap-6 p-6 text-ink">
+<div class="mx-auto flex max-w-md flex-col gap-6 p-6 text-ink">
   <header class="{HERO_CLASS} flex flex-col gap-2">
     <p class={EYEBROW_CLASS}>Dev harness</p>
     <h1 class="text-xl font-black tracking-tight uppercase">Guest card capture</h1>
@@ -23,4 +23,4 @@
   </header>
 
   <GuestCardCapture {api} {stripeLoader} {tokenStore} />
-</main>
+</div>

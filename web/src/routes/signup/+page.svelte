@@ -15,7 +15,7 @@
   });
 </script>
 
-<main class="mx-auto flex max-w-sm flex-col gap-6 p-6 text-ink">
+<div class="mx-auto flex max-w-sm flex-col gap-6 p-6 text-ink">
   <header class="{HERO_CLASS} flex flex-col gap-2">
     <p class={EYEBROW_CLASS}>Hyrox Sponsor</p>
     <h1 class="text-xl font-black tracking-tight uppercase">Create account</h1>
@@ -25,4 +25,4 @@
     Already have an account?
     <a class={LINK_CLASS} href={`/login?next=${encodeURIComponent(next)}`}>Sign in</a>
   </p>
-</main>
+</div>

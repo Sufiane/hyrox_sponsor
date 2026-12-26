@@ -8,7 +8,7 @@
   import { createFloorPriceApi } from '../../../lib/floor-price/floor-price-api.ts';
   import type { FloorPriceView } from '../../../lib/floor-price/floor-price-api.ts';
   import ZoneFloorPricePanel from '../../../lib/floor-price/ZoneFloorPricePanel.svelte';
-  import { EYEBROW_DARK_CLASS, PAGE_TITLE_CLASS } from '../../../lib/ui/ui-classes.ts';
+  import PageHeader from '../../../lib/shell/PageHeader.svelte';
 
   let selected = $state<BodyZone | null>(null);
   let prices = $state<FloorPriceView[]>([]);
@@ -50,16 +50,12 @@
 </svelte:head>
 
 <AuthGate {session} {goto}>
-  <main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
-    <header class="flex flex-col gap-1">
-      <p class="text-sm"><a class="underline" href="/">Home</a></p>
-      <p class={EYEBROW_DARK_CLASS}>Your account</p>
-      <h1 class={PAGE_TITLE_CLASS}>Floor prices</h1>
-      <p class="text-sm text-ink-soft">
-        Set the minimum bid for each body zone. Floors apply to new auctions only; auctions already scheduled keep their
-        price.
-      </p>
-    </header>
+  <div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
+    <PageHeader
+      eyebrow="Your account"
+      title="Floor prices"
+      subtitle="Set the minimum bid for each body zone. Floors apply to new auctions only; auctions already scheduled keep their price."
+    />
 
     <div class="flex flex-col gap-8 md:flex-row md:items-start">
       <section class="flex-1" aria-label="Choose a zone">
@@ -74,5 +70,5 @@
         <ZoneFloorPricePanel {selected} {prices} onsave={savePrice} />
       </section>
     </div>
-  </main>
+  </div>
 </AuthGate>

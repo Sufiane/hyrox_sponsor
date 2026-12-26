@@ -2,7 +2,7 @@
   import { goto } from '$app/navigation';
   import AuthGate from '../../../lib/auth/AuthGate.svelte';
   import { session } from '../../../lib/auth/session.svelte.ts';
-  import { EYEBROW_DARK_CLASS, PAGE_TITLE_CLASS } from '../../../lib/ui/ui-classes.ts';
+  import PageHeader from '../../../lib/shell/PageHeader.svelte';
   import { authedConnectApi } from '../../../lib/connect/authed-connect-api.ts';
   import PayoutGateBanner from '../../../lib/connect/PayoutGateBanner.svelte';
   import { authedProofApi } from '../../../lib/proofs/authed-proof-api.ts';
@@ -44,16 +44,14 @@
 </svelte:head>
 
 <AuthGate {session} {goto}>
-  <main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
-    <header class="flex flex-col gap-1">
-      <p class="text-sm"><a class="underline" href="/">Home</a></p>
-      <p class={EYEBROW_DARK_CLASS}>Your account</p>
-      <h1 class={PAGE_TITLE_CLASS}>Sponsorship proof</h1>
+  <div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
+    <PageHeader
+      eyebrow="Your account"
+      title="Sponsorship proof"
+      subtitle="Upload a photo or video showing the sponsor on your body at the race."
+    >
       <PayoutGateBanner api={connectApi} context="proofs" />
-      <p class="max-w-md text-sm text-ink-soft">
-        Upload a photo or video showing the sponsor on your body at the race.
-      </p>
-    </header>
+    </PageHeader>
 
     {#if loadError != null}
       <p role="alert" class="text-sm text-danger">{loadError}</p>
@@ -62,5 +60,5 @@
     {:else}
       <ProofList {items} {api} onChanged={() => void loadProofs()} />
     {/if}
-  </main>
+  </div>
 </AuthGate>
