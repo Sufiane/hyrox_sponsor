@@ -1156,9 +1156,21 @@ Spec decision D17 governs. Order of work and files:
 
 - [x] `shared/src/athlete-search.ts`: `ATHLETE_SEARCH_SORTS` gains `soonest`; new `ATHLETE_SEARCH_ORDERS`, `ATHLETE_SEARCH_GENDERS`, `ATHLETE_SEARCH_RACE_WITHIN_DAYS`, matching types, `defaultOrderFor(sort)`. Web builder codes against these names.
 - [x] `athlete-search-cursor.ts`: cursor is `{ sort, order, value: string | number | null, id }`; `soonest` value is an ISO date or `null`.
-- [x] `dto/athlete-search-query.dto.ts`: `order`, `gender`, `raceWithinDays` (`@IsIn` on the shared constants, numeric transform for the days).
+- [x] `dto/athlete-search-query.dto.ts`: `gender`, `raceWithinDays` (`@IsIn` on the shared constants, numeric transform for the days).
 - [x] `athlete-search-where.ts`: `gender` -> `division in divisionsForGender(...)` and `raceWithinDays` -> `raceDate` window on the same entry; keyset operators follow `order`; `soonest` cursors add no Prisma clause.
 - [x] `athlete-search.db.ts`: direction-aware `orderBy` for name and sponsored; `soonest` through `$queryRaw` id paging then Prisma hydration (D17). Records gain `nextRaceDate` (populated for `soonest`, else `null`).
 - [x] `athlete-search.service.ts`: resolves `order ?? defaultOrderFor(sort)`, rejects cursor sort or order mismatch, builds cursor values per sort.
 - [x] Specs: shared, DTO, cursor, where, db unit, service, contract, and db integration (direction, gender, window, soonest ordering, null group last in both directions, paging exactness with ties and the null group in both directions).
 - Deferred: trust sort and trust band filter (trust is computed at read time, sorting needs a stored score, see spec F2); country filter (no field, spec F5).
+
+## Extension (HYR-89, owner decisions): `order` -> `dir`, trust and finish sorts
+
+Spec decision D18 governs. Order of work and files:
+
+- [x] `shared/src/athlete-search.ts` first: `ATHLETE_SEARCH_SORTS = name | sponsored | soonest | trust | finish`; `ATHLETE_SEARCH_ORDERS`/`AthleteSearchOrder`/`defaultOrderFor` renamed `ATHLETE_SEARCH_DIRS`/`AthleteSearchDir`/`defaultDirFor` (trust desc, sponsored desc, others asc). Web builder codes against these.
+- [x] `athlete-search-cursor.ts`: cursor is `{ sort, dir, value, id }`; `trust` value is an integer 0..100, `finish` value an integer seconds or `null`.
+- [x] `dto/athlete-search-query.dto.ts`: `sort` and `dir` are optional strings (max 20 chars); the service rejects unknown values with `sort_invalid` / `dir_invalid`. `order` is no longer accepted.
+- [x] `athlete-search.service.ts`: `parseSort`, `parseDir` (default `defaultDirFor(sort)`), `race_required_for_finish_sort`, cursor sort/dir mismatch is `cursor_invalid`, cursor values for trust and finish. Warn log with the readable detail at each throw.
+- [x] `athlete-search.db.ts`: `soonest`, `trust`, `finish` share one raw keyset query; exported `trustScoreSql(athleteAlias)` fragment (HYR-90 reuses it for the band filter); records gain `trustScore` and `finishTimeSeconds`.
+- [x] `trust/trust-score-policy.ts`: `MIN_SCORE` and `MAX_SCORE` exported so the SQL binds them.
+- [x] Specs: shared, cursor, where, DTO, service, db unit, contract (400 codes over http), db integration (trust ordering, SQL vs `computeTrustScore` parity, finish ordering and null group, paging exactness for trust and finish in both directions).
