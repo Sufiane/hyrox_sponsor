@@ -114,6 +114,34 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
     });
   });
 
+  describe('when the athlete has a country', () => {
+    beforeEach(async () => {
+      await seedEntry(target);
+    });
+
+    describe('when they opted in', () => {
+      it('returns it', async () => {
+        await prisma.athlete.update({ where: { id: target }, data: { country: 'ES', countryPublic: true } });
+
+        await expect(db.findProfile(target, 51)).resolves.toMatchObject({ country: 'ES' });
+      });
+    });
+
+    describe('when they did not opt in', () => {
+      it('hides it', async () => {
+        await prisma.athlete.update({ where: { id: target }, data: { country: 'ES', countryPublic: false } });
+
+        await expect(db.findProfile(target, 51)).resolves.toMatchObject({ country: null });
+      });
+    });
+
+    describe('when they have no country', () => {
+      it('returns null', async () => {
+        await expect(db.findProfile(target, 51)).resolves.toMatchObject({ country: null });
+      });
+    });
+  });
+
   describe('when the athlete has only unverified entries', () => {
     it('returns the profile with no entries', async () => {
       await seedEntry(target, 'PENDING');

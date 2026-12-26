@@ -8,6 +8,7 @@ import {
   type AthleteSearchDir,
   type AthleteSearchSort,
 } from '@hyrox-sponsor/shared/athlete-search';
+import { countryCode } from '../../common/country-code';
 import { athleteId, type AthleteId, type RaceId } from '../../common/ids';
 import { trustScore } from '../../common/trust-score';
 import { bandFor, computeTrustScore } from '../../trust/trust-score-policy';
@@ -46,6 +47,7 @@ describe.skipIf(!reachable)('AthleteSearchDb (postgres)', () => {
       raceWithinDays: null,
       openOnly: false,
       trustBand: null,
+      country: null,
       now,
       ...overrides,
     };
@@ -298,6 +300,99 @@ describe.skipIf(!reachable)('AthleteSearchDb (postgres)', () => {
         await seedAthlete('Quiet Quin');
 
         await expect(search()).resolves.toEqual([expect.objectContaining({ hasOpenAuctions: false })]);
+      });
+    });
+  });
+
+  describe('country filter', () => {
+    const SORTS: AthleteSearchSort[] = ['name', 'sponsored', 'soonest', 'trust', 'finish'];
+    let raceId: RaceId;
+    let optedIn: AthleteId;
+    let optedInToo: AthleteId;
+    let hidden: AthleteId;
+    let noCountry: AthleteId;
+    let french: AthleteId;
+
+    async function seedCountryAthlete(
+      name: string,
+      data: { country?: string; countryPublic?: boolean; isBanned?: boolean },
+    ): Promise<AthleteId> {
+      const athlete = await createAthlete(prisma, { name, ...data });
+      const entryId = await seedEntry(athlete.id, { raceId });
+
+      await seedResult(entryId, 'VERIFIED', 4_000 + name.length);
+
+      return athlete.id as AthleteId;
+    }
+
+    function spain(overrides: Partial<SearchQuery> = {}): Promise<AthleteSearchRecord[]> {
+      return search({ filters: filters({ country: countryCode('es'), raceId }), ...overrides });
+    }
+
+    beforeEach(async () => {
+      raceId = (await createRace(prisma)).id as RaceId;
+      optedIn = await seedCountryAthlete('Anna Opted', { country: 'ES', countryPublic: true });
+      optedInToo = await seedCountryAthlete('Bea Opted', { country: 'ES', countryPublic: true });
+      hidden = await seedCountryAthlete('Cara Private', { country: 'ES', countryPublic: false });
+      noCountry = await seedCountryAthlete('Dora None', {});
+      french = await seedCountryAthlete('Elsa French', { country: 'FR', countryPublic: true });
+      await seedCountryAthlete('Fay Banned', { country: 'ES', countryPublic: true, isBanned: true });
+    });
+
+    describe.each(SORTS)('when the sort is %s', (sort) => {
+      it('returns only opted-in athletes from that country', async () => {
+        const rows = await spain({ sort, dir: defaultDirFor(sort) });
+
+        expect(rows.map((row) => row.id).sort()).toEqual([optedIn, optedInToo].sort());
+        expect(rows.every((row) => row.country === 'ES')).toBe(true);
+      });
+
+      it('pages without duplicates or gaps', async () => {
+        const dir = defaultDirFor(sort);
+        const first = await spain({ sort, dir, take: 1 });
+        const second = await spain({ sort, dir, take: 1, after: cursorAfter(first[0], sort, dir) });
+        const third = await spain({ sort, dir, take: 1, after: cursorAfter(second[0], sort, dir) });
+
+        expect([...first, ...second].map((row) => row.id).sort()).toEqual([optedIn, optedInToo].sort());
+        expect(third).toEqual([]);
+      });
+    });
+
+    describe('when no country filter is set', () => {
+      it('shows the country only for opted-in athletes', async () => {
+        const rows = await search({ filters: filters({ raceId }) });
+        const byId = new Map(rows.map((row) => [row.id, row.country]));
+
+        expect(byId.get(optedIn)).toBe('ES');
+        expect(byId.get(french)).toBe('FR');
+        expect(byId.get(hidden)).toBeNull();
+        expect(byId.get(noCountry)).toBeNull();
+      });
+    });
+
+    describe('when filtering by the country of a private athlete', () => {
+      it('does not return them or reveal them', async () => {
+        const rows = await spain();
+
+        expect(rows.map((row) => row.id)).not.toContain(hidden);
+      });
+    });
+
+    describe('when the filter is combined with a term', () => {
+      it('still requires the opt-in', async () => {
+        const rows = await spain({ filters: filters({ country: countryCode('ES'), term: parseSearchTerm('cara') }) });
+
+        expect(rows).toEqual([]);
+      });
+    });
+
+    describe('when a private athlete opts in', () => {
+      it('starts matching the filter', async () => {
+        await prisma.athlete.update({ where: { id: hidden }, data: { countryPublic: true } });
+
+        const rows = await spain();
+
+        expect(rows.map((row) => row.id)).toContain(hidden);
       });
     });
   });

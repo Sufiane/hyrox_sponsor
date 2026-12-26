@@ -45,6 +45,7 @@ export type AthleteSearchBand = (typeof ATHLETE_SEARCH_TRUST_BANDS)[number];
 export type AthleteSearchItem = {
   id: string;
   displayName: string;
+  country: string | null;
   trust: { score: number; band: AthleteSearchBand };
   lifetimeSponsorshipCents: number;
   upcomingRaceCount: number;

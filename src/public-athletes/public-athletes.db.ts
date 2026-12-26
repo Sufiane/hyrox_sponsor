@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import type { CountryCode } from '../common/country-code';
 import { raceId, type AthleteId } from '../common/ids';
 import { cents, type Cents } from '../common/money';
 import { seconds } from '../common/seconds';
+import { publicCountry } from '../athletes/public-country';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   PUBLIC_ENTRY_BASE,
@@ -14,6 +16,7 @@ export type ProfileEntryRecord = PublicProfileEntry;
 
 export type ProfileRecord = {
   name: string;
+  country: CountryCode | null;
   lifetimeSponsorshipCents: Cents;
   entries: ProfileEntryRecord[];
 };
@@ -39,7 +42,7 @@ export class PublicAthletesDb {
   async findProfile(id: AthleteId, entryLimit: number): Promise<ProfileRecord | null> {
     const athlete = await this.prisma.athlete.findUnique({
       where: { id },
-      select: { name: true, isBanned: true, lifetimeSponsorshipCents: true },
+      select: { name: true, country: true, countryPublic: true, isBanned: true, lifetimeSponsorshipCents: true },
     });
 
     if (!athlete || athlete.isBanned) {
@@ -60,6 +63,7 @@ export class PublicAthletesDb {
 
     return {
       name: athlete.name,
+      country: publicCountry(athlete),
       lifetimeSponsorshipCents: cents(athlete.lifetimeSponsorshipCents),
       entries: entries.map((entry) => ({
         raceId: raceId(entry.raceId),

@@ -6,6 +6,7 @@ import {
   type AthleteSearchRaceWithinDays,
   type RaceDivisionCode,
 } from '@hyrox-sponsor/shared/athlete-search';
+import type { CountryCode } from '../../common/country-code';
 import type { RaceId } from '../../common/ids';
 import { PUBLIC_ENTRY_BASE } from '../../public-results/public-entry-where';
 import type { SearchCursor } from './athlete-search-cursor';
@@ -19,6 +20,7 @@ export type SearchFilters = {
   raceWithinDays: AthleteSearchRaceWithinDays | null;
   openOnly: boolean;
   trustBand: AthleteSearchBand | null;
+  country: CountryCode | null;
   now: Date;
 };
 
@@ -64,6 +66,14 @@ function termClauses(term: SearchTerm | null): Prisma.AthleteWhereInput[] {
   }));
 }
 
+function countryClauses(country: CountryCode | null): Prisma.AthleteWhereInput[] {
+  if (country == null) {
+    return [];
+  }
+
+  return [{ countryPublic: true, country }];
+}
+
 function cursorClauses(after: SearchCursor | null): Prisma.AthleteWhereInput[] {
   if (after == null || (after.sort !== 'name' && after.sort !== 'sponsored') || after.value == null) {
     return [];
@@ -93,6 +103,7 @@ export function athleteSearchWhere(filters: SearchFilters, after: SearchCursor |
       { isBanned: false },
       { raceEntries: { some: publicEntryFilter(filters) } },
       ...termClauses(filters.term),
+      ...countryClauses(filters.country),
       ...cursorClauses(after),
     ],
   };

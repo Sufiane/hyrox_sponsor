@@ -8,6 +8,7 @@ import {
   type AthleteSearchSort,
 } from '@hyrox-sponsor/shared/athlete-search';
 import { Injectable, Logger } from '@nestjs/common';
+import { countryCode, type CountryCode } from '../../common/country-code';
 import { InvalidValueError } from '../../common/domain-error';
 import { displayName } from '../../public-results/display-name';
 import { TrustScoreService } from '../../trust/trust-score.service';
@@ -44,6 +45,7 @@ export class AthleteSearchService {
         raceWithinDays: query.raceWithinDays ?? null,
         openOnly: query.hasOpenAuctions === true,
         trustBand,
+        country: this.parseCountry(query.country),
         now: new Date(),
       },
       after,
@@ -64,6 +66,7 @@ export class AthleteSearchService {
         items.push({
           id: row.id,
           displayName: displayName(row.name),
+          country: row.country,
           trust: rowTrust,
           lifetimeSponsorshipCents: row.lifetimeSponsorshipCents,
           upcomingRaceCount: row.upcomingRaceCount,
@@ -105,6 +108,22 @@ export class AthleteSearchService {
     }
 
     return band;
+  }
+
+  private parseCountry(raw: string | undefined): CountryCode | null {
+    if (raw === undefined) {
+      return null;
+    }
+
+    try {
+      return countryCode(raw);
+    } catch (error) {
+      if (error instanceof InvalidValueError) {
+        this.logger.warn('Athlete search rejected an invalid country filter');
+      }
+
+      throw error;
+    }
   }
 
   private parseDir(raw: string | undefined, sort: AthleteSearchSort): AthleteSearchDir {

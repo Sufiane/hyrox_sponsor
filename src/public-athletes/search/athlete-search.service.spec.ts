@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import type { CountryCode } from '../../common/country-code';
 import { athleteId, raceId } from '../../common/ids';
 import { cents } from '../../common/money';
 import type { TrustScore } from '../../common/trust-score';
@@ -13,6 +14,7 @@ function record(index: number, name = `Person ${index} Test`): AthleteSearchReco
   return {
     id: athleteId(`a${index}`),
     name,
+    country: null,
     lifetimeSponsorshipCents: cents(index * 100),
     upcomingRaceCount: index,
     hasOpenAuctions: index % 2 === 0,
@@ -114,6 +116,7 @@ describe('AthleteSearchService', () => {
         {
           id: 'a2',
           displayName: 'Sam K.',
+          country: null,
           trust: { score: 65, band: 'good' },
           lifetimeSponsorshipCents: 200,
           upcomingRaceCount: 2,
@@ -141,6 +144,7 @@ describe('AthleteSearchService', () => {
             raceWithinDays: null,
             openOnly: false,
             trustBand: null,
+            country: null,
             now,
           },
         }),
@@ -183,6 +187,20 @@ describe('AthleteSearchService', () => {
     });
   });
 
+  describe('when a country filter is given', () => {
+    beforeEach(() => {
+      db.searchAthletes.mockResolvedValue([]);
+    });
+
+    it('passes the normalised branded code to the db', async () => {
+      await service.search(query({ country: ' es ' }));
+
+      expect(db.searchAthletes).toHaveBeenCalledWith(
+        expect.objectContaining({ filters: expect.objectContaining({ country: 'ES' }) }),
+      );
+    });
+  });
+
   describe.each(['low', 'building', 'good', 'excellent'])('when trustBand is %s', (band) => {
     beforeEach(() => {
       db.searchAthletes.mockResolvedValue([]);
@@ -202,6 +220,23 @@ describe('AthleteSearchService', () => {
       await expect(service.search(query({ trustBand: 'elite' }))).rejects.toThrow('trust_band_invalid');
       expect(warn).toHaveBeenCalledTimes(1);
       expect(db.searchAthletes).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the country filter is invalid', () => {
+    it('rejects with country_invalid without querying', async () => {
+      await expect(service.search(query({ country: 'ZZ' }))).rejects.toThrow('country_invalid');
+      expect(db.searchAthletes).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when a row has a public country', () => {
+    it('carries it on the item', async () => {
+      db.searchAthletes.mockResolvedValue([{ ...record(1), country: 'ES' as CountryCode }]);
+
+      const page = await service.search(query());
+
+      expect(page.items[0].country).toBe('ES');
     });
   });
 

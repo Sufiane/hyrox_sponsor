@@ -69,6 +69,8 @@ describe('PublicAthletesDb', () => {
       beforeEach(() => {
         prisma.athlete.findUnique.mockResolvedValue({
           name: 'Sam Kowalski',
+          country: 'ES',
+          countryPublic: true,
           isBanned: false,
           lifetimeSponsorshipCents: 1_250_000,
         } as never);
@@ -80,7 +82,7 @@ describe('PublicAthletesDb', () => {
 
         expect(prisma.athlete.findUnique).toHaveBeenCalledWith({
           where: { id },
-          select: { name: true, isBanned: true, lifetimeSponsorshipCents: true },
+          select: { name: true, country: true, countryPublic: true, isBanned: true, lifetimeSponsorshipCents: true },
         });
       });
 
@@ -103,6 +105,7 @@ describe('PublicAthletesDb', () => {
       it('returns the name, total and mapped entries', async () => {
         await expect(db.findProfile(id, 51)).resolves.toEqual({
           name: 'Sam Kowalski',
+          country: 'ES',
           lifetimeSponsorshipCents: 1_250_000,
           entries: [
             {
@@ -115,6 +118,24 @@ describe('PublicAthletesDb', () => {
               result: null,
             },
           ],
+        });
+      });
+
+      describe('when the athlete has a country but did not opt in', () => {
+        beforeEach(() => {
+          prisma.athlete.findUnique.mockResolvedValue({
+            name: 'Sam Kowalski',
+            country: 'ES',
+            countryPublic: false,
+            isBanned: false,
+            lifetimeSponsorshipCents: 0,
+          } as never);
+        });
+
+        it('hides the country', async () => {
+          const profile = await db.findProfile(id, 51);
+
+          expect(profile?.country).toBeNull();
         });
       });
 

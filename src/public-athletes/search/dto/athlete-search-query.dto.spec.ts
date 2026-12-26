@@ -43,6 +43,7 @@ describe('AthleteSearchQueryDto', () => {
         dir: 'desc',
         gender: 'women',
         raceWithinDays: '30',
+        country: 'es',
         limit: '50',
         cursor: 'abc',
       });
@@ -56,6 +57,7 @@ describe('AthleteSearchQueryDto', () => {
         dir: 'desc',
         gender: 'women',
         raceWithinDays: 30,
+        country: 'es',
         limit: 50,
         cursor: 'abc',
       });
@@ -88,7 +90,8 @@ describe('AthleteSearchQueryDto', () => {
       ['raceWithinDays text', { raceWithinDays: 'soon' }],
       ['cursor too long', { cursor: 'a'.repeat(201) }],
       ['q too long', { q: 'a'.repeat(51) }],
-      ['unknown param', { country: 'fr' }],
+      ['country too long', { country: 'a'.repeat(9) }],
+      ['unknown param', { region: 'fr' }],
     ])('rejects %s', async (_name, query) => {
       await expect(parse(query)).rejects.toThrow(BadRequestException);
     });

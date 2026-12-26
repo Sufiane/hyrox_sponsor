@@ -23,6 +23,7 @@ export class PublicAthletesService {
 
     return {
       displayName: displayName(record.name),
+      country: record.country,
       trust,
       lifetimeSponsorshipCents: record.lifetimeSponsorshipCents,
       entriesTruncated: record.entries.length > ENTRY_LIMIT,

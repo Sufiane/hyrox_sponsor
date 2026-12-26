@@ -1,3 +1,4 @@
+import type { CountryCode } from '../../common/country-code';
 import type { Cents } from '../../common/money';
 import type { RaceId } from '../../common/ids';
 import type { Seconds } from '../../common/seconds';
@@ -18,6 +19,7 @@ export type PublicProfileEntry = {
 
 export type PublicAthleteProfile = {
   displayName: string;
+  country: CountryCode | null;
   trust: PublicAthleteTrust;
   lifetimeSponsorshipCents: Cents;
   entriesTruncated: boolean;

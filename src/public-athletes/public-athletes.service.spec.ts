@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import type { CountryCode } from '../common/country-code';
 import { NotFoundError } from '../common/domain-error';
 import { athleteId, type RaceId } from '../common/ids';
 import type { Cents } from '../common/money';
@@ -26,6 +27,7 @@ function entry(index: number): ProfileEntryRecord {
 function record(entryCount: number): ProfileRecord {
   return {
     name: 'Sam Kowalski',
+    country: null,
     lifetimeSponsorshipCents: 1_250_000 as Cents,
     entries: Array.from({ length: entryCount }, (_, index) => entry(index)),
   };
@@ -118,6 +120,26 @@ describe('PublicAthletesService', () => {
 
         expect(profile.entries).toHaveLength(50);
         expect(profile.entriesTruncated).toBe(true);
+      });
+    });
+
+    describe('when the athlete has a public country', () => {
+      beforeEach(() => {
+        db.findProfile.mockResolvedValue({ ...record(1), country: 'ES' as CountryCode });
+      });
+
+      it('returns it', async () => {
+        await expect(service.getProfile(id)).resolves.toMatchObject({ country: 'ES' });
+      });
+    });
+
+    describe('when the athlete has no public country', () => {
+      beforeEach(() => {
+        db.findProfile.mockResolvedValue(record(1));
+      });
+
+      it('returns null', async () => {
+        await expect(service.getProfile(id)).resolves.toMatchObject({ country: null });
       });
     });
 
