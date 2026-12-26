@@ -55,6 +55,7 @@ describe('navGroups', () => {
       '/account/entries',
       '/account/payouts',
       '/account/proofs',
+      '/account/floor-prices',
       '/account/profile',
     ]);
   });
