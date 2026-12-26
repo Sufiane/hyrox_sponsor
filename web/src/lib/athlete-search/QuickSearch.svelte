@@ -19,7 +19,7 @@
       class="{INPUT_CLASS} min-h-11 min-w-0 flex-1 text-base!"
       maxlength={ATHLETE_SEARCH_QUERY_MAX_LENGTH}
       autocomplete="off"
-      placeholder="Search by first name"
+      placeholder="Search athletes by name"
     />
     <button type="submit" class="{PRIMARY_BUTTON_ON_DARK_CLASS} min-h-11 px-5">Search</button>
   </div>

@@ -31,13 +31,12 @@ function termClauses(term: SearchTerm | null): Prisma.AthleteWhereInput[] {
     return [];
   }
 
-  const clauses: Prisma.AthleteWhereInput[] = [{ name: { startsWith: term.first, mode: 'insensitive' } }];
-
-  if (term.lastInitial != null) {
-    clauses.push({ name: { contains: ` ${term.lastInitial}`, mode: 'insensitive' } });
-  }
-
-  return clauses;
+  return term.tokens.map((token) => ({
+    OR: [
+      { name: { startsWith: token, mode: 'insensitive' } },
+      { name: { contains: ` ${token}`, mode: 'insensitive' } },
+    ],
+  }));
 }
 
 function cursorClauses(after: SearchCursor | null): Prisma.AthleteWhereInput[] {

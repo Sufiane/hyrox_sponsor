@@ -8,22 +8,30 @@ describe('parseSearchTerm', () => {
   });
 
   describe('when the query is one token', () => {
-    it('returns the first name only', () => {
-      expect(parseSearchTerm('  Sam ')).toEqual({ first: 'Sam', lastInitial: null });
+    it('returns that token', () => {
+      expect(parseSearchTerm('  Sam ')).toEqual({ tokens: ['Sam'] });
     });
   });
 
-  describe('when the query has a surname', () => {
-    it('keeps only the surname initial', () => {
-      expect(parseSearchTerm('Sam   Kowalski')).toEqual({ first: 'Sam', lastInitial: 'K' });
+  describe('when the query has several tokens', () => {
+    it('splits on any whitespace and keeps order', () => {
+      expect(parseSearchTerm('kowal   sam')).toEqual({ tokens: ['kowal', 'sam'] });
     });
 
-    it('uses the last token for the initial', () => {
-      expect(parseSearchTerm('Mary Jane Smith')).toEqual({ first: 'Mary', lastInitial: 'S' });
+    it('keeps accented tokens as typed', () => {
+      expect(parseSearchTerm('Zoe émile')).toEqual({ tokens: ['Zoe', 'émile'] });
     });
+  });
 
-    it('upper-cases an accented initial', () => {
-      expect(parseSearchTerm('Zoe émile')).toEqual({ first: 'Zoe', lastInitial: 'É' });
+  describe('when the query has five tokens', () => {
+    it('accepts it', () => {
+      expect(parseSearchTerm('a b c d e')?.tokens).toHaveLength(5);
+    });
+  });
+
+  describe('when the query has more than five tokens', () => {
+    it('rejects it', () => {
+      expect(() => parseSearchTerm('a b c d e f')).toThrow('search_query_invalid');
     });
   });
 
