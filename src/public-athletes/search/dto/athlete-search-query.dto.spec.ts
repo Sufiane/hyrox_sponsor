@@ -27,6 +27,7 @@ describe('AthleteSearchQueryDto', () => {
       expect(result).toMatchObject({ sort: 'name', limit: 20 });
       expect(result.q).toBeUndefined();
       expect(result.hasOpenAuctions).toBeUndefined();
+      expect(result.order).toBeUndefined();
     });
   });
 
@@ -37,7 +38,10 @@ describe('AthleteSearchQueryDto', () => {
         raceId: 'race-1',
         division: 'SINGLE_OPEN_MEN',
         hasOpenAuctions: 'true',
-        sort: 'sponsored',
+        sort: 'soonest',
+        order: 'desc',
+        gender: 'women',
+        raceWithinDays: '30',
         limit: '50',
         cursor: 'abc',
       });
@@ -47,7 +51,10 @@ describe('AthleteSearchQueryDto', () => {
         raceId: 'race-1',
         division: 'SINGLE_OPEN_MEN',
         hasOpenAuctions: true,
-        sort: 'sponsored',
+        sort: 'soonest',
+        order: 'desc',
+        gender: 'women',
+        raceWithinDays: 30,
         limit: 50,
         cursor: 'abc',
       });
@@ -61,6 +68,10 @@ describe('AthleteSearchQueryDto', () => {
       ['unknown division', { division: 'NOPE' }],
       ['hasOpenAuctions false', { hasOpenAuctions: 'false' }],
       ['unknown sort', { sort: 'trust' }],
+      ['unknown order', { order: 'up' }],
+      ['unknown gender', { gender: 'other' }],
+      ['raceWithinDays 60', { raceWithinDays: '60' }],
+      ['raceWithinDays text', { raceWithinDays: 'soon' }],
       ['cursor too long', { cursor: 'a'.repeat(201) }],
       ['q too long', { q: 'a'.repeat(51) }],
       ['unknown param', { country: 'fr' }],

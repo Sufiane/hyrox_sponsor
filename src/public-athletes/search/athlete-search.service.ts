@@ -1,3 +1,4 @@
+import { defaultOrderFor, type AthleteSearchOrder, type AthleteSearchSort } from '@hyrox-sponsor/shared/athlete-search';
 import { Injectable, Logger } from '@nestjs/common';
 import { InvalidValueError } from '../../common/domain-error';
 import { displayName } from '../../public-results/display-name';
@@ -19,17 +20,21 @@ export class AthleteSearchService {
 
   async search(query: AthleteSearchQueryDto): Promise<AthleteSearchResponse> {
     const term = parseSearchTerm(query.q);
-    const after = this.decodeCursor(query);
+    const order = query.order ?? defaultOrderFor(query.sort);
+    const after = this.decodeCursor(query, order);
     const rows = await this.db.searchAthletes({
       filters: {
         term,
         raceId: query.raceId ?? null,
         division: query.division ?? null,
+        gender: query.gender ?? null,
+        raceWithinDays: query.raceWithinDays ?? null,
         openOnly: query.hasOpenAuctions === true,
         now: new Date(),
       },
       after,
       sort: query.sort,
+      order,
       take: query.limit + 1,
     });
     const page = rows.slice(0, query.limit);
@@ -53,30 +58,38 @@ export class AthleteSearchService {
       }
     }
 
-    return { items, nextCursor: rows.length > query.limit ? this.nextCursor(query, page) : null };
+    return { items, nextCursor: rows.length > query.limit ? this.nextCursor(query.sort, order, page) : null };
   }
 
-  private decodeCursor(query: AthleteSearchQueryDto): SearchCursor | null {
+  private decodeCursor(query: AthleteSearchQueryDto, order: AthleteSearchOrder): SearchCursor | null {
     if (query.cursor == null) {
       return null;
     }
 
     const cursor = decodeSearchCursor(query.cursor);
 
-    if (cursor.sort !== query.sort) {
+    if (cursor.sort !== query.sort || cursor.order !== order) {
       throw new InvalidValueError('cursor_invalid');
     }
 
     return cursor;
   }
 
-  private nextCursor(query: AthleteSearchQueryDto, page: AthleteSearchRecord[]): string {
+  private nextCursor(sort: AthleteSearchSort, order: AthleteSearchOrder, page: AthleteSearchRecord[]): string {
     const last = page[page.length - 1];
 
-    return encodeSearchCursor({
-      sort: query.sort,
-      value: query.sort === 'name' ? last.name : last.lifetimeSponsorshipCents,
-      id: last.id,
-    });
+    return encodeSearchCursor({ sort, order, value: this.cursorValue(sort, last), id: last.id });
+  }
+
+  private cursorValue(sort: AthleteSearchSort, last: AthleteSearchRecord): string | number | null {
+    if (sort === 'name') {
+      return last.name;
+    }
+
+    if (sort === 'sponsored') {
+      return last.lifetimeSponsorshipCents;
+    }
+
+    return last.nextRaceDate?.toISOString() ?? null;
   }
 }

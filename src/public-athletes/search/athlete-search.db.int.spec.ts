@@ -1,4 +1,5 @@
 import type { RaceDivision } from '@prisma/client';
+import { defaultOrderFor, type AthleteSearchOrder, type AthleteSearchSort } from '@hyrox-sponsor/shared/athlete-search';
 import type { AthleteId, RaceId } from '../../common/ids';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { createAthlete, createAuction, createRace, createRaceEntry } from '../../testing/fixture-utilities';
@@ -26,11 +27,29 @@ describe.skipIf(!reachable)('AthleteSearchDb (postgres)', () => {
   let dayOffset: number;
 
   function filters(overrides: Partial<SearchFilters> = {}): SearchFilters {
-    return { term: null, raceId: null, division: null, openOnly: false, now, ...overrides };
+    return {
+      term: null,
+      raceId: null,
+      division: null,
+      gender: null,
+      raceWithinDays: null,
+      openOnly: false,
+      now,
+      ...overrides,
+    };
   }
 
   function search(overrides: Partial<SearchQuery> = {}): Promise<AthleteSearchRecord[]> {
-    return db.searchAthletes({ filters: filters(), after: null, sort: 'name', take: 50, ...overrides });
+    const sort = overrides.sort ?? 'name';
+
+    return db.searchAthletes({
+      filters: filters(),
+      after: null,
+      sort,
+      order: defaultOrderFor(sort),
+      take: 50,
+      ...overrides,
+    });
   }
 
   async function names(overrides: Partial<SearchQuery> = {}): Promise<string[]> {
@@ -71,8 +90,14 @@ describe.skipIf(!reachable)('AthleteSearchDb (postgres)', () => {
     return athlete.id as AthleteId;
   }
 
-  function cursorAfter(row: AthleteSearchRecord, sort: 'name' | 'sponsored'): SearchCursor {
-    return { sort, value: sort === 'name' ? row.name : row.lifetimeSponsorshipCents, id: row.id };
+  function cursorAfter(row: AthleteSearchRecord, sort: AthleteSearchSort, order: AthleteSearchOrder): SearchCursor {
+    const values = {
+      name: row.name,
+      sponsored: row.lifetimeSponsorshipCents,
+      soonest: row.nextRaceDate?.toISOString() ?? null,
+    };
+
+    return { sort, order, value: values[sort], id: row.id };
   }
 
   beforeAll(async () => {
@@ -245,13 +270,189 @@ describe.skipIf(!reachable)('AthleteSearchDb (postgres)', () => {
     });
   });
 
+  describe('gender filter', () => {
+    beforeEach(async () => {
+      for (const [name, division] of [
+        ['Man Max', 'SINGLE_OPEN_MEN'],
+        ['Woman Wen', 'SINGLE_PRO_WOMEN'],
+        ['Mixed Mia', 'DOUBLES_OPEN_MIXED'],
+        ['Relay Rob', 'RELAY_MEN'],
+      ] as const) {
+        const athlete = await createAthlete(prisma, { name });
+
+        await seedEntry(athlete.id, { division });
+      }
+    });
+
+    it.each([
+      ['men', ['Man Max', 'Relay Rob']],
+      ['women', ['Woman Wen']],
+      ['mixed', ['Mixed Mia']],
+    ] as const)('keeps only %s divisions', async (gender, expected) => {
+      await expect(names({ filters: filters({ gender }) })).resolves.toEqual(expected);
+    });
+
+    describe('when gender and division are both set', () => {
+      it('requires the same entry to match both', async () => {
+        await expect(names({ filters: filters({ gender: 'women', division: 'RELAY_MEN' }) })).resolves.toEqual([]);
+        await expect(names({ filters: filters({ gender: 'men', division: 'RELAY_MEN' }) })).resolves.toEqual([
+          'Relay Rob',
+        ]);
+      });
+    });
+
+    describe('when the gender matches a different entry than the race', () => {
+      it('does not match across entries', async () => {
+        const raceA = await createRace(prisma);
+        const raceB = await createRace(prisma);
+        const split = await createAthlete(prisma, { name: 'Split Sue' });
+
+        await seedEntry(split.id, { raceId: raceA.id, division: 'SINGLE_OPEN_WOMEN' });
+        await seedEntry(split.id, { raceId: raceB.id, division: 'SINGLE_OPEN_MEN' });
+
+        await expect(names({ filters: filters({ gender: 'women', raceId: raceB.id as RaceId }) })).resolves.toEqual([]);
+      });
+    });
+  });
+
+  describe('raceWithinDays filter', () => {
+    beforeEach(async () => {
+      for (const [name, days] of [
+        ['Soon Sia', 10],
+        ['Mid Max', 60],
+        ['Far Fay', 120],
+        ['Past Pam', -3],
+      ] as const) {
+        const athlete = await createAthlete(prisma, { name });
+
+        await seedEntry(athlete.id, { raceDate: new Date(now.getTime() + days * ONE_DAY_MS) });
+      }
+    });
+
+    it('keeps races within 30 days', async () => {
+      await expect(names({ filters: filters({ raceWithinDays: 30 }) })).resolves.toEqual(['Soon Sia']);
+    });
+
+    it('keeps races within 90 days', async () => {
+      await expect(names({ filters: filters({ raceWithinDays: 90 }) })).resolves.toEqual(['Mid Max', 'Soon Sia']);
+    });
+
+    describe('when another entry of the athlete matches only the race filter', () => {
+      it('applies the window to the same entry', async () => {
+        const race = await createRace(prisma);
+        const split = await createAthlete(prisma, { name: 'Split Sid' });
+
+        await seedEntry(split.id, { raceId: race.id, raceDate: new Date(now.getTime() + 120 * ONE_DAY_MS) });
+        await seedEntry(split.id, { raceDate: new Date(now.getTime() + 5 * ONE_DAY_MS) });
+
+        await expect(names({ filters: filters({ raceId: race.id as RaceId, raceWithinDays: 30 }) })).resolves.toEqual(
+          [],
+        );
+      });
+    });
+  });
+
+  describe('direction', () => {
+    beforeEach(async () => {
+      await seedAthlete('Ann Able', { lifetimeSponsorshipCents: 100 });
+      await seedAthlete('Bob Best', { lifetimeSponsorshipCents: 300 });
+      await seedAthlete('Cy Clark', { lifetimeSponsorshipCents: 200 });
+    });
+
+    it('reverses name order', async () => {
+      await expect(names({ sort: 'name', order: 'desc' })).resolves.toEqual(['Cy Clark', 'Bob Best', 'Ann Able']);
+    });
+
+    it('sorts sponsored ascending on request', async () => {
+      await expect(names({ sort: 'sponsored', order: 'asc' })).resolves.toEqual(['Ann Able', 'Cy Clark', 'Bob Best']);
+    });
+
+    it('sorts sponsored descending by default', async () => {
+      await expect(names({ sort: 'sponsored' })).resolves.toEqual(['Bob Best', 'Cy Clark', 'Ann Able']);
+    });
+  });
+
+  describe('soonest sort', () => {
+    async function seedWithRace(name: string, days: number | null): Promise<AthleteId> {
+      const athlete = await createAthlete(prisma, { name });
+
+      if (days != null) {
+        await seedEntry(athlete.id, { raceDate: new Date(now.getTime() + days * ONE_DAY_MS) });
+      } else {
+        await seedEntry(athlete.id, { raceDate: new Date(now.getTime() - ONE_DAY_MS) });
+      }
+
+      return athlete.id as AthleteId;
+    }
+
+    beforeEach(async () => {
+      await seedWithRace('Late Lou', 40);
+      await seedWithRace('Early Eli', 3);
+      await seedWithRace('Never Nan', null);
+      await seedWithRace('Mid Mo', 20);
+    });
+
+    it('orders by nearest upcoming race ascending with no-race athletes last', async () => {
+      await expect(names({ sort: 'soonest' })).resolves.toEqual(['Early Eli', 'Mid Mo', 'Late Lou', 'Never Nan']);
+    });
+
+    it('orders descending with no-race athletes still last', async () => {
+      await expect(names({ sort: 'soonest', order: 'desc' })).resolves.toEqual([
+        'Late Lou',
+        'Mid Mo',
+        'Early Eli',
+        'Never Nan',
+      ]);
+    });
+
+    it('fills nextRaceDate only for athletes with an upcoming race', async () => {
+      const rows = await search({ sort: 'soonest' });
+
+      expect(rows.map((row) => row.nextRaceDate instanceof Date)).toEqual([true, true, true, false]);
+    });
+
+    describe('when an athlete has several entries', () => {
+      it('uses the nearest verified upcoming one and ignores pending and past', async () => {
+        const athlete = await createAthlete(prisma, { name: 'Many Mel' });
+
+        await seedEntry(athlete.id, { raceDate: new Date(now.getTime() + 30 * ONE_DAY_MS) });
+        await seedEntry(athlete.id, { raceDate: new Date(now.getTime() + 1 * ONE_DAY_MS), status: 'PENDING' });
+        await seedEntry(athlete.id, { raceDate: new Date(now.getTime() - 5 * ONE_DAY_MS) });
+
+        const rows = await search({ sort: 'soonest' });
+        const many = rows.find((row) => row.name === 'Many Mel');
+
+        expect(many?.nextRaceDate?.getTime()).toBe(now.getTime() + 30 * ONE_DAY_MS);
+        expect(rows.map((row) => row.name).indexOf('Many Mel')).toBe(2);
+      });
+    });
+
+    describe('when filters are set', () => {
+      it('applies them to the soonest listing', async () => {
+        await expect(
+          names({ sort: 'soonest', filters: filters({ raceWithinDays: 30, term: parseSearchTerm('mo') }) }),
+        ).resolves.toEqual(['Mid Mo']);
+      });
+    });
+
+    describe('when the athlete is banned', () => {
+      it('excludes them', async () => {
+        const banned = await createAthlete(prisma, { name: 'Banned Ben', isBanned: true });
+
+        await seedEntry(banned.id);
+
+        await expect(names({ sort: 'soonest' })).resolves.not.toContain('Banned Ben');
+      });
+    });
+  });
+
   describe('paging', () => {
-    async function collect(sort: 'name' | 'sponsored'): Promise<string[]> {
+    async function collect(sort: AthleteSearchSort, order: AthleteSearchOrder): Promise<string[]> {
       const seen: string[] = [];
       let after: SearchCursor | null = null;
 
       for (let guard = 0; guard < 10; guard += 1) {
-        const rows: AthleteSearchRecord[] = await search({ sort, after, take: 2 });
+        const rows: AthleteSearchRecord[] = await search({ sort, order, after, take: 2 });
 
         seen.push(...rows.map((row) => row.id));
 
@@ -259,10 +460,16 @@ describe.skipIf(!reachable)('AthleteSearchDb (postgres)', () => {
           return seen;
         }
 
-        after = cursorAfter(rows[rows.length - 1], sort);
+        after = cursorAfter(rows[rows.length - 1], sort, order);
       }
 
       return seen;
+    }
+
+    async function everyone(sort: AthleteSearchSort, order: AthleteSearchOrder): Promise<string[]> {
+      const rows = await search({ sort, order, take: 50 });
+
+      return rows.map((row) => row.id);
     }
 
     beforeEach(async () => {
@@ -271,21 +478,44 @@ describe.skipIf(!reachable)('AthleteSearchDb (postgres)', () => {
       }
     });
 
-    describe('when sorting by name with tied names', () => {
-      it('returns every athlete exactly once', async () => {
-        const seen = await collect('name');
+    describe.each([
+      ['name', 'asc'],
+      ['name', 'desc'],
+      ['sponsored', 'asc'],
+      ['sponsored', 'desc'],
+    ] as const)('when sorting by %s %s with ties', (sort, order) => {
+      it('returns every athlete exactly once in order', async () => {
+        const seen = await collect(sort, order);
 
         expect(seen).toHaveLength(5);
         expect(new Set(seen).size).toBe(5);
+        expect(seen).toEqual(await everyone(sort, order));
       });
     });
 
-    describe('when sorting by sponsored with tied amounts', () => {
-      it('returns every athlete exactly once', async () => {
-        const seen = await collect('sponsored');
+    describe.each(['asc', 'desc'] as const)('when sorting by soonest %s with tied dates and a null group', (order) => {
+      beforeEach(async () => {
+        const sharedDate = new Date(now.getTime() + 7 * ONE_DAY_MS);
 
-        expect(seen).toHaveLength(5);
-        expect(new Set(seen).size).toBe(5);
+        for (const name of ['Tie One', 'Tie Two', 'Tie Three']) {
+          const athlete = await createAthlete(prisma, { name });
+
+          await seedEntry(athlete.id, { raceDate: sharedDate });
+        }
+
+        for (const name of ['Past One', 'Past Two', 'Past Three']) {
+          const athlete = await createAthlete(prisma, { name });
+
+          await seedEntry(athlete.id, { raceDate: new Date(now.getTime() - ONE_DAY_MS) });
+        }
+      });
+
+      it('returns every athlete exactly once in order', async () => {
+        const seen = await collect('soonest', order);
+
+        expect(seen).toHaveLength(11);
+        expect(new Set(seen).size).toBe(11);
+        expect(seen).toEqual(await everyone('soonest', order));
       });
     });
   });
