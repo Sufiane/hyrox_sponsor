@@ -16,10 +16,10 @@
   <meta name="referrer" content="no-referrer" />
 </svelte:head>
 
-<main class="mx-auto flex max-w-md flex-col gap-6 p-6 text-ink">
+<div class="mx-auto flex max-w-md flex-col gap-6 p-6 text-ink">
   <header class="{HERO_CLASS} flex flex-col gap-2">
     <p class={EYEBROW_CLASS}>Guest bidder</p>
     <h1 class="text-xl font-black tracking-tight uppercase">Sign in on this device</h1>
   </header>
   <BidderRecoverPanel {api} {tokenStore} {token} />
-</main>
+</div>

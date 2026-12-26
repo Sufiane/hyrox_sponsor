@@ -40,3 +40,6 @@ export const PAGE_SUB_CLASS = 'text-sm text-ink-soft';
 
 export const TABLE_HEAD_CLASS = 'px-3 py-2 text-left text-sm font-medium text-ink';
 export const TABLE_CELL_CLASS = 'px-3 py-2 text-ink';
+
+export const NAV_LINK_CLASS = `inline-flex min-h-11 items-center border-l-4 border-transparent px-3 text-sm font-bold tracking-wide text-white uppercase hover:text-volt aria-[current=page]:border-volt aria-[current=page]:text-volt md:border-b-2 md:border-l-0 ${FOCUS_RING_ON_DARK_CLASS}`;
+export const NAV_CTA_CLASS = `inline-flex min-h-11 items-center rounded bg-volt px-4 text-sm font-bold text-pitch aria-[current=page]:underline aria-[current=page]:underline-offset-4 ${FOCUS_RING_ON_DARK_CLASS}`;

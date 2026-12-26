@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { SECONDARY_BUTTON_CLASS } from '../../../lib/auth/auth-classes.ts';
   import StaffAuthGate from '../../../lib/staff/StaffAuthGate.svelte';
@@ -8,7 +9,7 @@
   import { authedStaffProofApi } from '../../../lib/staff/authed-staff-proof-api.ts';
   import { staffProofErrorMessage } from '../../../lib/staff/staff-proof-errors.ts';
   import { staffSession } from '../../../lib/staff/staff-session.svelte.ts';
-  import { EYEBROW_DARK_CLASS, PAGE_TITLE_CLASS } from '../../../lib/ui/ui-classes.ts';
+  import PageHeader from '../../../lib/shell/PageHeader.svelte';
   import type { StaffProofItem } from '../../../lib/staff/staff-proof-types.ts';
 
   const api = authedStaffProofApi();
@@ -68,14 +69,9 @@
     void loadQueue();
   }
 
-  async function logout(): Promise<void> {
-    await staffSession.logout();
-    await goto('/staff/login');
-  }
-
   $effect(() => {
     if (staffSession.status === 'authenticated') {
-      void loadQueue();
+      untrack(() => void loadQueue());
     }
   });
 </script>
@@ -85,16 +81,12 @@
 </svelte:head>
 
 <StaffAuthGate session={staffSession} {goto}>
-  <main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
-    <header class="flex flex-wrap items-start justify-between gap-2">
-      <div class="flex flex-col gap-1">
-        <p class={EYEBROW_DARK_CLASS}>Staff</p>
-        <h1 class={PAGE_TITLE_CLASS}>Proof review queue</h1>
-        <p class="max-w-md text-sm text-ink-soft">Sponsorship proofs awaiting review, oldest first.</p>
-        <a class="text-sm text-ink underline" href="/staff/blocked-payouts">Blocked payouts</a>
-      </div>
-      <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={logout}>Log out</button>
-    </header>
+  <div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
+    <PageHeader
+      eyebrow="Staff"
+      title="Proof review queue"
+      subtitle="Sponsorship proofs awaiting review, oldest first."
+    />
 
     {#if loadError != null}
       <p role="alert" class="text-sm text-danger">{loadError}</p>
@@ -121,5 +113,5 @@
         {/key}
       {/if}
     {/if}
-  </main>
+  </div>
 </StaffAuthGate>

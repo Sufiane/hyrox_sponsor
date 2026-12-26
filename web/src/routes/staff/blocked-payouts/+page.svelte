@@ -7,7 +7,7 @@
   import { authedStaffBlockedPayoutApi } from '../../../lib/staff/authed-staff-blocked-payout-api.ts';
   import { staffBlockedPayoutErrorMessage } from '../../../lib/staff/staff-blocked-payout-errors.ts';
   import { staffSession } from '../../../lib/staff/staff-session.svelte.ts';
-  import { EYEBROW_DARK_CLASS, PAGE_TITLE_CLASS } from '../../../lib/ui/ui-classes.ts';
+  import PageHeader from '../../../lib/shell/PageHeader.svelte';
   import type { StaffBlockedPayoutItem } from '../../../lib/staff/staff-blocked-payout-types.ts';
 
   const api = authedStaffBlockedPayoutApi();
@@ -43,11 +43,6 @@
     }
   }
 
-  async function logout(): Promise<void> {
-    await staffSession.logout();
-    await goto('/staff/login');
-  }
-
   $effect(() => {
     if (staffSession.status === 'authenticated') {
       untrack(() => void loadList());
@@ -60,16 +55,12 @@
 </svelte:head>
 
 <StaffAuthGate session={staffSession} {goto}>
-  <main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
-    <header class="flex flex-wrap items-start justify-between gap-2">
-      <div class="flex flex-col gap-1">
-        <p class={EYEBROW_DARK_CLASS}>Staff</p>
-        <h1 class={PAGE_TITLE_CLASS}>Blocked payouts</h1>
-        <p class="max-w-md text-sm text-ink-soft">Approved sponsorships that cannot be paid out yet, oldest first.</p>
-        <a class="text-sm text-ink underline" href="/staff/proofs">Proof review queue</a>
-      </div>
-      <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={logout}>Log out</button>
-    </header>
+  <div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
+    <PageHeader
+      eyebrow="Staff"
+      title="Blocked payouts"
+      subtitle="Approved sponsorships that cannot be paid out yet, oldest first."
+    />
 
     {#if loadError != null}
       <p role="alert" class="text-sm text-danger">{loadError}</p>
@@ -79,5 +70,5 @@
     {:else if items != null}
       <StaffBlockedPayoutList {items} {total} {api} onChanged={() => void loadList()} />
     {/if}
-  </main>
+  </div>
 </StaffAuthGate>

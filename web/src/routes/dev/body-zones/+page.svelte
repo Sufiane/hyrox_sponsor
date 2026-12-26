@@ -9,9 +9,9 @@
 </script>
 
 {#if dev}
-  <main class="min-h-screen bg-pitch p-4 sm:p-6">
+  <div class="min-h-screen bg-pitch p-4 sm:p-6">
     <div class="mx-auto max-w-4xl">
       <SponsorCta displayName={profile.displayName} {upcoming} />
     </div>
-  </main>
+  </div>
 {/if}

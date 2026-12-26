@@ -4,13 +4,15 @@
   import { BANNER_WARN_CLASS } from '../ui/ui-classes.ts';
   import { payoutGateMessage } from './payout-gate-copy.ts';
   import { payoutHoldActionLabel, payoutHoldMessage } from './payout-hold-copy.ts';
+  import PayoutCtaLink from './PayoutCtaLink.svelte';
   import type { ConnectApi, PayoutHoldsResponse } from './connect-api.ts';
 
   interface Props {
     api: ConnectApi;
+    onloaded?: (response: PayoutHoldsResponse | null) => void;
   }
 
-  let { api }: Props = $props();
+  let { api, onloaded }: Props = $props();
 
   let response = $state<PayoutHoldsResponse | null>(null);
 
@@ -27,9 +29,13 @@
 
       if (!destroyed && result.ok) {
         response = result.value;
+        onloaded?.(result.value);
+      } else if (!destroyed) {
+        onloaded?.(null);
       }
     } catch {
       response = null;
+      onloaded?.(null);
     }
   }
 
@@ -62,12 +68,14 @@
       {/each}
     </ul>
     {#if actionLabel != null}
-      <a class="text-sm font-medium text-alert-ink underline" href="/account/payouts">{actionLabel}</a>
+      <div><PayoutCtaLink label={actionLabel} /></div>
     {/if}
   </section>
 {:else if gateMessage != null}
-  <p role="status" class={`max-w-md ${BANNER_WARN_CLASS}`}>
-    {gateMessage}
-    <a class="font-medium underline" href="/account/payouts">Go to payouts</a>
-  </p>
+  <div role="status" class={`flex max-w-md flex-col items-start gap-3 ${BANNER_WARN_CLASS}`}>
+    <p>{gateMessage}</p>
+    {#if actionLabel != null}
+      <PayoutCtaLink label={actionLabel} />
+    {/if}
+  </div>
 {/if}

@@ -9,7 +9,7 @@
   <title>{TOS_TITLE}</title>
 </svelte:head>
 
-<main class="mx-auto flex max-w-2xl flex-col gap-8 p-6 pb-16">
+<div class="mx-auto flex max-w-2xl flex-col gap-8 p-6 pb-16">
   <header class="flex flex-col gap-3">
     <h1 class="text-2xl font-semibold text-ink">{TOS_TITLE}</h1>
     <p class="text-sm text-ink-soft">Version <span class="font-mono">{TOS_VERSION}</span></p>
@@ -50,4 +50,4 @@
   <footer class="border-t border-line pt-6">
     <a class={`inline-block no-underline ${PRIMARY_BUTTON_CLASS}`} href="/signup">Back to create account</a>
   </footer>
-</main>
+</div>

@@ -5,9 +5,10 @@
   interface Props {
     session: Session;
     onloggedout?: () => void;
+    class?: string;
   }
 
-  let { session, onloggedout }: Props = $props();
+  let { session, onloggedout, class: className = '' }: Props = $props();
 
   let pending = $state(false);
 
@@ -23,4 +24,6 @@
   }
 </script>
 
-<button type="button" class={SECONDARY_BUTTON_CLASS} disabled={pending} onclick={handleClick}> Log out </button>
+<button type="button" class={`${SECONDARY_BUTTON_CLASS} ${className}`} disabled={pending} onclick={handleClick}>
+  Log out
+</button>

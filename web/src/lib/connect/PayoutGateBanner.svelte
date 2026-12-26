@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { BANNER_WARN_CLASS } from '../ui/ui-classes.ts';
   import { payoutGateMessage } from './payout-gate-copy.ts';
+  import { payoutHoldActionLabel } from './payout-hold-copy.ts';
+  import PayoutCtaLink from './PayoutCtaLink.svelte';
   import type { PayoutGateContext } from './payout-gate-copy.ts';
   import type { ConnectApi, ConnectStatus } from './connect-api.ts';
 
@@ -15,6 +17,7 @@
   let status = $state<ConnectStatus | null>(null);
 
   const message = $derived(status == null ? null : payoutGateMessage(status, context));
+  const actionLabel = $derived(status == null ? null : payoutHoldActionLabel(status));
 
   let destroyed = false;
 
@@ -40,8 +43,10 @@
 </script>
 
 {#if message != null}
-  <p role="status" class={`max-w-md ${BANNER_WARN_CLASS}`}>
-    {message}
-    <a class="font-medium underline" href="/account/payouts">Go to payouts</a>
-  </p>
+  <div role="status" class={`flex max-w-md flex-col items-start gap-3 ${BANNER_WARN_CLASS}`}>
+    <p>{message}</p>
+    {#if actionLabel != null}
+      <PayoutCtaLink label={actionLabel} />
+    {/if}
+  </div>
 {/if}

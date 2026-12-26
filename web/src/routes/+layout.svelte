@@ -3,6 +3,7 @@
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
   import { session } from '../lib/auth/session.svelte.ts';
+  import AppShell from '../lib/shell/AppShell.svelte';
 
   let { children }: { children: Snippet } = $props();
 
@@ -11,4 +12,6 @@
   });
 </script>
 
-{@render children()}
+<AppShell>
+  {@render children()}
+</AppShell>
