@@ -35,7 +35,7 @@ describe('createAthleteSearchApi', () => {
         gender: 'women',
         raceWithinDays: 30,
         sort: 'sponsored',
-        order: 'asc',
+        dir: 'asc',
         cursor: 'abc',
       });
 
@@ -50,7 +50,7 @@ describe('createAthleteSearchApi', () => {
         gender: 'women',
         raceWithinDays: '30',
         sort: 'sponsored',
-        order: 'asc',
+        dir: 'asc',
         cursor: 'abc',
       });
     });
@@ -64,11 +64,11 @@ describe('createAthleteSearchApi', () => {
     });
   });
 
-  describe('when the order is the default for the sort', () => {
-    it('omits order', async () => {
-      await api().search({ ...DEFAULT_PARAMS, sort: 'sponsored', order: 'desc' });
+  describe('when the dir is the default for the sort', () => {
+    it('omits dir', async () => {
+      await api().search({ ...DEFAULT_PARAMS, sort: 'sponsored', dir: 'desc' });
 
-      expect(new URL(requestedUrl()).searchParams.has('order')).toBe(false);
+      expect(new URL(requestedUrl()).searchParams.has('dir')).toBe(false);
     });
   });
 

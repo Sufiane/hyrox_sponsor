@@ -35,7 +35,7 @@ describe('SearchBox', () => {
           hasOpenAuctions: true,
           gender: 'men',
           raceWithinDays: 30,
-          order: 'desc',
+          dir: 'desc',
         },
       });
 
@@ -49,7 +49,7 @@ describe('SearchBox', () => {
         'hasOpenAuctions=1',
         'gender=men',
         'raceWithinDays=30',
-        'order=desc',
+        'dir=desc',
       ]);
     });
   });
@@ -124,28 +124,91 @@ describe('SearchBox', () => {
 
       expect(screen.getByRole('option', { name: 'Soonest race' })).toHaveValue('soonest');
     });
+
+    it('offers Trust score', () => {
+      render(SearchBox, { params: DEFAULT_PARAMS });
+
+      expect(screen.getByRole('option', { name: 'Trust score' })).toHaveValue('trust');
+    });
+
+    describe('when no race is selected', () => {
+      beforeEach(() => {
+        render(SearchBox, { params: DEFAULT_PARAMS, races: [raceItem()] });
+      });
+
+      it('disables Race finish position', () => {
+        expect(screen.getByRole('option', { name: 'Race finish position' })).toBeDisabled();
+      });
+
+      it('explains why via aria-describedby', () => {
+        const select = screen.getByLabelText('Sort by');
+        const hint = document.getElementById(select.getAttribute('aria-describedby') ?? '');
+
+        expect(hint).toHaveTextContent('Pick a race first');
+      });
+    });
+
+    describe('when a race is selected', () => {
+      beforeEach(() => {
+        render(SearchBox, { params: { ...DEFAULT_PARAMS, raceId: 'r1' }, races: [raceItem()] });
+      });
+
+      it('enables Race finish position', () => {
+        expect(screen.getByRole('option', { name: 'Race finish position' })).toBeEnabled();
+      });
+
+      it('shows no hint', () => {
+        expect(screen.getByLabelText('Sort by')).not.toHaveAttribute('aria-describedby');
+      });
+    });
   });
 
-  describe('order toggle', () => {
-    describe('when the order is ascending', () => {
+  describe('when the race is cleared while sorting by finish', () => {
+    it('navigates with the default sort', async () => {
+      render(SearchBox, {
+        params: { ...DEFAULT_PARAMS, raceId: 'r1', sort: 'finish' },
+        races: [raceItem()],
+      });
+
+      await userEvent.selectOptions(screen.getByLabelText('Race'), '');
+
+      expect(goto).toHaveBeenCalledWith('/athletes', expect.objectContaining({ reset: false }));
+    });
+  });
+
+  describe('direction toggle', () => {
+    describe('when sorting by name ascending', () => {
       it('links to descending and drops the cursor', () => {
         render(SearchBox, { params: { ...DEFAULT_PARAMS, q: 'sam', cursor: 'abc' } });
 
-        expect(screen.getByRole('link', { name: 'Ascending order, switch to descending' })).toHaveAttribute(
+        expect(screen.getByRole('link', { name: 'A to Z, switch to Z to A' })).toHaveAttribute(
           'href',
-          '/athletes?q=sam&order=desc',
+          '/athletes?q=sam&dir=desc',
         );
       });
     });
 
-    describe('when sort is sponsored with its default descending order', () => {
+    describe('when sort is sponsored with its default descending direction', () => {
       it('links to ascending', () => {
-        render(SearchBox, { params: { ...DEFAULT_PARAMS, sort: 'sponsored', order: 'desc' } });
+        render(SearchBox, { params: { ...DEFAULT_PARAMS, sort: 'sponsored', dir: 'desc' } });
 
-        expect(screen.getByRole('link', { name: 'Descending order, switch to ascending' })).toHaveAttribute(
+        expect(screen.getByRole('link', { name: 'Most first, switch to Least first' })).toHaveAttribute(
           'href',
-          '/athletes?sort=sponsored&order=asc',
+          '/athletes?sort=sponsored&dir=asc',
         );
+      });
+    });
+
+    describe.each([
+      ['soonest', 'asc', 'Soonest first, switch to Latest first'],
+      ['trust', 'desc', 'Highest first, switch to Lowest first'],
+      ['finish', 'asc', 'Best first, switch to Worst first'],
+      ['finish', 'desc', 'Worst first, switch to Best first'],
+    ] as const)('when sorting by %s %s', (sort, dir, label) => {
+      it('labels the toggle for that sort', () => {
+        render(SearchBox, { params: { ...DEFAULT_PARAMS, raceId: 'r1', sort, dir } });
+
+        expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
       });
     });
   });

@@ -12,7 +12,7 @@ describe('parseSearchParams', () => {
     it('keeps them', () => {
       const parsed = parseSearchParams(
         new URLSearchParams(
-          'q=%20sam%20&division=RELAY_MIXED&hasOpenAuctions=1&sort=soonest&order=desc&gender=mixed&raceWithinDays=90&raceId=r1&cursor=abc',
+          'q=%20sam%20&division=RELAY_MIXED&hasOpenAuctions=1&sort=soonest&dir=desc&gender=mixed&raceWithinDays=90&raceId=r1&cursor=abc',
         ),
       );
 
@@ -24,7 +24,7 @@ describe('parseSearchParams', () => {
         gender: 'mixed',
         raceWithinDays: 90,
         sort: 'soonest',
-        order: 'desc',
+        dir: 'desc',
         cursor: 'abc',
       });
     });
@@ -35,9 +35,9 @@ describe('parseSearchParams', () => {
   });
 
   describe('when values are junk', () => {
-    it('drops unknown division, sort, order, gender and window', () => {
+    it('drops unknown division, sort, dir, gender and window', () => {
       const parsed = parseSearchParams(
-        new URLSearchParams('division=NOPE&sort=trust&order=up&gender=x&raceWithinDays=45&hasOpenAuctions=false'),
+        new URLSearchParams('division=NOPE&sort=bogus&dir=up&gender=x&raceWithinDays=45&hasOpenAuctions=false'),
       );
 
       expect(parsed).toEqual(DEFAULT_PARAMS);
@@ -88,38 +88,81 @@ describe('buildSearchHref', () => {
     });
   });
 
-  describe('when order is omitted', () => {
+  describe('when dir is omitted', () => {
     it('defaults to the sort default', () => {
-      expect(parseSearchParams(new URLSearchParams('sort=sponsored')).order).toBe('desc');
-      expect(parseSearchParams(new URLSearchParams('sort=soonest')).order).toBe('asc');
+      expect(parseSearchParams(new URLSearchParams('sort=sponsored')).dir).toBe('desc');
+      expect(parseSearchParams(new URLSearchParams('sort=soonest')).dir).toBe('asc');
+      expect(parseSearchParams(new URLSearchParams('sort=trust')).dir).toBe('desc');
+      expect(parseSearchParams(new URLSearchParams('sort=finish&raceId=r1')).dir).toBe('asc');
     });
   });
 });
 
-describe('buildSearchHref ordering', () => {
-  describe('when order differs from the sort default', () => {
-    it('keeps it in the url', () => {
-      expect(buildSearchHref(DEFAULT_PARAMS, { order: 'desc' })).toBe('/athletes?order=desc');
+describe('finish sort needs a race', () => {
+  describe('when sort=finish has a race', () => {
+    it('keeps the sort', () => {
+      expect(parseSearchParams(new URLSearchParams('sort=finish&raceId=r1')).sort).toBe('finish');
     });
   });
 
-  describe('when order equals the sort default', () => {
+  describe('when sort=finish has no race', () => {
+    it('falls back to the default sort and dir', () => {
+      const parsed = parseSearchParams(new URLSearchParams('sort=finish&dir=desc'));
+
+      expect(parsed.sort).toBe('name');
+      expect(parsed.dir).toBe('asc');
+    });
+  });
+
+  describe('when the race is cleared while sorting by finish', () => {
+    it('resets sort and dir to the defaults', () => {
+      const params = { ...DEFAULT_PARAMS, raceId: 'r1', sort: 'finish' as const, dir: 'desc' as const };
+
+      expect(buildSearchHref(params, { raceId: null })).toBe('/athletes');
+    });
+  });
+
+  describe('when the race is cleared on another sort', () => {
+    it('keeps the sort and dir', () => {
+      const params = { ...DEFAULT_PARAMS, raceId: 'r1', sort: 'trust' as const, dir: 'asc' as const };
+
+      expect(buildSearchHref(params, { raceId: null })).toBe('/athletes?sort=trust&dir=asc');
+    });
+  });
+
+  describe('when choosing finish with a race', () => {
+    it('sets the sort with its default dir', () => {
+      expect(buildSearchHref({ ...DEFAULT_PARAMS, raceId: 'r1', dir: 'desc' }, { sort: 'finish' })).toBe(
+        '/athletes?raceId=r1&sort=finish',
+      );
+    });
+  });
+});
+
+describe('buildSearchHref direction', () => {
+  describe('when dir differs from the sort default', () => {
+    it('keeps it in the url', () => {
+      expect(buildSearchHref(DEFAULT_PARAMS, { dir: 'desc' })).toBe('/athletes?dir=desc');
+    });
+  });
+
+  describe('when dir equals the sort default', () => {
     it('omits it', () => {
-      expect(buildSearchHref({ ...DEFAULT_PARAMS, order: 'desc' }, { order: 'asc' })).toBe('/athletes');
+      expect(buildSearchHref({ ...DEFAULT_PARAMS, dir: 'desc' }, { dir: 'asc' })).toBe('/athletes');
     });
   });
 
   describe('when the sort changes', () => {
-    it('resets the order to the new default', () => {
-      const href = buildSearchHref({ ...DEFAULT_PARAMS, order: 'desc' }, { sort: 'sponsored' });
+    it('resets the dir to the new default', () => {
+      const href = buildSearchHref({ ...DEFAULT_PARAMS, dir: 'desc' }, { sort: 'sponsored' });
 
       expect(href).toBe('/athletes?sort=sponsored');
     });
   });
 
-  describe('when toggling the order on a paged result', () => {
+  describe('when toggling the dir on a paged result', () => {
     it('clears the cursor', () => {
-      expect(buildSearchHref({ ...DEFAULT_PARAMS, cursor: 'abc' }, { order: 'desc' })).toBe('/athletes?order=desc');
+      expect(buildSearchHref({ ...DEFAULT_PARAMS, cursor: 'abc' }, { dir: 'desc' })).toBe('/athletes?dir=desc');
     });
   });
 
@@ -148,7 +191,7 @@ describe('buildSearchHref sort default', () => {
       gender: 'women' as const,
       raceWithinDays: 90 as const,
       sort: 'soonest' as const,
-      order: 'desc' as const,
+      dir: 'desc' as const,
       cursor: 'abc',
     };
     const href = buildSearchHref(params, { cursor: params.cursor });
