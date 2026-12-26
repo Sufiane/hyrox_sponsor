@@ -1,10 +1,10 @@
 import {
   ATHLETE_SEARCH_QUERY_PATTERN,
   ATHLETE_SEARCH_GENDERS,
-  ATHLETE_SEARCH_ORDERS,
+  ATHLETE_SEARCH_DIRS,
   ATHLETE_SEARCH_RACE_WITHIN_DAYS,
   ATHLETE_SEARCH_SORTS,
-  defaultOrderFor,
+  defaultDirFor,
   MAX_ATHLETE_SEARCH_LIMIT,
   RACE_DIVISIONS,
 } from './athlete-search.ts';
@@ -21,22 +21,24 @@ describe('athlete search contract', () => {
   });
 
   it('exposes the sorts with name first', () => {
-    expect(ATHLETE_SEARCH_SORTS).toEqual(['name', 'sponsored', 'soonest']);
+    expect(ATHLETE_SEARCH_SORTS).toEqual(['name', 'sponsored', 'soonest', 'trust', 'finish']);
   });
 
-  it('exposes orders, genders and race windows', () => {
-    expect(ATHLETE_SEARCH_ORDERS).toEqual(['asc', 'desc']);
+  it('exposes dirs, genders and race windows', () => {
+    expect(ATHLETE_SEARCH_DIRS).toEqual(['asc', 'desc']);
     expect(ATHLETE_SEARCH_GENDERS).toEqual(['men', 'women', 'mixed']);
     expect(ATHLETE_SEARCH_RACE_WITHIN_DAYS).toEqual([30, 90]);
   });
 
-  describe('defaultOrderFor', () => {
+  describe('defaultDirFor', () => {
     it.each([
       ['name', 'asc'],
       ['sponsored', 'desc'],
       ['soonest', 'asc'],
-    ] as const)('maps %s to %s', (sort, order) => {
-      expect(defaultOrderFor(sort)).toBe(order);
+      ['trust', 'desc'],
+      ['finish', 'asc'],
+    ] as const)('maps %s to %s', (sort, dir) => {
+      expect(defaultDirFor(sort)).toBe(dir);
     });
   });
 
