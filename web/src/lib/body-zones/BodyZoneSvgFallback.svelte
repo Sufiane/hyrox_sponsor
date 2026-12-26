@@ -10,6 +10,8 @@
     onselect: (zone: BodyZone) => void;
   }
 
+  const HELD_FILL = '#b45309';
+
   let { zones, view, selected, onselect }: Props = $props();
 
   const activeView = $derived(BODY_MAP_VIEWS.find((candidate) => candidate.id === view) ?? BODY_MAP_VIEWS[0]);
@@ -23,7 +25,13 @@
       return '#d9f99d';
     }
 
-    return entryFor(zone)?.availability === 'sponsored' ? '#a3e635' : '#334155';
+    const availability = entryFor(zone)?.availability;
+
+    if (availability === 'sponsored') {
+      return '#a3e635';
+    }
+
+    return availability === 'held' ? HELD_FILL : '#334155';
   }
 </script>
 

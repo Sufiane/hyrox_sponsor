@@ -12,6 +12,7 @@ const ENTRY: ProfileEntry = {
   timezone: 'America/Chicago',
   division: 'SINGLE_PRO_MEN',
   result: null,
+  zones: null,
 };
 
 function row(): HTMLElement {

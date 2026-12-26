@@ -2,7 +2,7 @@ import { BODY_ZONES } from '@hyrox-sponsor/shared/body-zone';
 import type { BodyZone } from '@hyrox-sponsor/shared/body-zone';
 import { BODY_ZONE_LABELS } from '@hyrox-sponsor/shared/body-zone-labels';
 
-export type ZoneAvailability = 'sponsored' | 'available';
+export type ZoneAvailability = 'sponsored' | 'held' | 'available';
 export type BodyView = 'front' | 'back';
 
 export interface SpotlightZone {
@@ -34,6 +34,10 @@ export function zoneStatusText(entry: SpotlightZone): string {
     return entry.sponsorName == null ? 'Sponsored' : `Sponsored by ${entry.sponsorName}`;
   }
 
+  if (entry.availability === 'held') {
+    return 'Leading bid held';
+  }
+
   return 'Available';
 }
 
@@ -47,4 +51,13 @@ export function normalizeZones(zones: readonly SpotlightZone[]): SpotlightZone[]
 
     return found ?? { zone, availability: 'available', sponsorName: null };
   });
+}
+
+export interface ProfileZoneLike {
+  zone: BodyZone;
+  state: ZoneAvailability;
+}
+
+export function spotlightZonesFromProfile(zones: readonly ProfileZoneLike[]): SpotlightZone[] {
+  return zones.map((entry) => ({ zone: entry.zone, availability: entry.state, sponsorName: null }));
 }

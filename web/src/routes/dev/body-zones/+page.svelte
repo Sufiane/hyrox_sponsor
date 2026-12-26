@@ -1,20 +1,17 @@
 <script lang="ts">
   import { dev } from '$app/env';
-  import BodyZoneSpotlight from '../../../lib/body-zones/BodyZoneSpotlight.svelte';
-  import type { SpotlightZone } from '../../../lib/body-zones/zone-data.ts';
+  import SponsorCta from '../../../lib/athletes/SponsorCta.svelte';
+  import type { UpcomingRace } from '../../../lib/athletes/SponsorCta.svelte';
+  import { fixtureProfile } from '../../../lib/athletes/profile-fixtures.ts';
 
-  const DEMO_ZONES: SpotlightZone[] = [
-    { zone: 'LEFT_PEC', availability: 'sponsored', sponsorName: 'Nordic Fuel' },
-    { zone: 'RIGHT_ARM', availability: 'sponsored', sponsorName: 'Apex Social' },
-    { zone: 'LEFT_THIGH', availability: 'sponsored', sponsorName: 'Stride Labs' },
-    { zone: 'UPPER_BACK', availability: 'sponsored', sponsorName: 'Volt Gym' },
-  ];
+  const profile = fixtureProfile();
+  const upcoming = profile.entries.filter((entry): entry is UpcomingRace => entry.zones != null);
 </script>
 
 {#if dev}
-  <main class="min-h-screen bg-pitch p-6">
-    <div class="mx-auto max-w-sm">
-      <BodyZoneSpotlight zones={DEMO_ZONES} />
+  <main class="min-h-screen bg-pitch p-4 sm:p-6">
+    <div class="mx-auto max-w-4xl">
+      <SponsorCta displayName={profile.displayName} {upcoming} />
     </div>
   </main>
 {/if}

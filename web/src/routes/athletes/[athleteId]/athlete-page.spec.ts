@@ -1,6 +1,11 @@
 import { render, screen } from '@testing-library/svelte';
 import type { AthleteProfile } from '../../../lib/athletes/athlete-profile-api.ts';
+import { fixtureEntry, fixtureZones } from '../../../lib/athletes/profile-fixtures.ts';
 import AthletePage from './+page.svelte';
+
+vi.mock('../../../lib/body-zones/BodyZoneSpotlight.svelte', async () => ({
+  default: (await import('../../../lib/athletes/BodyZoneSpotlightStub.test.svelte')).default,
+}));
 
 vi.mock('$app/state', () => ({
   page: {
@@ -73,15 +78,7 @@ describe('athlete public profile page sharing', () => {
 });
 
 describe('athlete public profile page with race entries', () => {
-  const BASE_ENTRY = {
-    raceId: 'race-1',
-    raceName: 'Hyrox Berlin',
-    location: 'Berlin',
-    date: '2025-01-18T09:00:00.000Z',
-    timezone: 'Europe/Berlin',
-    division: 'SINGLE_OPEN_MEN',
-    result: null,
-  };
+  const BASE_ENTRY = fixtureEntry({ date: '2025-01-18T09:00:00.000Z', zones: null });
 
   beforeEach(() => {
     render(AthletePage, {
@@ -95,7 +92,20 @@ describe('athlete public profile page with race entries', () => {
             raceName: 'Hyrox Paris',
             result: { finishTimeSeconds: 5400, verified: false },
           },
-          { ...BASE_ENTRY, raceId: 'race-3', raceName: 'Hyrox Tokyo', date: '2999-01-01T09:00:00.000Z' },
+          {
+            ...BASE_ENTRY,
+            raceId: 'race-3',
+            raceName: 'Hyrox Tokyo',
+            date: '2999-01-01T09:00:00.000Z',
+            zones: fixtureZones({ LEFT_PEC: 'sponsored' }),
+          },
+          {
+            ...BASE_ENTRY,
+            raceId: 'race-4',
+            raceName: 'Hyrox Rome',
+            date: '2999-06-01T09:00:00.000Z',
+            zones: fixtureZones(),
+          },
         ],
       },
     });
@@ -111,7 +121,14 @@ describe('athlete public profile page with race entries', () => {
     expect(screen.getByText('Verified')).toBeInTheDocument();
     expect(screen.getByText('1:30:00')).toBeInTheDocument();
     expect(screen.getByText(/Unverified/)).toBeInTheDocument();
-    expect(screen.getByText('Upcoming')).toBeInTheDocument();
+    expect(screen.getAllByText('Upcoming')).toHaveLength(2);
+  });
+
+  it('offers a race switcher for the upcoming races only', () => {
+    expect(screen.getByRole('group', { name: 'Race' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Hyrox Tokyo/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Hyrox Rome/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Hyrox Berlin/ })).not.toBeInTheDocument();
   });
 
   it('links the sponsor CTA to the nearest upcoming race', () => {

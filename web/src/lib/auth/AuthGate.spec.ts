@@ -25,12 +25,12 @@ describe('AuthGate', () => {
 
   describe('when the session is anonymous', () => {
     it('redirects to login once with the encoded next path', () => {
-      window.history.pushState({}, '', '/dev/body-map?x=1');
+      window.history.pushState({}, '', '/account/floor-prices?x=1');
 
       render(AuthGate, { session: createFakeSession('anonymous'), goto, children });
 
       expect(goto).toHaveBeenCalledTimes(1);
-      expect(goto).toHaveBeenCalledWith('/login?next=%2Fdev%2Fbody-map%3Fx%3D1');
+      expect(goto).toHaveBeenCalledWith('/login?next=%2Faccount%2Ffloor-prices%3Fx%3D1');
       expect(screen.queryByText('secret content')).not.toBeInTheDocument();
     });
   });
