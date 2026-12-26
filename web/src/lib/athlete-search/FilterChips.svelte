@@ -2,8 +2,10 @@
   import {
     ATHLETE_SEARCH_GENDERS,
     ATHLETE_SEARCH_RACE_WITHIN_DAYS,
+    ATHLETE_SEARCH_TRUST_BANDS,
     RACE_DIVISIONS,
   } from '@hyrox-sponsor/shared/athlete-search';
+  import { bandLabel } from '../trust/trust-labels.ts';
   import { divisionLabel } from '../results/division-label.ts';
   import { FOCUS_RING_CLASS, LINK_CLASS, SECONDARY_BUTTON_CLASS, SELECTED_CHIP_CLASS } from '../ui/ui-classes.ts';
   import type { AthleteSearchParams } from './athlete-search-api.ts';
@@ -80,6 +82,19 @@
       </li>
     {/each}
   </ul>
+  <ul class="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+    <li class="shrink-0 text-sm text-ink-soft">Trust</li>
+    {#each ATHLETE_SEARCH_TRUST_BANDS as band (band)}
+      {@const selected = params.trustBand === band}
+      <li class="shrink-0">
+        <a
+          class={selected ? SELECTED : UNSELECTED}
+          aria-current={selected ? 'true' : undefined}
+          href={buildSearchHref(params, { trustBand: selected ? null : band })}>{bandLabel(band)}</a
+        >
+      </li>
+    {/each}
+  </ul>
   {#if hasActiveFilters(params)}
     <p class="text-sm">
       <a
@@ -89,6 +104,7 @@
           division: null,
           gender: null,
           raceWithinDays: null,
+          trustBand: null,
           hasOpenAuctions: false,
         })}>Clear filters</a
       >

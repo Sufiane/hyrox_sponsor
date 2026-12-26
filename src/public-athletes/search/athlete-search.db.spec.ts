@@ -1,5 +1,5 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
-import type { AthleteId } from '../../common/ids';
+import type { AthleteId, RaceId } from '../../common/ids';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { PUBLIC_ENTRY_BASE } from '../../public-results/public-entry-where';
 import { Prisma } from '@prisma/client';
@@ -9,6 +9,7 @@ import {
   MAX_SCORE,
   MIN_SCORE,
   STRIKE_PENALTY,
+  TRUST_BAND_RANGES,
   TRUST_BASE_SCORE,
 } from '../../trust/trust-score-policy';
 import { AthleteSearchDb, trustScoreSql, type SearchQuery } from './athlete-search.db';
@@ -23,6 +24,7 @@ describe('AthleteSearchDb', () => {
     gender: null,
     raceWithinDays: null,
     openOnly: false,
+    trustBand: null,
     now,
   };
   const query: SearchQuery = { filters, after: null, sort: 'name', dir: 'asc', take: 21 };
@@ -78,6 +80,88 @@ describe('AthleteSearchDb', () => {
 
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
       expect(prisma.athlete.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when trustBand is null and the sort is name or sponsored', () => {
+    it.each(['name', 'sponsored'] as const)('keeps %s on the prisma path', async (sort) => {
+      await db.searchAthletes({ ...query, sort });
+
+      expect(prisma.athlete.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when trustBand is set', () => {
+    beforeEach(() => {
+      prisma.$queryRaw.mockResolvedValue([]);
+    });
+
+    it.each(['name', 'sponsored', 'soonest', 'trust', 'finish'] as const)(
+      'pages %s with raw sql filtered by the band range',
+      async (sort) => {
+        await db.searchAthletes({
+          ...query,
+          sort,
+          filters: { ...filters, trustBand: 'good', raceId: sort === 'finish' ? ('r1' as RaceId) : null },
+        });
+
+        const [sql] = prisma.$queryRaw.mock.calls[0] as unknown as [Prisma.Sql];
+
+        expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+        expect(prisma.athlete.findMany).not.toHaveBeenCalled();
+        expect(sql.sql).toContain('BETWEEN');
+        expect(sql.values).toEqual(expect.arrayContaining([TRUST_BAND_RANGES.good.min, TRUST_BAND_RANGES.good.max]));
+      },
+    );
+
+    it.each([
+      ['name', 'Sam', '::text'],
+      ['sponsored', 500, '::int'],
+    ] as const)('casts the %s keyset value', async (sort, value, cast) => {
+      const after = { sort, dir: 'asc' as const, value, id: 'a1' as AthleteId };
+
+      await db.searchAthletes({ ...query, sort, after, filters: { ...filters, trustBand: 'low' } });
+
+      const [sql] = prisma.$queryRaw.mock.calls[0] as unknown as [Prisma.Sql];
+
+      expect(sql.sql).toContain(cast);
+    });
+
+    it('sorts by the name column for name', async () => {
+      await db.searchAthletes({ ...query, filters: { ...filters, trustBand: 'low' } });
+
+      const [sql] = prisma.$queryRaw.mock.calls[0] as unknown as [Prisma.Sql];
+
+      expect(sql.sql).toContain('a.name AS sort_value');
+    });
+
+    it('sorts by the sponsorship column for sponsored', async () => {
+      await db.searchAthletes({ ...query, sort: 'sponsored', filters: { ...filters, trustBand: 'low' } });
+
+      const [sql] = prisma.$queryRaw.mock.calls[0] as unknown as [Prisma.Sql];
+
+      expect(sql.sql).toContain('a.lifetime_sponsorship_cents AS sort_value');
+    });
+  });
+
+  describe('when raw ids come back for name or sponsored with a band', () => {
+    beforeEach(() => {
+      prisma.$queryRaw.mockResolvedValue([
+        { id: 'a2', sort_value: 'Jo Lee' },
+        { id: 'a1', sort_value: 'Sam Kowalski' },
+      ]);
+      prisma.athlete.findMany.mockResolvedValue([
+        { id: 'a1', name: 'Sam Kowalski', lifetimeSponsorshipCents: 100, _count: { raceEntries: 1 }, raceEntries: [] },
+        { id: 'a2', name: 'Jo Lee', lifetimeSponsorshipCents: 200, _count: { raceEntries: 0 }, raceEntries: [] },
+      ] as never);
+    });
+
+    it('hydrates in raw order without extras', async () => {
+      const records = await db.searchAthletes({ ...query, filters: { ...filters, trustBand: 'good' } });
+
+      expect(records.map((record) => record.id)).toEqual(['a2', 'a1']);
+      expect(records[0]).toMatchObject({ nextRaceDate: null, trustScore: null, finishTimeSeconds: null });
     });
   });
 

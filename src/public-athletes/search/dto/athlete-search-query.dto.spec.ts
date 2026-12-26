@@ -68,6 +68,12 @@ describe('AthleteSearchQueryDto', () => {
     });
   });
 
+  describe('when trustBand is any string', () => {
+    it('passes it through so the service can reject it with a specific code', async () => {
+      await expect(parse({ trustBand: 'elite' })).resolves.toMatchObject({ trustBand: 'elite' });
+    });
+  });
+
   describe('when the query is invalid', () => {
     it.each([
       ['limit 0', { limit: '0' }],
@@ -76,6 +82,7 @@ describe('AthleteSearchQueryDto', () => {
       ['hasOpenAuctions false', { hasOpenAuctions: 'false' }],
       ['sort too long', { sort: 'a'.repeat(21) }],
       ['dir too long', { dir: 'a'.repeat(21) }],
+      ['trustBand too long', { trustBand: 'a'.repeat(21) }],
       ['unknown gender', { gender: 'other' }],
       ['raceWithinDays 60', { raceWithinDays: '60' }],
       ['raceWithinDays text', { raceWithinDays: 'soon' }],

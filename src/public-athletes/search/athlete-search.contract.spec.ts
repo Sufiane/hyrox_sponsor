@@ -1,3 +1,4 @@
+import { ATHLETE_SEARCH_TRUST_BANDS } from '@hyrox-sponsor/shared/athlete-search';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
@@ -6,6 +7,7 @@ import { athleteId } from '../../common/ids';
 import { cents } from '../../common/money';
 import type { TrustScore } from '../../common/trust-score';
 import { createValidationPipe } from '../../common/validation-pipe';
+import { TRUST_BAND_RANGES } from '../../trust/trust-score-policy';
 import { TrustScoreService } from '../../trust/trust-score.service';
 import { PublicAthletesController } from '../public-athletes.controller';
 import { PublicAthletesService } from '../public-athletes.service';
@@ -181,6 +183,8 @@ describe('public athlete search contract', () => {
       ['order=asc', 'validation_failed'],
       ['sort=finish', 'race_required_for_finish_sort'],
       ['sort=trust&cursor=garbage', 'cursor_invalid'],
+      ['trustBand=elite', 'trust_band_invalid'],
+      [`trustBand=${'a'.repeat(21)}`, 'validation_failed'],
     ])('when the query is %s', (queryString, code) => {
       it(`responds 400 ${code}`, async () => {
         const response = await fetch(`${baseUrl}/public/athletes?${queryString}`);
@@ -189,6 +193,23 @@ describe('public athlete search contract', () => {
         expect(response.status).toBe(400);
         expect(body.message).toBe(code);
         expect(db.searchAthletes).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when trustBand is valid', () => {
+      it('responds 200 and forwards the band', async () => {
+        const response = await fetch(`${baseUrl}/public/athletes?trustBand=good`);
+
+        expect(response.status).toBe(200);
+        expect(db.searchAthletes).toHaveBeenCalledWith(
+          expect.objectContaining({ filters: expect.objectContaining({ trustBand: 'good' }) }),
+        );
+      });
+    });
+
+    describe('when comparing the shared band list with the policy', () => {
+      it('lists the same bands', () => {
+        expect([...ATHLETE_SEARCH_TRUST_BANDS]).toEqual(Object.keys(TRUST_BAND_RANGES));
       });
     });
 

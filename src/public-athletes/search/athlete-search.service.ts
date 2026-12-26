@@ -1,7 +1,9 @@
 import {
   ATHLETE_SEARCH_DIRS,
   ATHLETE_SEARCH_SORTS,
+  ATHLETE_SEARCH_TRUST_BANDS,
   defaultDirFor,
+  type AthleteSearchBand,
   type AthleteSearchDir,
   type AthleteSearchSort,
 } from '@hyrox-sponsor/shared/athlete-search';
@@ -26,6 +28,7 @@ export class AthleteSearchService {
 
   async search(query: AthleteSearchQueryDto): Promise<AthleteSearchResponse> {
     const term = parseSearchTerm(query.q);
+    const trustBand = this.parseTrustBand(query.trustBand);
     const sort = this.parseSort(query.sort);
     const dir = this.parseDir(query.dir, sort);
 
@@ -40,6 +43,7 @@ export class AthleteSearchService {
         gender: query.gender ?? null,
         raceWithinDays: query.raceWithinDays ?? null,
         openOnly: query.hasOpenAuctions === true,
+        trustBand,
         now: new Date(),
       },
       after,
@@ -85,6 +89,22 @@ export class AthleteSearchService {
     }
 
     return sort;
+  }
+
+  private parseTrustBand(raw: string | undefined): AthleteSearchBand | null {
+    if (raw === undefined) {
+      return null;
+    }
+
+    const band = ATHLETE_SEARCH_TRUST_BANDS.find((candidate) => candidate === raw);
+
+    if (band === undefined) {
+      this.logger.warn(`Athlete search rejected unknown trustBand "${raw}"`);
+
+      throw new InvalidValueError('trust_band_invalid');
+    }
+
+    return band;
   }
 
   private parseDir(raw: string | undefined, sort: AthleteSearchSort): AthleteSearchDir {

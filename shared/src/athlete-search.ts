@@ -39,7 +39,8 @@ export const RACE_DIVISIONS = [
 ] as const;
 export type RaceDivisionCode = (typeof RACE_DIVISIONS)[number];
 
-export type AthleteSearchBand = 'low' | 'building' | 'good' | 'excellent';
+export const ATHLETE_SEARCH_TRUST_BANDS = ['low', 'building', 'good', 'excellent'] as const;
+export type AthleteSearchBand = (typeof ATHLETE_SEARCH_TRUST_BANDS)[number];
 
 export type AthleteSearchItem = {
   id: string;

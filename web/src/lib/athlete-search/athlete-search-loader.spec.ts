@@ -43,6 +43,16 @@ describe('loadAthleteSearch', () => {
     });
   });
 
+  describe('when the url has a trust band', () => {
+    it('passes it to the api', async () => {
+      const api = apiReturning({ ok: true, value: athletePage() });
+
+      await loadAthleteSearch(api, NO_RACES, new URLSearchParams('trustBand=good'));
+
+      expect(api.search).toHaveBeenCalledWith(expect.objectContaining({ trustBand: 'good' }));
+    });
+  });
+
   describe('when the url asks for finish sort without a race', () => {
     it('drops the sort before calling the api', async () => {
       const api = apiReturning({ ok: true, value: athletePage() });

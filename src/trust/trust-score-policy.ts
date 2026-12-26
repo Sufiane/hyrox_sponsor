@@ -79,3 +79,10 @@ export function bandFor(score: TrustScore): TrustBand {
 
   return 'low';
 }
+
+export const TRUST_BAND_RANGES: Record<TrustBand, { min: number; max: number }> = {
+  low: { min: MIN_SCORE, max: BUILDING_FROM - 1 },
+  building: { min: BUILDING_FROM, max: GOOD_FROM - 1 },
+  good: { min: GOOD_FROM, max: EXCELLENT_FROM - 1 },
+  excellent: { min: EXCELLENT_FROM, max: MAX_SCORE },
+};

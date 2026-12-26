@@ -1,4 +1,12 @@
-import { bandFor, computeTrustScore, type TrustSignals } from './trust-score-policy';
+import {
+  bandFor,
+  computeTrustScore,
+  MAX_SCORE,
+  MIN_SCORE,
+  TRUST_BAND_RANGES,
+  type TrustBand,
+  type TrustSignals,
+} from './trust-score-policy';
 import { trustScore } from '../common/trust-score';
 
 const NO_SIGNALS: TrustSignals = {
@@ -114,5 +122,42 @@ describe('bandFor', () => {
     [100, 'excellent'],
   ])('maps %i to %s', (value, band) => {
     expect(bandFor(trustScore(value))).toBe(band);
+  });
+});
+
+describe('TRUST_BAND_RANGES', () => {
+  describe('when every score from 0 to 100 is checked', () => {
+    it('places it inside the range of its band', () => {
+      for (let i = MIN_SCORE; i <= MAX_SCORE; i += 1) {
+        const range = TRUST_BAND_RANGES[bandFor(trustScore(i))];
+
+        expect(i).toBeGreaterThanOrEqual(range.min);
+        expect(i).toBeLessThanOrEqual(range.max);
+      }
+    });
+  });
+
+  describe('when the ranges are sorted by min', () => {
+    it('tiles 0 to 100 without gap or overlap', () => {
+      const ranges = Object.values(TRUST_BAND_RANGES).sort((first, second) => first.min - second.min);
+
+      expect(ranges[0].min).toBe(MIN_SCORE);
+      expect(ranges[ranges.length - 1].max).toBe(MAX_SCORE);
+
+      for (let i = 1; i < ranges.length; i += 1) {
+        expect(ranges[i].min).toBe(ranges[i - 1].max + 1);
+      }
+    });
+  });
+
+  it('matches the documented band edges', () => {
+    const expected: Record<TrustBand, { min: number; max: number }> = {
+      low: { min: 0, max: 24 },
+      building: { min: 25, max: 59 },
+      good: { min: 60, max: 84 },
+      excellent: { min: 85, max: 100 },
+    };
+
+    expect(TRUST_BAND_RANGES).toEqual(expected);
   });
 });

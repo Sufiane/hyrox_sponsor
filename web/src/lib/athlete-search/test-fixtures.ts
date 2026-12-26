@@ -9,6 +9,7 @@ export const DEFAULT_PARAMS: AthleteSearchParams = {
   hasOpenAuctions: false,
   gender: null,
   raceWithinDays: null,
+  trustBand: null,
   sort: 'name',
   dir: 'asc',
   cursor: null,
