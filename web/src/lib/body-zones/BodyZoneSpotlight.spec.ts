@@ -1,7 +1,10 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
+import type { Mock } from 'vitest';
+import type { BodyZone } from '@hyrox-sponsor/shared/body-zone';
 import BodyZoneSpotlight from './BodyZoneSpotlight.svelte';
+import Host from './BodyZoneSpotlightHost.test.svelte';
 import type { SpotlightSceneOptions } from './spotlight-scene.ts';
 import type { SpotlightZone } from './zone-data.ts';
 
@@ -48,6 +51,7 @@ interface FakeScene {
 }
 
 const SPONSORED: SpotlightZone[] = [{ zone: 'LEFT_PEC', availability: 'sponsored', sponsorName: 'Nordic Fuel' }];
+const HELD: SpotlightZone[] = [{ zone: 'LEFT_ARM', availability: 'held', sponsorName: null }];
 
 function lastScene(): FakeScene {
   return sceneInstances.list[sceneInstances.list.length - 1] as FakeScene;
@@ -214,6 +218,103 @@ describe('BodyZoneSpotlight', () => {
       it('falls back to svg and disposes the partial scene', () => {
         expect(screen.getByTestId('body-zone-svg')).toBeInTheDocument();
         expect(lastScene().dispose).toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('when a zone is held', () => {
+    describe('when webgl is unavailable', () => {
+      beforeEach(() => {
+        render(BodyZoneSpotlight, { zones: HELD });
+      });
+
+      it('names it as a held leading bid in the list', () => {
+        expect(screen.getByRole('button', { name: 'Left arm, front, Leading bid held' })).toBeInTheDocument();
+      });
+
+      it('gives the svg region the held fill', () => {
+        const fills = Array.from(screen.getByTestId('body-zone-svg').querySelectorAll('path[role="presentation"]')).map(
+          (path) => path.getAttribute('fill'),
+        );
+
+        expect(fills).toContain('#b45309');
+      });
+    });
+
+    describe('when webgl is available', () => {
+      beforeEach(async () => {
+        capability.mode = 'webgl';
+        render(BodyZoneSpotlight, { zones: HELD });
+        await waitFor(() => expect(screen.getByTestId('body-zone-spotlight')).toHaveAttribute('data-phase', 'ready'));
+      });
+
+      it('passes held to the scene', () => {
+        expect(lastScene().setZones).toHaveBeenCalledWith(
+          expect.arrayContaining([expect.objectContaining({ zone: 'LEFT_ARM', availability: 'held' })]),
+        );
+      });
+    });
+  });
+
+  describe('when selected is bound by the parent', () => {
+    describe('when a zone button is pressed', () => {
+      let onselect: Mock<(zone: BodyZone | null) => void>;
+
+      beforeEach(async () => {
+        capability.mode = 'webgl';
+        onselect = vi.fn<(zone: BodyZone | null) => void>();
+        render(Host, { onselect });
+        await waitFor(() => expect(screen.getByTestId('body-zone-spotlight')).toHaveAttribute('data-phase', 'ready'));
+        await userEvent.click(screen.getByRole('button', { name: 'Right thigh, front, Available' }));
+      });
+
+      it('updates the parent value', () => {
+        expect(screen.getByTestId('parent-selected')).toHaveTextContent('RIGHT_THIGH');
+      });
+
+      it('focuses the scene', () => {
+        expect(lastScene().setSelected).toHaveBeenLastCalledWith('RIGHT_THIGH');
+      });
+
+      it('notifies onselect with the zone', () => {
+        expect(onselect).toHaveBeenLastCalledWith('RIGHT_THIGH');
+      });
+
+      describe('when the same zone is pressed again', () => {
+        beforeEach(async () => {
+          await userEvent.click(screen.getByRole('button', { name: 'Right thigh, front, Available' }));
+        });
+
+        it('notifies onselect with null', () => {
+          expect(onselect).toHaveBeenLastCalledWith(null);
+          expect(screen.getByTestId('parent-selected')).toHaveTextContent('none');
+        });
+      });
+
+      describe('when the view is switched', () => {
+        beforeEach(async () => {
+          await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+        });
+
+        it('clears the selection and notifies', () => {
+          expect(screen.getByTestId('parent-selected')).toHaveTextContent('none');
+          expect(onselect).toHaveBeenLastCalledWith(null);
+        });
+      });
+    });
+
+    describe('when the parent changes the value', () => {
+      beforeEach(async () => {
+        capability.mode = 'webgl';
+        render(Host);
+        await waitFor(() => expect(screen.getByTestId('body-zone-spotlight')).toHaveAttribute('data-phase', 'ready'));
+        await userEvent.click(screen.getByRole('button', { name: 'Parent picks lower back' }));
+      });
+
+      it('follows in the status line and the scene', async () => {
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Lower back: Available'));
+
+        expect(lastScene().setSelected).toHaveBeenLastCalledWith('LOWER_BACK');
       });
     });
   });

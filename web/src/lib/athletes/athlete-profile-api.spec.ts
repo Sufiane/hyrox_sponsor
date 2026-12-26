@@ -1,5 +1,6 @@
 import type { Mock } from 'vitest';
 import { createAthleteProfileApi } from './athlete-profile-api.ts';
+import { fixtureZones } from './profile-fixtures.ts';
 
 const PROFILE = {
   displayName: 'Sam K.',
@@ -16,6 +17,7 @@ const PROFILE = {
       timezone: 'America/Chicago',
       division: 'SINGLE_OPEN_MEN',
       result: { finishTimeSeconds: 4321, verified: true },
+      zones: null,
     },
     {
       raceId: 'r2',
@@ -25,6 +27,7 @@ const PROFILE = {
       timezone: 'Europe/Berlin',
       division: 'SINGLE_OPEN_MEN',
       result: null,
+      zones: fixtureZones({ LEFT_PEC: 'sponsored', ASS: 'held' }),
     },
   ],
 };
@@ -84,6 +87,34 @@ describe('createAthleteProfileApi', () => {
       ['trust band is unknown', { ...PROFILE, trust: { score: 1, band: 'legend' } }],
       ['entries is not an array', { ...PROFILE, entries: 'nope' }],
       ['an entry lacks a race name', { ...PROFILE, entries: [{ ...PROFILE.entries[0], raceName: undefined }] }],
+      ['zones key is missing', { ...PROFILE, entries: [{ ...PROFILE.entries[1], zones: undefined }] }],
+      ['zones has eight items', { ...PROFILE, entries: [{ ...PROFILE.entries[1], zones: fixtureZones().slice(1) }] }],
+      [
+        'zones has ten items',
+        { ...PROFILE, entries: [{ ...PROFILE.entries[1], zones: [...fixtureZones(), fixtureZones()[0]] }] },
+      ],
+      [
+        'zones repeats a zone',
+        { ...PROFILE, entries: [{ ...PROFILE.entries[1], zones: [...fixtureZones().slice(1), fixtureZones()[1]] }] },
+      ],
+      [
+        'a zone is unknown',
+        {
+          ...PROFILE,
+          entries: [
+            { ...PROFILE.entries[1], zones: [...fixtureZones().slice(1), { zone: 'NECK', state: 'available' }] },
+          ],
+        },
+      ],
+      [
+        'a zone state is unknown',
+        {
+          ...PROFILE,
+          entries: [
+            { ...PROFILE.entries[1], zones: [...fixtureZones().slice(1), { zone: 'LEFT_PEC', state: 'sold' }] },
+          ],
+        },
+      ],
       ['a result is malformed', { ...PROFILE, entries: [{ ...PROFILE.entries[0], result: { verified: true } }] }],
     ])('rejects it when %s', async (_name, body) => {
       fetchImpl.mockResolvedValue(jsonResponse(body));

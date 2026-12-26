@@ -3,6 +3,7 @@ import {
   AVAILABLE_SPOTLIGHT_ZONES,
   ZONE_VIEW,
   normalizeZones,
+  spotlightZonesFromProfile,
   zoneAccessibleName,
   zoneStatusText,
 } from './zone-data.ts';
@@ -42,6 +43,12 @@ describe('zone data', () => {
       });
     });
 
+    describe('when the zone is held', () => {
+      it('says the leading bid is held', () => {
+        expect(zoneStatusText({ zone: 'LEFT_PEC', availability: 'held', sponsorName: null })).toBe('Leading bid held');
+      });
+    });
+
     describe('when the zone is available', () => {
       it('says available', () => {
         expect(zoneStatusText({ zone: 'LEFT_PEC', availability: 'available', sponsorName: null })).toBe('Available');
@@ -54,6 +61,28 @@ describe('zone data', () => {
       expect(zoneAccessibleName({ zone: 'UPPER_BACK', availability: 'available', sponsorName: null })).toBe(
         'Upper back, back, Available',
       );
+    });
+  });
+
+  describe('zoneAccessibleName for a held zone', () => {
+    it('includes the held status', () => {
+      expect(zoneAccessibleName({ zone: 'LEFT_ARM', availability: 'held', sponsorName: null })).toBe(
+        'Left arm, front, Leading bid held',
+      );
+    });
+  });
+
+  describe('spotlightZonesFromProfile', () => {
+    it('maps state to availability with no sponsor name', () => {
+      expect(
+        spotlightZonesFromProfile([
+          { zone: 'LEFT_PEC', state: 'held' },
+          { zone: 'ASS', state: 'sponsored' },
+        ]),
+      ).toEqual([
+        { zone: 'LEFT_PEC', availability: 'held', sponsorName: null },
+        { zone: 'ASS', availability: 'sponsored', sponsorName: null },
+      ]);
     });
   });
 

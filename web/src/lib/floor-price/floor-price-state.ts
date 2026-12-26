@@ -6,8 +6,6 @@ import {
   parseWholeDollarsToCents,
 } from '@hyrox-sponsor/shared/floor-price';
 import type { FloorPriceErrorCode } from '@hyrox-sponsor/shared/floor-price';
-import type { ZoneStates } from '../body-map/body-map-state.ts';
-import type { FloorPriceView } from './floor-price-api.ts';
 
 type KnownErrorCode =
   FloorPriceErrorCode | 'cents_invalid' | 'validation_failed' | 'not_authenticated' | 'invalid_amount';
@@ -26,18 +24,6 @@ const ERROR_COPY: Record<KnownErrorCode, string> = {
 };
 
 const FALLBACK_COPY = 'Could not save the floor price. Try again.';
-
-export function zoneStatesFromPrices(prices: FloorPriceView[]): ZoneStates {
-  const states: ZoneStates = {};
-
-  for (const price of prices) {
-    const text = formatCents(price.floorPriceCents);
-
-    states[price.zone] = { badge: price.isDefault ? `${text} (min)` : text };
-  }
-
-  return states;
-}
 
 export function draftError(text: string): string | null {
   if (text.trim() === '') {

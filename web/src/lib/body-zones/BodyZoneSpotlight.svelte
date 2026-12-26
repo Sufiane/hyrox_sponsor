@@ -17,14 +17,20 @@
   interface Props {
     zones?: readonly SpotlightZone[];
     modelUrl?: string;
+    selected?: BodyZone | null;
+    onselect?: (zone: BodyZone | null) => void;
   }
 
-  let { zones = AVAILABLE_SPOTLIGHT_ZONES, modelUrl = '/models/athlete-body.glb' }: Props = $props();
+  let {
+    zones = AVAILABLE_SPOTLIGHT_ZONES,
+    modelUrl = '/models/athlete-body.glb',
+    selected = $bindable(null),
+    onselect,
+  }: Props = $props();
 
   type Phase = 'svg' | 'loading' | 'ready';
 
   let phase = $state<Phase>('svg');
-  let selected = $state<BodyZone | null>(null);
   let hovered = $state<BodyZone | null>(null);
   let view = $state<BodyView>('front');
   let look = $state<SpotlightLook>('scan');
@@ -76,7 +82,7 @@
           reducedMotion: prefersReducedMotion(),
           look,
           onSelect: (zone) => {
-            selected = zone;
+            select(zone);
           },
           onHover: (zone) => {
             hovered = zone;
@@ -120,17 +126,23 @@
     scene?.setLook(look);
   });
 
-  function toggleZone(zone: BodyZone): void {
-    selected = selected === zone ? null : zone;
+  function select(zone: BodyZone | null): void {
+    selected = zone;
+    onselect?.(zone);
+  }
 
-    if (selected != null) {
-      view = ZONE_VIEW[selected];
+  function toggleZone(zone: BodyZone): void {
+    const next = selected === zone ? null : zone;
+    select(next);
+
+    if (next != null) {
+      view = ZONE_VIEW[next];
     }
   }
 
   function showView(next: BodyView): void {
     view = next;
-    selected = null;
+    select(null);
     scene?.setView(next);
   }
 
@@ -223,7 +235,9 @@
               ? 'bg-white text-pitch'
               : entry.availability === 'sponsored'
                 ? 'bg-volt/80 text-pitch'
-                : 'bg-carbon text-white'}"
+                : entry.availability === 'held'
+                  ? 'bg-amber-600 text-white'
+                  : 'bg-carbon text-white'}"
           aria-pressed={selected === zone}
           aria-label={zoneAccessibleName(entry)}
           onclick={() => toggleZone(zone)}

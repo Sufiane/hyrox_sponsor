@@ -4,9 +4,9 @@
   import ProfileStats from '../../../lib/athletes/ProfileStats.svelte';
   import RaceHistoryList from '../../../lib/athletes/RaceHistoryList.svelte';
   import SponsorCta from '../../../lib/athletes/SponsorCta.svelte';
+  import type { UpcomingRace } from '../../../lib/athletes/SponsorCta.svelte';
   import ShareButton from '../../../lib/share/ShareButton.svelte';
   import { profileShareText, profileShareUrl } from '../../../lib/share/share-links.ts';
-  import type { ProfileEntry } from '../../../lib/athletes/athlete-profile-api.ts';
   import { LINK_CLASS } from '../../../lib/ui/ui-classes.ts';
 
   let { data } = $props();
@@ -15,22 +15,7 @@
   const text = $derived(profileShareText(data.displayName));
   const url = $derived(profileShareUrl(page.url.origin, page.params.athleteId ?? ''));
 
-  function nearestUpcoming(entries: ProfileEntry[]): ProfileEntry | null {
-    const nowMs = Date.now();
-    let nearest: ProfileEntry | null = null;
-
-    for (const entry of entries) {
-      const entryMs = new Date(entry.date).getTime();
-
-      if (entryMs > nowMs && (nearest == null || entryMs < new Date(nearest.date).getTime())) {
-        nearest = entry;
-      }
-    }
-
-    return nearest;
-  }
-
-  const nextRace = $derived(nearestUpcoming(data.entries));
+  const upcoming = $derived(data.entries.filter((entry): entry is UpcomingRace => entry.zones != null));
 </script>
 
 <svelte:head>
@@ -59,7 +44,7 @@
     />
   </div>
 
-  <SponsorCta displayName={data.displayName} {nextRace} />
+  <SponsorCta displayName={data.displayName} {upcoming} />
 
   <section class="flex flex-col gap-3" aria-labelledby="history-heading">
     <h2 id="history-heading" class="text-2xl font-black tracking-tight uppercase">Race history</h2>

@@ -1,3 +1,5 @@
+import { BODY_ZONES } from '@hyrox-sponsor/shared/body-zone';
+import type { BodyZone } from '@hyrox-sponsor/shared/body-zone';
 import { REQUEST_FAILED, sendJson } from '../results/api-result.ts';
 import type { ApiResult } from '../results/api-result.ts';
 import type { TrustBand } from '../trust/trust-api.ts';
@@ -5,6 +7,15 @@ import type { TrustBand } from '../trust/trust-api.ts';
 export interface ProfileResult {
   finishTimeSeconds: number;
   verified: boolean;
+}
+
+export const ZONE_STATES = ['available', 'held', 'sponsored'] as const;
+
+export type ZoneState = (typeof ZONE_STATES)[number];
+
+export interface ProfileZone {
+  zone: BodyZone;
+  state: ZoneState;
 }
 
 export interface ProfileEntry {
@@ -15,6 +26,7 @@ export interface ProfileEntry {
   timezone: string;
   division: string;
   result: ProfileResult | null;
+  zones: ProfileZone[] | null;
 }
 
 export interface AthleteProfile {
@@ -45,6 +57,25 @@ function isResult(value: unknown): value is ProfileResult {
   return isRecord(value) && typeof value.finishTimeSeconds === 'number' && typeof value.verified === 'boolean';
 }
 
+function isZone(value: unknown): value is ProfileZone {
+  return (
+    isRecord(value) &&
+    typeof value.zone === 'string' &&
+    (BODY_ZONES as readonly string[]).includes(value.zone) &&
+    typeof value.state === 'string' &&
+    (ZONE_STATES as readonly string[]).includes(value.state)
+  );
+}
+
+function isZoneList(value: unknown): value is ProfileZone[] {
+  return (
+    Array.isArray(value) &&
+    value.length === BODY_ZONES.length &&
+    value.every(isZone) &&
+    new Set(value.map((entry) => entry.zone)).size === BODY_ZONES.length
+  );
+}
+
 function isEntry(value: unknown): value is ProfileEntry {
   return (
     isRecord(value) &&
@@ -54,7 +85,8 @@ function isEntry(value: unknown): value is ProfileEntry {
     typeof value.date === 'string' &&
     typeof value.timezone === 'string' &&
     typeof value.division === 'string' &&
-    (value.result === null || isResult(value.result))
+    (value.result === null || isResult(value.result)) &&
+    (value.zones === null || isZoneList(value.zones))
   );
 }
 

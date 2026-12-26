@@ -1,23 +1,4 @@
-import { draftError, errorCopy, zoneStatesFromPrices } from './floor-price-state.ts';
-
-describe('zoneStatesFromPrices', () => {
-  const states = zoneStatesFromPrices([
-    { zone: 'LEFT_PEC', floorPriceCents: 2500, isDefault: false },
-    { zone: 'RIGHT_PEC', floorPriceCents: 1000, isDefault: true },
-  ]);
-
-  describe('when a price is saved', () => {
-    it('badges the formatted price', () => {
-      expect(states.LEFT_PEC).toEqual({ badge: '$25' });
-    });
-  });
-
-  describe('when a price is the default', () => {
-    it('badges the minimum', () => {
-      expect(states.RIGHT_PEC).toEqual({ badge: '$10 (min)' });
-    });
-  });
-});
+import { draftError, errorCopy } from './floor-price-state.ts';
 
 describe('draftError', () => {
   it.each([

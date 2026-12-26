@@ -36,7 +36,7 @@
       <a class={CARD_CLASS} href="/account/entries">My race entries</a>
       <a class={CARD_CLASS} href="/account/payouts">Payouts</a>
       <a class={CARD_CLASS} href="/account/proofs">Sponsorship proof</a>
-      <a class={CARD_CLASS} href="/dev/body-map">Body map dev harness</a>
+      <a class={CARD_CLASS} href="/account/floor-prices">Floor prices</a>
     </nav>
   {:else if session.status === 'anonymous'}
     <header class="{HERO_CLASS} flex flex-col gap-4">

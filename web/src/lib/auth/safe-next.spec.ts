@@ -2,7 +2,7 @@ import { safeNext } from './safe-next.ts';
 
 describe('safeNext', () => {
   describe('when the target is a same-origin path', () => {
-    it.each(['/dev/body-map', '/a?b=1', '/'])('keeps %s', (raw) => {
+    it.each(['/account/floor-prices', '/a?b=1', '/'])('keeps %s', (raw) => {
       expect(safeNext(raw)).toBe(raw);
     });
   });

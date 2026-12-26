@@ -38,6 +38,7 @@ import type { Vec3 } from './zone-geometry.ts';
 
 const VOLT = 0xa3e635;
 const AVAILABLE_GLOW = 0xe2e8f0;
+const HELD_GLOW = 0xf59e0b;
 const SOLID_GREY = 0x8d9096;
 const SCAN_BASE = 0x0d1712;
 const MAX_PROXIES = 10;
@@ -49,6 +50,18 @@ const DEFAULT_CAMERA_Y = 0.9;
 const DEFAULT_DISTANCE = 3.95;
 const FOCUS_DISTANCE = 2.3;
 const LABEL_OFFSET_PIXELS = 22;
+
+function baseGlowIntensity(availability: SpotlightZone['availability'], pulse: number): number {
+  if (availability === 'sponsored') {
+    return 0.78 + 0.1 * pulse;
+  }
+
+  if (availability === 'held') {
+    return 0.55;
+  }
+
+  return 0.2 + 0.3 * pulse;
+}
 
 function nearestAngle(current: number, target: number): number {
   const full = Math.PI * 2;
@@ -717,7 +730,8 @@ export class SpotlightScene {
       const isSelected = this.selected === visual.zone;
       const isHovered = this.hovered === visual.zone;
       const pulse = this.options.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.elapsed * (isSelected ? 4.2 : 2.1));
-      let intensity = sponsored ? 0.78 + 0.1 * pulse : 0.2 + 0.3 * pulse;
+      const held = visual.entry.availability === 'held';
+      let intensity = baseGlowIntensity(visual.entry.availability, pulse);
 
       if (isHovered) {
         intensity += 0.3;
@@ -727,7 +741,8 @@ export class SpotlightScene {
         intensity = 1 + 0.15 * pulse;
       }
 
-      const color = new Color(sponsored || isSelected ? VOLT : AVAILABLE_GLOW);
+      const baseColor = held ? HELD_GLOW : AVAILABLE_GLOW;
+      const color = new Color(sponsored || isSelected ? VOLT : baseColor);
 
       for (let index = 0; index < visual.nodes.length; index += 1) {
         const slot = visual.slots[index];
