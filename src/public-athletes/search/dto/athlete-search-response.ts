@@ -1,3 +1,4 @@
+import type { CountryCode } from '../../../common/country-code';
 import type { AthleteId } from '../../../common/ids';
 import type { Cents } from '../../../common/money';
 import type { PublicAthleteTrust } from '../../../trust/dto/public-athlete-trust-response';
@@ -5,6 +6,7 @@ import type { PublicAthleteTrust } from '../../../trust/dto/public-athlete-trust
 export type AthleteSearchItemResponse = {
   id: AthleteId;
   displayName: string;
+  country: CountryCode | null;
   trust: PublicAthleteTrust;
   lifetimeSponsorshipCents: Cents;
   upcomingRaceCount: number;

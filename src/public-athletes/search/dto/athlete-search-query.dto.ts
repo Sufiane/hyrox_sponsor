@@ -15,6 +15,7 @@ import { raceId, type RaceId } from '../../../common/ids';
 
 const CURSOR_MAX_LENGTH = 200;
 const SORT_PARAM_MAX_LENGTH = 20;
+const COUNTRY_PARAM_MAX_LENGTH = 8;
 
 export class AthleteSearchQueryDto {
   @IsOptional()
@@ -44,6 +45,11 @@ export class AthleteSearchQueryDto {
   @Transform(({ value }: { value: unknown }) => (value === 'true' ? true : value))
   @Equals(true)
   hasOpenAuctions?: true;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(COUNTRY_PARAM_MAX_LENGTH)
+  country?: string;
 
   @IsOptional()
   @IsString()

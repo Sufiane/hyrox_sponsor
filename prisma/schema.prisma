@@ -24,6 +24,8 @@ enum BodyZone {
 model Athlete {
   id                            String    @id @default(cuid())
   name                          String
+  country                       String?
+  countryPublic                 Boolean   @default(false) @map("country_public")
   email                         String    @unique
   passwordHash                  String    @map("password_hash")
   isAdult                       Boolean   @default(false) @map("is_adult")

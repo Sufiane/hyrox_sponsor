@@ -1,3 +1,4 @@
+import type { CountryCode } from '../../common/country-code';
 import type { AthleteId, RaceId } from '../../common/ids';
 import { PUBLIC_ENTRY_BASE } from '../../public-results/public-entry-where';
 import { athleteSearchWhere, divisionsForGender, type SearchFilters } from './athlete-search-where';
@@ -12,6 +13,7 @@ describe('athleteSearchWhere', () => {
     raceWithinDays: null,
     openOnly: false,
     trustBand: null,
+    country: null,
     now,
   };
 
@@ -26,6 +28,26 @@ describe('athleteSearchWhere', () => {
   describe('when trustBand is set', () => {
     it('leaves the prisma where unchanged', () => {
       expect(athleteSearchWhere({ ...base, trustBand: 'good' }, null)).toEqual(athleteSearchWhere(base, null));
+    });
+  });
+
+  describe('when a country is set', () => {
+    it('requires the athlete to be public in that country', () => {
+      const where = athleteSearchWhere({ ...base, country: 'ES' as CountryCode }, null);
+
+      expect(where.AND).toContainEqual({ countryPublic: true, country: 'ES' });
+    });
+
+    it('combines with the term filter', () => {
+      const where = athleteSearchWhere({ ...base, country: 'ES' as CountryCode, term: { tokens: ['Sam'] } }, null);
+
+      expect(where.AND).toHaveLength(4);
+    });
+  });
+
+  describe('when no country is set', () => {
+    it('adds no country clause', () => {
+      expect(JSON.stringify(athleteSearchWhere(base, null))).not.toContain('countryPublic');
     });
   });
 

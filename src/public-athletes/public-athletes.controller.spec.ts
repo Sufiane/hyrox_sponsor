@@ -50,6 +50,7 @@ describe('PublicAthletesController', () => {
     it('passes the path athlete id to the service and returns its result', async () => {
       const profile: PublicAthleteProfile = {
         displayName: 'Sam K.',
+        country: null,
         trust: { score: 65 as TrustScore, band: 'good' },
         lifetimeSponsorshipCents: 0 as Cents,
         entriesTruncated: false,

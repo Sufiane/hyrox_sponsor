@@ -45,6 +45,7 @@ describe('public athlete search contract', () => {
         {
           id: athleteId('a1'),
           name: 'Sam Kowalski',
+          country: null,
           lifetimeSponsorshipCents: cents(1_250_000),
           upcomingRaceCount: 2,
           hasOpenAuctions: true,
@@ -63,6 +64,7 @@ describe('public athlete search contract', () => {
 
       expect(Object.keys(body).sort()).toEqual(['items', 'nextCursor']);
       expect(Object.keys(body.items[0]).sort()).toEqual([
+        'country',
         'displayName',
         'hasOpenAuctions',
         'id',
@@ -77,6 +79,12 @@ describe('public athlete search contract', () => {
       const body = await controller.search(Object.assign(new AthleteSearchQueryDto(), { sort: 'name', limit: 20 }));
 
       expect(collectKeys(body).filter((key) => forbiddenKey.test(key))).toEqual([]);
+    });
+
+    it('never exposes the opt-in flag', async () => {
+      const body = await controller.search(Object.assign(new AthleteSearchQueryDto(), { sort: 'name', limit: 20 }));
+
+      expect(collectKeys(body)).not.toContain('countryPublic');
     });
 
     it('never exposes the full surname', async () => {
@@ -185,6 +193,8 @@ describe('public athlete search contract', () => {
       ['sort=trust&cursor=garbage', 'cursor_invalid'],
       ['trustBand=elite', 'trust_band_invalid'],
       [`trustBand=${'a'.repeat(21)}`, 'validation_failed'],
+      ['country=ZZ', 'country_invalid'],
+      ['country=UK', 'country_invalid'],
     ])('when the query is %s', (queryString, code) => {
       it(`responds 400 ${code}`, async () => {
         const response = await fetch(`${baseUrl}/public/athletes?${queryString}`);

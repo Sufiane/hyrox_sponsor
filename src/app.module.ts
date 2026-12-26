@@ -5,6 +5,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './prisma/prisma.module';
 import { AthletesModule } from './athletes/athletes.module';
+import { AthleteProfileModule } from './athlete-profile/athlete-profile.module';
 import { BiddersModule } from './bidders/bidders.module';
 import { ZonesModule } from './zones/zones.module';
 import { RacesModule } from './races/races.module';
@@ -33,6 +34,7 @@ import { validateEnv } from './config/env.validation';
     ScheduleModule.forRoot(),
     PrismaModule,
     AthletesModule,
+    AthleteProfileModule,
     BiddersModule,
     ZonesModule,
     RacesModule,

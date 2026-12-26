@@ -53,6 +53,7 @@ describe('public athlete profile contract', () => {
     beforeEach(() => {
       db.findProfile.mockResolvedValue({
         name: 'Sam Kowalski',
+        country: null,
         lifetimeSponsorshipCents: 1_250_000 as Cents,
         entries: [entry({ finishTimeSeconds: 4_321 as Seconds, verified: true })],
       });
@@ -62,7 +63,7 @@ describe('public athlete profile contract', () => {
       const body = await controller.get({ athleteId: id });
 
       expect(Object.keys(body).sort()).toEqual(
-        ['displayName', 'entries', 'entriesTruncated', 'lifetimeSponsorshipCents', 'trust'].sort(),
+        ['country', 'displayName', 'entries', 'entriesTruncated', 'lifetimeSponsorshipCents', 'trust'].sort(),
       );
       expect(Object.keys(body.trust).sort()).toEqual(['band', 'score']);
       expect(Object.keys(body.entries[0]).sort()).toEqual(
@@ -76,12 +77,19 @@ describe('public athlete profile contract', () => {
 
       expect(collectKeys(body).filter((key) => forbiddenKey.test(key))).toEqual([]);
     });
+
+    it('never exposes the opt-in flag', async () => {
+      const body = await controller.get({ athleteId: id });
+
+      expect(collectKeys(body)).not.toContain('countryPublic');
+    });
   });
 
   describe('when the entry has no public result', () => {
     beforeEach(() => {
       db.findProfile.mockResolvedValue({
         name: 'Sam Kowalski',
+        country: null,
         lifetimeSponsorshipCents: 0 as Cents,
         entries: [entry(null)],
       });

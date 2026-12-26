@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { AthleteSearchDir, AthleteSearchSort } from '@hyrox-sponsor/shared/athlete-search';
+import type { CountryCode } from '../../common/country-code';
 import { athleteId, type AthleteId } from '../../common/ids';
 import { cents, type Cents } from '../../common/money';
+import { publicCountry } from '../../athletes/public-country';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PUBLIC_ENTRY_BASE } from '../../public-results/public-entry-where';
 import {
@@ -30,6 +32,7 @@ import {
 export type AthleteSearchRecord = {
   id: AthleteId;
   name: string;
+  country: CountryCode | null;
   lifetimeSponsorshipCents: Cents;
   upcomingRaceCount: number;
   hasOpenAuctions: boolean;
@@ -154,6 +157,7 @@ export class AthleteSearchDb {
           AND EXISTS (SELECT 1 FROM race_entries re WHERE ${this.entryPredicate(filters)})
           ${this.termPredicate(filters)}
           ${this.trustPredicate(filters)}
+          ${this.countryPredicate(filters)}
       ) ranked
       ${this.rawKeyset(query)}
       ORDER BY (ranked.sort_value IS NULL) ASC, ranked.sort_value ${direction}, ranked.id ${direction}
@@ -254,6 +258,14 @@ export class AthleteSearchDb {
     return Prisma.sql`AND ${trustScoreSql(Prisma.sql`a`)} BETWEEN ${min}::int AND ${max}::int`;
   }
 
+  private countryPredicate(filters: SearchFilters): Prisma.Sql {
+    if (filters.country == null) {
+      return Prisma.empty;
+    }
+
+    return Prisma.sql`AND a.country_public = true AND a.country = ${filters.country}`;
+  }
+
   private rawKeyset(query: SearchQuery): Prisma.Sql {
     const { after, sort } = query;
 
@@ -292,6 +304,8 @@ export class AthleteSearchDb {
     return {
       id: true,
       name: true,
+      country: true,
+      countryPublic: true,
       lifetimeSponsorshipCents: true,
       _count: {
         select: { raceEntries: { where: { ...PUBLIC_ENTRY_BASE, raceDate: { gte: now } } } },
@@ -308,6 +322,7 @@ export class AthleteSearchDb {
     return {
       id: athleteId(row.id),
       name: row.name,
+      country: publicCountry(row),
       lifetimeSponsorshipCents: cents(row.lifetimeSponsorshipCents),
       upcomingRaceCount: row._count.raceEntries,
       hasOpenAuctions: row.raceEntries.length > 0,
@@ -319,6 +334,8 @@ export class AthleteSearchDb {
 type SearchRow = {
   id: string;
   name: string;
+  country: string | null;
+  countryPublic: boolean;
   lifetimeSponsorshipCents: number;
   _count: { raceEntries: number };
   raceEntries: { id: string }[];

@@ -1,5 +1,6 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import type { AthleteId, RaceId } from '../../common/ids';
+import type { CountryCode } from '../../common/country-code';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { PUBLIC_ENTRY_BASE } from '../../public-results/public-entry-where';
 import { Prisma } from '@prisma/client';
@@ -25,6 +26,7 @@ describe('AthleteSearchDb', () => {
     raceWithinDays: null,
     openOnly: false,
     trustBand: null,
+    country: null,
     now,
   };
   const query: SearchQuery = { filters, after: null, sort: 'name', dir: 'asc', take: 21 };
@@ -165,6 +167,65 @@ describe('AthleteSearchDb', () => {
     });
   });
 
+  describe('when the select is built', () => {
+    it('reads the country and the opt-in flag', async () => {
+      await db.searchAthletes(query);
+
+      expect(prisma.athlete.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ select: expect.objectContaining({ country: true, countryPublic: true }) }),
+      );
+    });
+  });
+
+  describe('when a country filter is set', () => {
+    const country = 'ES' as CountryCode;
+
+    describe('when the sort uses prisma ordering', () => {
+      it('puts the opt-in rule in the where', async () => {
+        await db.searchAthletes({ ...query, filters: { ...filters, country } });
+
+        expect(prisma.athlete.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({ AND: expect.arrayContaining([{ countryPublic: true, country }]) }),
+          }),
+        );
+      });
+    });
+
+    describe.each([
+      ['soonest', 'asc'],
+      ['trust', 'desc'],
+      ['finish', 'asc'],
+    ] as const)('when the sort is %s', (sort, dir) => {
+      beforeEach(() => {
+        prisma.$queryRaw.mockResolvedValue([]);
+      });
+
+      it('puts the opt-in rule and the bound code in the raw sql', async () => {
+        await db.searchAthletes({ ...query, sort, dir, filters: { ...filters, country } });
+
+        const sql = prisma.$queryRaw.mock.calls[0][0] as Prisma.Sql;
+
+        expect(sql.sql).toContain('a.country_public = true AND a.country = ');
+        expect(sql.values).toContain('ES');
+      });
+    });
+
+    describe('when no country is set', () => {
+      beforeEach(() => {
+        prisma.$queryRaw.mockResolvedValue([]);
+      });
+
+      it('leaves the raw sql unfiltered', async () => {
+        await db.searchAthletes({ ...query, sort: 'trust', dir: 'desc' });
+
+        const sql = prisma.$queryRaw.mock.calls[0][0] as Prisma.Sql;
+
+        expect(sql.sql).not.toContain('country_public');
+      });
+    });
+  });
+
   describe('trustScoreSql', () => {
     it('binds the policy constants instead of inlining them', () => {
       const { values } = trustScoreSql(Prisma.sql`a`);
@@ -205,6 +266,8 @@ describe('AthleteSearchDb', () => {
         {
           id: 'a1',
           name: 'Sam Kowalski',
+          country: 'ES',
+          countryPublic: true,
           lifetimeSponsorshipCents: 1_250_000,
           _count: { raceEntries: 2 },
           raceEntries: [{ id: 'e1' }],
@@ -212,6 +275,8 @@ describe('AthleteSearchDb', () => {
         {
           id: 'a2',
           name: 'Jo Lee',
+          country: 'FR',
+          countryPublic: false,
           lifetimeSponsorshipCents: 0,
           _count: { raceEntries: 0 },
           raceEntries: [],
@@ -224,6 +289,7 @@ describe('AthleteSearchDb', () => {
         {
           id: 'a1',
           name: 'Sam Kowalski',
+          country: 'ES',
           lifetimeSponsorshipCents: 1_250_000,
           upcomingRaceCount: 2,
           hasOpenAuctions: true,
@@ -234,6 +300,7 @@ describe('AthleteSearchDb', () => {
         {
           id: 'a2',
           name: 'Jo Lee',
+          country: null,
           lifetimeSponsorshipCents: 0,
           upcomingRaceCount: 0,
           hasOpenAuctions: false,
