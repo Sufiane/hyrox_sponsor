@@ -14,7 +14,17 @@ vi.mock('../../../lib/trust/TrustScorePanel.svelte', async () => ({
   default: (await import('./profile-page-stub.svelte')).default,
 }));
 
+vi.mock('../../../lib/account-profile/CountryPanel.svelte', async () => ({
+  default: (await import('./profile-page-country-stub.svelte')).default,
+}));
+
 describe('account profile page', () => {
+  it('renders the country panel', () => {
+    render(ProfilePage);
+
+    expect(screen.getByText('country panel')).toBeInTheDocument();
+  });
+
   it('links to the public profile by athlete id', () => {
     render(ProfilePage);
 

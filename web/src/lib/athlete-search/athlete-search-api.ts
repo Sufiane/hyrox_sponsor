@@ -1,4 +1,5 @@
 import { ATHLETE_SEARCH_SORTS, ATHLETE_SEARCH_TRUST_BANDS, defaultDirFor } from '@hyrox-sponsor/shared/athlete-search';
+import type { CountryCodeValue } from '@hyrox-sponsor/shared/country';
 import type {
   AthleteSearchBand,
   AthleteSearchGender,
@@ -20,6 +21,7 @@ export interface AthleteSearchParams {
   gender: AthleteSearchGender | null;
   raceWithinDays: AthleteSearchRaceWithinDays | null;
   trustBand: AthleteSearchBand | null;
+  country: CountryCodeValue | null;
   sort: AthleteSearchSort;
   dir: AthleteSearchDir;
   cursor: string | null;
@@ -53,6 +55,7 @@ function isItem(value: unknown): value is AthleteSearchItem {
     isRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.displayName === 'string' &&
+    (value.country === null || typeof value.country === 'string') &&
     isTrust(value.trust) &&
     typeof value.lifetimeSponsorshipCents === 'number' &&
     typeof value.upcomingRaceCount === 'number' &&
@@ -98,6 +101,10 @@ function toQueryString(params: AthleteSearchParams): string {
 
   if (params.trustBand != null) {
     query.set('trustBand', params.trustBand);
+  }
+
+  if (params.country != null) {
+    query.set('country', params.country);
   }
 
   if (params.sort !== DEFAULT_SORT) {

@@ -4,9 +4,12 @@
   import { session } from '../../../lib/auth/session.svelte.ts';
   import { EYEBROW_DARK_CLASS, PAGE_TITLE_CLASS } from '../../../lib/ui/ui-classes.ts';
   import { authedTrustApi } from '../../../lib/trust/authed-trust-api.ts';
+  import { authedAccountProfileApi } from '../../../lib/account-profile/authed-account-profile-api.ts';
+  import CountryPanel from '../../../lib/account-profile/CountryPanel.svelte';
   import TrustScorePanel from '../../../lib/trust/TrustScorePanel.svelte';
 
   const api = authedTrustApi();
+  const profileApi = authedAccountProfileApi();
 </script>
 
 <svelte:head>
@@ -29,5 +32,7 @@
     </header>
 
     <TrustScorePanel {api} />
+
+    <CountryPanel api={profileApi} />
   </main>
 </AuthGate>

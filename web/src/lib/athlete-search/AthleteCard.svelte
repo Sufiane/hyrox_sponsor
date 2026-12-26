@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AthleteSearchItem } from '@hyrox-sponsor/shared/athlete-search';
   import { formatDollars, hasWholeDollars } from '../athletes/format-dollars.ts';
+  import CountryFlag from '../athletes/CountryFlag.svelte';
   import TrustBadge from '../trust/TrustBadge.svelte';
   import { BADGE_BASE_CLASS, BADGE_SUCCESS_CLASS, CARD_CLASS, FOCUS_RING_CLASS } from '../ui/ui-classes.ts';
 
@@ -19,7 +20,10 @@
     href={`/athletes/${encodeURIComponent(athlete.id)}`}
   >
     <span class="flex min-w-0 flex-col gap-1">
-      <span class="truncate text-lg font-black tracking-tight">{athlete.displayName}</span>
+      <span class="flex min-w-0 items-baseline gap-2">
+        <span class="truncate text-lg font-black tracking-tight">{athlete.displayName}</span>
+        <span class="shrink-0 text-sm text-ink-soft"><CountryFlag country={athlete.country} /></span>
+      </span>
       <span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
         {#if hasWholeDollars(athlete.lifetimeSponsorshipCents)}
           <span>Sponsored {formatDollars(athlete.lifetimeSponsorshipCents)}</span>

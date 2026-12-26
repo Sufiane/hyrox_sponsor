@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest';
 import { createAthleteSearchApi } from './athlete-search-api.ts';
-import { DEFAULT_PARAMS, athletePage } from './test-fixtures.ts';
+import { DEFAULT_PARAMS, athleteItem, athletePage } from './test-fixtures.ts';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
@@ -35,6 +35,7 @@ describe('createAthleteSearchApi', () => {
         gender: 'women',
         raceWithinDays: 30,
         trustBand: 'good',
+        country: 'ES',
         sort: 'sponsored',
         dir: 'asc',
         cursor: 'abc',
@@ -51,6 +52,7 @@ describe('createAthleteSearchApi', () => {
         gender: 'women',
         raceWithinDays: '30',
         trustBand: 'good',
+        country: 'ES',
         sort: 'sponsored',
         dir: 'asc',
         cursor: 'abc',
@@ -111,11 +113,23 @@ describe('createAthleteSearchApi', () => {
       ['items missing', { nextCursor: null }],
       ['band unknown', { items: [{ ...athletePage().items[0], trust: { score: 1, band: 'meh' } }], nextCursor: null }],
       ['id not a string', { items: [{ ...athletePage().items[0], id: 7 }], nextCursor: null }],
+      ['country is a number', { items: [{ ...athletePage().items[0], country: 5 }], nextCursor: null }],
+      ['country is missing', { items: [{ ...athletePage().items[0], country: undefined }], nextCursor: null }],
       ['nextCursor missing', { items: [] }],
     ])('returns request_failed when %s', async (_label, body) => {
       fetchImpl.mockResolvedValue(jsonResponse(body));
 
       expect(await api().search(DEFAULT_PARAMS)).toMatchObject({ ok: false, code: 'request_failed' });
+    });
+  });
+
+  describe('when an item has a country', () => {
+    it('returns the page', async () => {
+      const page = athletePage({ items: [athleteItem({ country: 'ES' })] });
+
+      fetchImpl.mockResolvedValue(jsonResponse(page));
+
+      expect(await api().search(DEFAULT_PARAMS)).toEqual({ ok: true, value: page });
     });
   });
 

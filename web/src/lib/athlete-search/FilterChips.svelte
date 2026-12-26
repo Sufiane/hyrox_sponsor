@@ -6,6 +6,8 @@
     RACE_DIVISIONS,
   } from '@hyrox-sponsor/shared/athlete-search';
   import { bandLabel } from '../trust/trust-labels.ts';
+  import { countryName } from '../account-profile/country-options.ts';
+  import CountryFlag from '../athletes/CountryFlag.svelte';
   import { divisionLabel } from '../results/division-label.ts';
   import { FOCUS_RING_CLASS, LINK_CLASS, SECONDARY_BUTTON_CLASS, SELECTED_CHIP_CLASS } from '../ui/ui-classes.ts';
   import type { AthleteSearchParams } from './athlete-search-api.ts';
@@ -34,6 +36,17 @@
 
 <nav aria-label="Filters" class="flex flex-col gap-2">
   <ul class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+    {#if params.country != null}
+      <li class="shrink-0">
+        <a
+          class={SELECTED}
+          aria-label={`Remove country filter: ${countryName(params.country)}`}
+          href={buildSearchHref(params, { country: null })}
+          >Country: <span class="ml-1.5"><CountryFlag country={params.country} /></span>
+          <span aria-hidden="true" class="ml-2">&times;</span></a
+        >
+      </li>
+    {/if}
     <li class="shrink-0">
       <a
         class={params.hasOpenAuctions ? SELECTED : UNSELECTED}
@@ -105,6 +118,7 @@
           gender: null,
           raceWithinDays: null,
           trustBand: null,
+          country: null,
           hasOpenAuctions: false,
         })}>Clear filters</a
       >

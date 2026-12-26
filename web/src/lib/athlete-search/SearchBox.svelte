@@ -2,7 +2,10 @@
   import { goto } from '$app/navigation';
   import { ATHLETE_SEARCH_QUERY_MAX_LENGTH, defaultDirFor } from '@hyrox-sponsor/shared/athlete-search';
   import type { AthleteSearchSort } from '@hyrox-sponsor/shared/athlete-search';
+  import { isCountryCode } from '@hyrox-sponsor/shared/country';
+  import type { CountryCodeValue } from '@hyrox-sponsor/shared/country';
   import { onDestroy, untrack } from 'svelte';
+  import { countryOptions } from '../account-profile/country-options.ts';
   import type { PublicRaceListItem } from '../results/results-types.ts';
   import {
     FOCUS_RING_ON_DARK_CLASS,
@@ -44,6 +47,7 @@
     }
   });
 
+  const countries = countryOptions();
   const nextDir = $derived(params.dir === 'asc' ? 'desc' : 'asc');
   const dirLabel = $derived(dirToggleLabel(params.sort, params.dir));
   const hasRace = $derived(params.raceId != null);
@@ -61,6 +65,14 @@
       buildSearchHref(params, { q: text.trim(), sort: event.currentTarget.value as AthleteSearchSort }),
       GOTO_OPTIONS,
     );
+  }
+
+  function onCountryChange(event: Event & { currentTarget: HTMLSelectElement }): void {
+    const value = event.currentTarget.value;
+    const country: CountryCodeValue | null = isCountryCode(value) ? value : null;
+
+    navigator.cancel();
+    void goto(buildSearchHref(params, { q: text.trim(), country }), GOTO_OPTIONS);
   }
 </script>
 
@@ -107,6 +119,19 @@
     <RacePicker {races} raceId={params.raceId} onchange={onRaceChange} />
   {/if}
   <div class="flex flex-wrap items-center gap-2">
+    <label for="athlete-country" class="text-sm text-white/80">Country</label>
+    <select
+      id="athlete-country"
+      name="country"
+      class="{INPUT_CLASS} min-h-11 min-w-0 max-w-full"
+      value={params.country ?? ''}
+      onchange={onCountryChange}
+    >
+      <option value="">Any country</option>
+      {#each countries as option (option.code)}
+        <option value={option.code}>{option.name}</option>
+      {/each}
+    </select>
     <label for="athlete-sort" class="text-sm text-white/80">Sort by</label>
     <select
       id="athlete-sort"

@@ -3,6 +3,7 @@ import { loadProfilePage } from './profile-loader.ts';
 
 const PROFILE: AthleteProfile = {
   displayName: 'Sam K.',
+  country: 'ES',
   trust: { score: 65, band: 'good' },
   lifetimeSponsorshipCents: 0,
   entriesTruncated: false,

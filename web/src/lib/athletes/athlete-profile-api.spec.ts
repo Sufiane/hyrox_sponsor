@@ -3,6 +3,7 @@ import { createAthleteProfileApi } from './athlete-profile-api.ts';
 
 const PROFILE = {
   displayName: 'Sam K.',
+  country: 'ES',
   trust: { score: 65, band: 'good' },
   lifetimeSponsorshipCents: 1_250_000,
   entriesTruncated: false,
@@ -59,6 +60,14 @@ describe('createAthleteProfileApi', () => {
     });
   });
 
+  describe('when the country is null', () => {
+    it('returns the profile', async () => {
+      fetchImpl.mockResolvedValue(jsonResponse({ ...PROFILE, country: null }));
+
+      expect(await api().getProfile('a1')).toEqual({ ok: true, value: { ...PROFILE, country: null } });
+    });
+  });
+
   describe('when the api returns 404', () => {
     it('returns a not-ok result with status 404', async () => {
       fetchImpl.mockResolvedValue(jsonResponse({ message: 'athlete_not_found' }, 404));
@@ -69,6 +78,8 @@ describe('createAthleteProfileApi', () => {
 
   describe('when the body is malformed', () => {
     it.each([
+      ['country is a number', { ...PROFILE, country: 5 }],
+      ['country is missing', { ...PROFILE, country: undefined }],
       ['trust is missing', { ...PROFILE, trust: undefined }],
       ['trust band is unknown', { ...PROFILE, trust: { score: 1, band: 'legend' } }],
       ['entries is not an array', { ...PROFILE, entries: 'nope' }],

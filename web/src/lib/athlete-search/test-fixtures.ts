@@ -10,6 +10,7 @@ export const DEFAULT_PARAMS: AthleteSearchParams = {
   gender: null,
   raceWithinDays: null,
   trustBand: null,
+  country: null,
   sort: 'name',
   dir: 'asc',
   cursor: null,
@@ -19,6 +20,7 @@ export function athleteItem(overrides: Partial<AthleteSearchItem> = {}): Athlete
   return {
     id: 'ath_1',
     displayName: 'Sam K.',
+    country: null,
     trust: { score: 65, band: 'good' },
     lifetimeSponsorshipCents: 1_250_000,
     upcomingRaceCount: 2,
