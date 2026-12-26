@@ -1,10 +1,22 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { AthleteSearchOrder, AthleteSearchSort } from '@hyrox-sponsor/shared/athlete-search';
+import type { AthleteSearchDir, AthleteSearchSort } from '@hyrox-sponsor/shared/athlete-search';
 import { athleteId, type AthleteId } from '../../common/ids';
 import { cents, type Cents } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PUBLIC_ENTRY_BASE } from '../../public-results/public-entry-where';
+import {
+  ENTRY_CAP,
+  ENTRY_POINTS,
+  MAX_SCORE,
+  MIN_SCORE,
+  RESULT_CAP,
+  RESULT_POINTS,
+  SPONSORSHIP_CAP,
+  SPONSORSHIP_POINTS,
+  STRIKE_PENALTY,
+  TRUST_BASE_SCORE,
+} from '../../trust/trust-score-policy';
 import type { SearchCursor } from './athlete-search-cursor';
 import {
   athleteSearchWhere,
@@ -21,43 +33,69 @@ export type AthleteSearchRecord = {
   upcomingRaceCount: number;
   hasOpenAuctions: boolean;
   nextRaceDate: Date | null;
+  trustScore: number | null;
+  finishTimeSeconds: number | null;
 };
 
 export type SearchQuery = {
   filters: SearchFilters;
   after: SearchCursor | null;
   sort: AthleteSearchSort;
-  order: AthleteSearchOrder;
+  dir: AthleteSearchDir;
   take: number;
 };
 
-type SoonestRow = { id: string; next_race: Date | null };
+type RawSortValue = Date | number | null;
+type RawRow = { id: string; sort_value: RawSortValue };
+type RawSort = 'soonest' | 'trust' | 'finish';
+type RawExtras = Pick<AthleteSearchRecord, 'nextRaceDate' | 'trustScore' | 'finishTimeSeconds'>;
+
+const NO_EXTRAS: RawExtras = { nextRaceDate: null, trustScore: null, finishTimeSeconds: null };
+
+// Mirrors computeTrustScore and TrustSignalsDb.loadSignals; the int spec asserts parity for every athlete.
+export function trustScoreSql(athlete: Prisma.Sql): Prisma.Sql {
+  const entries = Prisma.sql`(SELECT COUNT(*)::int FROM race_entries te WHERE te.athlete_id = ${athlete}.id AND te.verification_status::text = 'VERIFIED')`;
+  const results = Prisma.sql`(SELECT COUNT(*)::int FROM race_results tr JOIN race_entries tre ON tre.id = tr.race_entry_id WHERE tre.athlete_id = ${athlete}.id AND tr.status::text = 'VERIFIED')`;
+  const sponsorships = Prisma.sql`(SELECT COUNT(*)::int FROM auctions tau JOIN race_entries tae ON tae.id = tau.race_entry_id WHERE tae.athlete_id = ${athlete}.id AND tau.outcome::text = 'COMPLETED')`;
+  const strikes = Prisma.sql`(SELECT COUNT(*)::int FROM strikes ts WHERE ts.athlete_id = ${athlete}.id AND (ts.excluded_from_count IS NULL OR ts.excluded_from_count = false))`;
+
+  return Prisma.sql`(CASE WHEN ${athlete}.is_banned THEN ${MIN_SCORE}::int ELSE GREATEST(${MIN_SCORE}::int, LEAST(${MAX_SCORE}::int,
+    ${TRUST_BASE_SCORE}::int
+    + ${ENTRY_POINTS}::int * LEAST(${entries}, ${ENTRY_CAP}::int)
+    + ${RESULT_POINTS}::int * LEAST(${results}, ${RESULT_CAP}::int)
+    + ${SPONSORSHIP_POINTS}::int * LEAST(${sponsorships}, ${SPONSORSHIP_CAP}::int)
+    - ${STRIKE_PENALTY}::int * ${strikes})) END)`;
+}
+
+function isRawSort(sort: AthleteSearchSort): sort is RawSort {
+  return sort === 'soonest' || sort === 'trust' || sort === 'finish';
+}
 
 @Injectable()
 export class AthleteSearchDb {
   constructor(private readonly prisma: PrismaService) {}
 
   async searchAthletes(query: SearchQuery): Promise<AthleteSearchRecord[]> {
-    if (query.sort === 'soonest') {
-      return this.searchBySoonest(query);
+    if (isRawSort(query.sort)) {
+      return this.searchByRawSort(query, query.sort);
     }
 
     const rows = await this.prisma.athlete.findMany({
       where: athleteSearchWhere(query.filters, query.after),
       orderBy:
         query.sort === 'name'
-          ? [{ name: query.order }, { id: query.order }]
-          : [{ lifetimeSponsorshipCents: query.order }, { id: query.order }],
+          ? [{ name: query.dir }, { id: query.dir }]
+          : [{ lifetimeSponsorshipCents: query.dir }, { id: query.dir }],
       take: query.take,
       select: this.recordSelect(query.filters.now),
     });
 
-    return rows.map((row) => this.toRecord(row, null));
+    return rows.map((row) => this.toRecord(row, NO_EXTRAS));
   }
 
-  // Prisma cannot order by a relation MIN(), so soonest pages ids with raw SQL, then hydrates through Prisma.
-  private async searchBySoonest(query: SearchQuery): Promise<AthleteSearchRecord[]> {
-    const ordered = await this.prisma.$queryRaw<SoonestRow[]>(this.soonestSql(query));
+  // Prisma cannot order by a relation aggregate, so these sorts page ids with raw SQL, then hydrate through Prisma.
+  private async searchByRawSort(query: SearchQuery, sort: RawSort): Promise<AthleteSearchRecord[]> {
+    const ordered = await this.prisma.$queryRaw<RawRow[]>(this.rawSortSql(query, sort));
 
     if (ordered.length === 0) {
       return [];
@@ -74,32 +112,74 @@ export class AthleteSearchDb {
       const row = byId.get(entry.id);
 
       if (row != null) {
-        records.push(this.toRecord(row, entry.next_race));
+        records.push(this.toRecord(row, this.rawExtras(sort, entry.sort_value)));
       }
     }
 
     return records;
   }
 
-  private soonestSql(query: SearchQuery): Prisma.Sql {
+  private rawExtras(sort: RawSort, value: RawSortValue): RawExtras {
+    if (sort === 'soonest') {
+      return { ...NO_EXTRAS, nextRaceDate: value instanceof Date ? value : null };
+    }
+
+    if (sort === 'trust') {
+      return { ...NO_EXTRAS, trustScore: typeof value === 'number' ? value : null };
+    }
+
+    return { ...NO_EXTRAS, finishTimeSeconds: typeof value === 'number' ? value : null };
+  }
+
+  private rawSortSql(query: SearchQuery, sort: RawSort): Prisma.Sql {
     const { filters } = query;
-    const direction = query.order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    const direction = query.dir === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    const { value, join } = this.rawSortSource(sort, filters);
 
     return Prisma.sql`
-      SELECT a.id AS id, upcoming.next_race AS next_race
-      FROM athletes a
-      LEFT JOIN (
+      SELECT ranked.id AS id, ranked.sort_value AS sort_value
+      FROM (
+        SELECT a.id AS id, ${value} AS sort_value
+        FROM athletes a
+        ${join}
+        WHERE a.is_banned = false
+          AND EXISTS (SELECT 1 FROM race_entries re WHERE ${this.entryPredicate(filters)})
+          ${this.termPredicate(filters)}
+      ) ranked
+      ${this.rawKeyset(query, sort)}
+      ORDER BY (ranked.sort_value IS NULL) ASC, ranked.sort_value ${direction}, ranked.id ${direction}
+      LIMIT ${query.take}`;
+  }
+
+  private rawSortSource(sort: RawSort, filters: SearchFilters): { value: Prisma.Sql; join: Prisma.Sql } {
+    if (sort === 'trust') {
+      return { value: trustScoreSql(Prisma.sql`a`), join: Prisma.empty };
+    }
+
+    if (sort === 'finish') {
+      return {
+        value: Prisma.sql`finished.finish_time_seconds`,
+        join: Prisma.sql`LEFT JOIN (
+          SELECT fe.athlete_id AS athlete_id, MIN(fr.finish_time_seconds) AS finish_time_seconds
+          FROM race_entries fe
+          JOIN race_results fr ON fr.race_entry_id = fe.id
+          WHERE fe.race_id = ${filters.raceId}::text
+            AND fe.verification_status::text = ${PUBLIC_ENTRY_BASE.verificationStatus}
+            AND fr.status::text = 'VERIFIED'
+          GROUP BY fe.athlete_id
+        ) finished ON finished.athlete_id = a.id`,
+      };
+    }
+
+    return {
+      value: Prisma.sql`upcoming.next_race`,
+      join: Prisma.sql`LEFT JOIN (
         SELECT athlete_id, MIN(race_date) AS next_race
         FROM race_entries
         WHERE verification_status::text = 'VERIFIED' AND race_date >= ${filters.now}::timestamptz
         GROUP BY athlete_id
-      ) upcoming ON upcoming.athlete_id = a.id
-      WHERE a.is_banned = false
-        AND EXISTS (SELECT 1 FROM race_entries re WHERE ${this.entryPredicate(filters)})
-        ${this.termPredicate(filters)}
-        ${this.soonestKeyset(query)}
-      ORDER BY (upcoming.next_race IS NULL) ASC, upcoming.next_race ${direction}, a.id ${direction}
-      LIMIT ${query.take}`;
+      ) upcoming ON upcoming.athlete_id = a.id`,
+    };
   }
 
   private entryPredicate(filters: SearchFilters): Prisma.Sql {
@@ -147,25 +227,26 @@ export class AthleteSearchDb {
     return Prisma.sql`AND ${Prisma.join(clauses, ' AND ')}`;
   }
 
-  private soonestKeyset(query: SearchQuery): Prisma.Sql {
+  private rawKeyset(query: SearchQuery, sort: RawSort): Prisma.Sql {
     const { after } = query;
 
     if (after == null) {
       return Prisma.empty;
     }
 
-    const operator = query.order === 'asc' ? Prisma.sql`>` : Prisma.sql`<`;
+    const operator = query.dir === 'asc' ? Prisma.sql`>` : Prisma.sql`<`;
 
     if (after.value == null) {
-      return Prisma.sql`AND upcoming.next_race IS NULL AND a.id ${operator} ${after.id}`;
+      return Prisma.sql`WHERE ranked.sort_value IS NULL AND ranked.id ${operator} ${after.id}`;
     }
 
-    const date = new Date(String(after.value));
+    const value =
+      sort === 'soonest' ? Prisma.sql`${new Date(String(after.value))}::timestamptz` : Prisma.sql`${after.value}::int`;
 
-    return Prisma.sql`AND (
-      upcoming.next_race IS NULL
-      OR upcoming.next_race ${operator} ${date}::timestamptz
-      OR (upcoming.next_race = ${date}::timestamptz AND a.id ${operator} ${after.id})
+    return Prisma.sql`WHERE (
+      ranked.sort_value IS NULL
+      OR ranked.sort_value ${operator} ${value}
+      OR (ranked.sort_value = ${value} AND ranked.id ${operator} ${after.id})
     )`;
   }
 
@@ -185,14 +266,14 @@ export class AthleteSearchDb {
     };
   }
 
-  private toRecord(row: SearchRow, nextRaceDate: Date | null): AthleteSearchRecord {
+  private toRecord(row: SearchRow, extras: RawExtras): AthleteSearchRecord {
     return {
       id: athleteId(row.id),
       name: row.name,
       lifetimeSponsorshipCents: cents(row.lifetimeSponsorshipCents),
       upcomingRaceCount: row._count.raceEntries,
       hasOpenAuctions: row.raceEntries.length > 0,
-      nextRaceDate,
+      ...extras,
     };
   }
 }

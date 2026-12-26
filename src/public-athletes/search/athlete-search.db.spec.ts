@@ -2,7 +2,16 @@ import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import type { AthleteId } from '../../common/ids';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { PUBLIC_ENTRY_BASE } from '../../public-results/public-entry-where';
-import { AthleteSearchDb, type SearchQuery } from './athlete-search.db';
+import { Prisma } from '@prisma/client';
+import {
+  ENTRY_CAP,
+  ENTRY_POINTS,
+  MAX_SCORE,
+  MIN_SCORE,
+  STRIKE_PENALTY,
+  TRUST_BASE_SCORE,
+} from '../../trust/trust-score-policy';
+import { AthleteSearchDb, trustScoreSql, type SearchQuery } from './athlete-search.db';
 import { athleteSearchWhere, type SearchFilters } from './athlete-search-where';
 
 describe('AthleteSearchDb', () => {
@@ -16,7 +25,7 @@ describe('AthleteSearchDb', () => {
     openOnly: false,
     now,
   };
-  const query: SearchQuery = { filters, after: null, sort: 'name', order: 'asc', take: 21 };
+  const query: SearchQuery = { filters, after: null, sort: 'name', dir: 'asc', take: 21 };
   let prisma: DeepMockProxy<PrismaService>;
   let db: AthleteSearchDb;
 
@@ -36,9 +45,9 @@ describe('AthleteSearchDb', () => {
     });
   });
 
-  describe('when the order is descending', () => {
+  describe('when the dir is descending', () => {
     it('reverses name and id', async () => {
-      await db.searchAthletes({ ...query, order: 'desc' });
+      await db.searchAthletes({ ...query, dir: 'desc' });
 
       expect(prisma.athlete.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ orderBy: [{ name: 'desc' }, { id: 'desc' }] }),
@@ -48,7 +57,7 @@ describe('AthleteSearchDb', () => {
 
   describe('when the sort is sponsored', () => {
     it('orders by lifetime sponsorship then id in the requested direction', async () => {
-      await db.searchAthletes({ ...query, sort: 'sponsored', order: 'desc' });
+      await db.searchAthletes({ ...query, sort: 'sponsored', dir: 'desc' });
 
       expect(prisma.athlete.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ orderBy: [{ lifetimeSponsorshipCents: 'desc' }, { id: 'desc' }] }),
@@ -56,9 +65,35 @@ describe('AthleteSearchDb', () => {
     });
   });
 
+  describe.each([
+    ['trust', 'desc'],
+    ['finish', 'asc'],
+  ] as const)('when the sort is %s', (sort, dir) => {
+    beforeEach(() => {
+      prisma.$queryRaw.mockResolvedValue([]);
+    });
+
+    it('pages ids with raw sql instead of prisma ordering', async () => {
+      await expect(db.searchAthletes({ ...query, sort, dir })).resolves.toEqual([]);
+
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.athlete.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('trustScoreSql', () => {
+    it('binds the policy constants instead of inlining them', () => {
+      const { values } = trustScoreSql(Prisma.sql`a`);
+
+      expect(values).toEqual(
+        expect.arrayContaining([MIN_SCORE, MAX_SCORE, TRUST_BASE_SCORE, ENTRY_POINTS, ENTRY_CAP, STRIKE_PENALTY]),
+      );
+    });
+  });
+
   describe('when searching', () => {
     it('passes take and the built where clause', async () => {
-      const after = { sort: 'name' as const, order: 'asc' as const, value: 'Sam', id: 'a1' as AthleteId };
+      const after = { sort: 'name' as const, dir: 'asc' as const, value: 'Sam', id: 'a1' as AthleteId };
 
       await db.searchAthletes({ ...query, after });
 
@@ -109,6 +144,8 @@ describe('AthleteSearchDb', () => {
           upcomingRaceCount: 2,
           hasOpenAuctions: true,
           nextRaceDate: null,
+          trustScore: null,
+          finishTimeSeconds: null,
         },
         {
           id: 'a2',
@@ -117,6 +154,8 @@ describe('AthleteSearchDb', () => {
           upcomingRaceCount: 0,
           hasOpenAuctions: false,
           nextRaceDate: null,
+          trustScore: null,
+          finishTimeSeconds: null,
         },
       ]);
     });

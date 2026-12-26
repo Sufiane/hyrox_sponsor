@@ -47,6 +47,8 @@ describe('public athlete search contract', () => {
           upcomingRaceCount: 2,
           hasOpenAuctions: true,
           nextRaceDate: null,
+          trustScore: null,
+          finishTimeSeconds: null,
         },
       ]);
       trust.getPublicForAthletes.mockResolvedValue(
@@ -119,7 +121,7 @@ describe('public athlete search contract', () => {
 
         expect(response.status).toBe(200);
         expect(response.headers.get('cache-control')).toBe('public, max-age=60');
-        expect(search).toHaveBeenCalledWith(expect.objectContaining({ q: 'sam', sort: 'name', limit: 20 }));
+        expect(search).toHaveBeenCalledWith(expect.objectContaining({ q: 'sam', limit: 20 }));
         expect(profile).not.toHaveBeenCalled();
       });
     });
@@ -140,6 +142,61 @@ describe('public athlete search contract', () => {
 
         expect(response.status).toBe(400);
         expect(search).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('sort and dir validation over http', () => {
+    let app: NestExpressApplication;
+    let baseUrl: string;
+    let db: DeepMockProxy<AthleteSearchDb>;
+
+    beforeEach(async () => {
+      db = mockDeep<AthleteSearchDb>();
+      db.searchAthletes.mockResolvedValue([]);
+
+      const moduleRef = await Test.createTestingModule({
+        controllers: [AthleteSearchController],
+        providers: [
+          AthleteSearchService,
+          { provide: AthleteSearchDb, useValue: db },
+          { provide: TrustScoreService, useValue: mockDeep<TrustScoreService>() },
+        ],
+      }).compile();
+
+      app = moduleRef.createNestApplication<NestExpressApplication>();
+      app.useGlobalFilters(new DomainErrorFilter());
+      app.useGlobalPipes(createValidationPipe());
+      await app.listen(0);
+      baseUrl = await app.getUrl();
+    });
+
+    afterEach(async () => {
+      await app.close();
+    });
+
+    describe.each([
+      ['sort=bogus', 'sort_invalid'],
+      ['dir=up', 'dir_invalid'],
+      ['order=asc', 'validation_failed'],
+      ['sort=finish', 'race_required_for_finish_sort'],
+      ['sort=trust&cursor=garbage', 'cursor_invalid'],
+    ])('when the query is %s', (queryString, code) => {
+      it(`responds 400 ${code}`, async () => {
+        const response = await fetch(`${baseUrl}/public/athletes?${queryString}`);
+        const body = (await response.json()) as { message: string };
+
+        expect(response.status).toBe(400);
+        expect(body.message).toBe(code);
+        expect(db.searchAthletes).not.toHaveBeenCalled();
+      });
+    });
+
+    describe.each(['trust', 'finish'])('when sorting by %s with a race', (sort) => {
+      it('responds 200', async () => {
+        const response = await fetch(`${baseUrl}/public/athletes?sort=${sort}&raceId=race-1`);
+
+        expect(response.status).toBe(200);
       });
     });
   });

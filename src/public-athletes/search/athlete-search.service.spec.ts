@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
-import { athleteId } from '../../common/ids';
+import { athleteId, raceId } from '../../common/ids';
 import { cents } from '../../common/money';
 import type { TrustScore } from '../../common/trust-score';
 import { TrustScoreService } from '../../trust/trust-score.service';
@@ -17,6 +17,8 @@ function record(index: number, name = `Person ${index} Test`): AthleteSearchReco
     upcomingRaceCount: index,
     hasOpenAuctions: index % 2 === 0,
     nextRaceDate: null,
+    trustScore: null,
+    finishTimeSeconds: null,
   };
 }
 
@@ -70,7 +72,7 @@ describe('AthleteSearchService', () => {
 
       expect(decodeSearchCursor(page.nextCursor ?? '')).toEqual({
         sort: 'name',
-        order: 'asc',
+        dir: 'asc',
         value: 'Person 2 Test',
         id: 'a2',
       });
@@ -81,7 +83,7 @@ describe('AthleteSearchService', () => {
 
       expect(decodeSearchCursor(page.nextCursor ?? '')).toEqual({
         sort: 'sponsored',
-        order: 'desc',
+        dir: 'desc',
         value: 200,
         id: 'a2',
       });
@@ -175,27 +177,27 @@ describe('AthleteSearchService', () => {
 
   describe('when the cursor sort differs from the requested sort', () => {
     it('rejects with cursor_invalid', async () => {
-      const cursor = encodeSearchCursor({ sort: 'sponsored', order: 'asc', value: 5, id: athleteId('a1') });
+      const cursor = encodeSearchCursor({ sort: 'sponsored', dir: 'asc', value: 5, id: athleteId('a1') });
 
       await expect(service.search(query({ cursor }))).rejects.toThrow('cursor_invalid');
     });
   });
 
-  describe('when the cursor order differs from the requested order', () => {
-    it('rejects with cursor_invalid for an explicit order', async () => {
-      const cursor = encodeSearchCursor({ sort: 'name', order: 'desc', value: 'Sam', id: athleteId('a1') });
+  describe('when the cursor dir differs from the requested dir', () => {
+    it('rejects with cursor_invalid for an explicit dir', async () => {
+      const cursor = encodeSearchCursor({ sort: 'name', dir: 'desc', value: 'Sam', id: athleteId('a1') });
 
       await expect(service.search(query({ cursor }))).rejects.toThrow('cursor_invalid');
     });
 
-    it('rejects with cursor_invalid against the default order', async () => {
-      const cursor = encodeSearchCursor({ sort: 'sponsored', order: 'asc', value: 5, id: athleteId('a1') });
+    it('rejects with cursor_invalid against the default dir', async () => {
+      const cursor = encodeSearchCursor({ sort: 'sponsored', dir: 'asc', value: 5, id: athleteId('a1') });
 
       await expect(service.search(query({ sort: 'sponsored', cursor }))).rejects.toThrow('cursor_invalid');
     });
   });
 
-  describe('when the order is omitted', () => {
+  describe('when dir is omitted', () => {
     beforeEach(() => {
       db.searchAthletes.mockResolvedValue([]);
     });
@@ -204,20 +206,89 @@ describe('AthleteSearchService', () => {
       ['name', 'asc'],
       ['sponsored', 'desc'],
       ['soonest', 'asc'],
-    ] as const)('defaults %s to %s', async (sort, order) => {
-      await service.search(query({ sort }));
+      ['trust', 'desc'],
+      ['finish', 'asc'],
+    ] as const)('defaults %s to %s', async (sort, dir) => {
+      await service.search(query({ sort, raceId: raceId('race-1') }));
 
-      expect(db.searchAthletes).toHaveBeenCalledWith(expect.objectContaining({ order }));
+      expect(db.searchAthletes).toHaveBeenCalledWith(expect.objectContaining({ dir }));
     });
   });
 
-  describe('when the order is explicit', () => {
+  describe('when dir is explicit', () => {
     it('passes it to the db', async () => {
       db.searchAthletes.mockResolvedValue([]);
 
-      await service.search(query({ sort: 'name', order: 'desc' }));
+      await service.search(query({ sort: 'name', dir: 'desc' }));
 
-      expect(db.searchAthletes).toHaveBeenCalledWith(expect.objectContaining({ order: 'desc' }));
+      expect(db.searchAthletes).toHaveBeenCalledWith(expect.objectContaining({ dir: 'desc' }));
+    });
+  });
+
+  describe('when sort is omitted', () => {
+    it('defaults to name ascending', async () => {
+      db.searchAthletes.mockResolvedValue([]);
+
+      await service.search(query({ sort: undefined }));
+
+      expect(db.searchAthletes).toHaveBeenCalledWith(expect.objectContaining({ sort: 'name', dir: 'asc' }));
+    });
+  });
+
+  describe('when sort is unknown', () => {
+    it('rejects with sort_invalid without querying', async () => {
+      await expect(service.search(query({ sort: 'bogus' }))).rejects.toThrow('sort_invalid');
+      expect(db.searchAthletes).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when dir is unknown', () => {
+    it('rejects with dir_invalid without querying', async () => {
+      await expect(service.search(query({ dir: 'up' }))).rejects.toThrow('dir_invalid');
+      expect(db.searchAthletes).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when sorting by finish without a race', () => {
+    it('rejects with race_required_for_finish_sort without querying', async () => {
+      await expect(service.search(query({ sort: 'finish' }))).rejects.toThrow('race_required_for_finish_sort');
+      expect(db.searchAthletes).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when sorting by trust', () => {
+    it('builds a cursor from the last trust score', async () => {
+      db.searchAthletes.mockResolvedValue([
+        { ...record(1), trustScore: 80 },
+        { ...record(2), trustScore: 65 },
+        { ...record(3), trustScore: 40 },
+      ]);
+
+      const page = await service.search(query({ sort: 'trust' }));
+
+      expect(decodeSearchCursor(page.nextCursor ?? '')).toEqual({ sort: 'trust', dir: 'desc', value: 65, id: 'a2' });
+    });
+  });
+
+  describe('when sorting by finish with a race', () => {
+    beforeEach(() => {
+      db.searchAthletes.mockResolvedValue([
+        { ...record(1), finishTimeSeconds: 3_600 },
+        { ...record(2), finishTimeSeconds: null },
+        record(3),
+      ]);
+    });
+
+    it('builds a null cursor value when the last row has no result', async () => {
+      const page = await service.search(query({ sort: 'finish', raceId: raceId('race-1') }));
+
+      expect(decodeSearchCursor(page.nextCursor ?? '')).toEqual({ sort: 'finish', dir: 'asc', value: null, id: 'a2' });
+    });
+
+    it('builds a seconds cursor value when the last row has a result', async () => {
+      const page = await service.search(query({ sort: 'finish', raceId: raceId('race-1'), limit: 1 }));
+
+      expect(decodeSearchCursor(page.nextCursor ?? '').value).toBe(3_600);
     });
   });
 
@@ -233,7 +304,7 @@ describe('AthleteSearchService', () => {
 
       expect(decodeSearchCursor(page.nextCursor ?? '')).toEqual({
         sort: 'soonest',
-        order: 'asc',
+        dir: 'asc',
         value: '2027-01-02T08:00:00.000Z',
         id: 'a2',
       });
@@ -256,7 +327,7 @@ describe('AthleteSearchService', () => {
 
   describe('when the cursor is valid', () => {
     it('passes it to the db', async () => {
-      const after = { sort: 'name' as const, order: 'asc' as const, value: 'Sam', id: athleteId('a1') };
+      const after = { sort: 'name' as const, dir: 'asc' as const, value: 'Sam', id: athleteId('a1') };
 
       db.searchAthletes.mockResolvedValue([]);
 

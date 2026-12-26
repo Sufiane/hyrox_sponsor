@@ -1,4 +1,10 @@
-import { defaultOrderFor, type AthleteSearchOrder, type AthleteSearchSort } from '@hyrox-sponsor/shared/athlete-search';
+import {
+  ATHLETE_SEARCH_DIRS,
+  ATHLETE_SEARCH_SORTS,
+  defaultDirFor,
+  type AthleteSearchDir,
+  type AthleteSearchSort,
+} from '@hyrox-sponsor/shared/athlete-search';
 import { Injectable, Logger } from '@nestjs/common';
 import { InvalidValueError } from '../../common/domain-error';
 import { displayName } from '../../public-results/display-name';
@@ -20,8 +26,12 @@ export class AthleteSearchService {
 
   async search(query: AthleteSearchQueryDto): Promise<AthleteSearchResponse> {
     const term = parseSearchTerm(query.q);
-    const order = query.order ?? defaultOrderFor(query.sort);
-    const after = this.decodeCursor(query, order);
+    const sort = this.parseSort(query.sort);
+    const dir = this.parseDir(query.dir, sort);
+
+    this.assertRaceForFinish(sort, query);
+
+    const after = this.decodeCursor(query, sort, dir);
     const rows = await this.db.searchAthletes({
       filters: {
         term,
@@ -33,8 +43,8 @@ export class AthleteSearchService {
         now: new Date(),
       },
       after,
-      sort: query.sort,
-      order,
+      sort,
+      dir,
       take: query.limit + 1,
     });
     const page = rows.slice(0, query.limit);
@@ -58,27 +68,71 @@ export class AthleteSearchService {
       }
     }
 
-    return { items, nextCursor: rows.length > query.limit ? this.nextCursor(query.sort, order, page) : null };
+    return { items, nextCursor: rows.length > query.limit ? this.nextCursor(sort, dir, page) : null };
   }
 
-  private decodeCursor(query: AthleteSearchQueryDto, order: AthleteSearchOrder): SearchCursor | null {
+  private parseSort(raw: string | undefined): AthleteSearchSort {
+    if (raw === undefined) {
+      return 'name';
+    }
+
+    const sort = ATHLETE_SEARCH_SORTS.find((candidate) => candidate === raw);
+
+    if (sort === undefined) {
+      this.logger.warn(`Athlete search rejected unknown sort "${raw}"`);
+
+      throw new InvalidValueError('sort_invalid');
+    }
+
+    return sort;
+  }
+
+  private parseDir(raw: string | undefined, sort: AthleteSearchSort): AthleteSearchDir {
+    if (raw === undefined) {
+      return defaultDirFor(sort);
+    }
+
+    const dir = ATHLETE_SEARCH_DIRS.find((candidate) => candidate === raw);
+
+    if (dir === undefined) {
+      this.logger.warn(`Athlete search rejected unknown dir "${raw}"`);
+
+      throw new InvalidValueError('dir_invalid');
+    }
+
+    return dir;
+  }
+
+  private assertRaceForFinish(sort: AthleteSearchSort, query: AthleteSearchQueryDto): void {
+    if (sort === 'finish' && query.raceId == null) {
+      this.logger.warn('Athlete search rejected finish sort without a raceId');
+
+      throw new InvalidValueError('race_required_for_finish_sort');
+    }
+  }
+
+  private decodeCursor(
+    query: AthleteSearchQueryDto,
+    sort: AthleteSearchSort,
+    dir: AthleteSearchDir,
+  ): SearchCursor | null {
     if (query.cursor == null) {
       return null;
     }
 
     const cursor = decodeSearchCursor(query.cursor);
 
-    if (cursor.sort !== query.sort || cursor.order !== order) {
+    if (cursor.sort !== sort || cursor.dir !== dir) {
       throw new InvalidValueError('cursor_invalid');
     }
 
     return cursor;
   }
 
-  private nextCursor(sort: AthleteSearchSort, order: AthleteSearchOrder, page: AthleteSearchRecord[]): string {
+  private nextCursor(sort: AthleteSearchSort, dir: AthleteSearchDir, page: AthleteSearchRecord[]): string {
     const last = page[page.length - 1];
 
-    return encodeSearchCursor({ sort, order, value: this.cursorValue(sort, last), id: last.id });
+    return encodeSearchCursor({ sort, dir, value: this.cursorValue(sort, last), id: last.id });
   }
 
   private cursorValue(sort: AthleteSearchSort, last: AthleteSearchRecord): string | number | null {
@@ -88,6 +142,14 @@ export class AthleteSearchService {
 
     if (sort === 'sponsored') {
       return last.lifetimeSponsorshipCents;
+    }
+
+    if (sort === 'trust') {
+      return last.trustScore;
+    }
+
+    if (sort === 'finish') {
+      return last.finishTimeSeconds;
     }
 
     return last.nextRaceDate?.toISOString() ?? null;
