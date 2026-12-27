@@ -1,9 +1,10 @@
-import { c as stringify, d as attr, f as clsx, i as derived, m as escape_html, t as attr_class } from "../../../../chunks/server2.js";
-import { t as page } from "../../../../chunks/state.js";
-import { t as staffSession } from "../../../../chunks/staff-session.svelte.js";
+import { d as attr, f as clsx, h as escape_html, i as derived, t as attr_class } from "../../../../chunks/server2.js";
 import "../../../../chunks/navigation.js";
-import { c as ERROR_CLASS, d as HERO_CLASS, f as INPUT_CLASS, g as PRIMARY_BUTTON_CLASS, l as EYEBROW_CLASS, p as LABEL_CLASS } from "../../../../chunks/ui-classes.js";
+import { n as page } from "../../../../chunks/state.js";
+import { t as staffSession } from "../../../../chunks/staff-session.svelte.js";
+import { T as PRIMARY_BUTTON_CLASS, d as ERROR_CLASS, v as INPUT_CLASS, y as LABEL_CLASS } from "../../../../chunks/ui-classes.js";
 import "../../../../chunks/auth-classes.js";
+import { t as PageHeader } from "../../../../chunks/PageHeader.js";
 import { t as safeNext } from "../../../../chunks/safe-next.js";
 //#region src/lib/staff/StaffLoginForm.svelte
 function StaffLoginForm($$renderer, $$props) {
@@ -29,9 +30,15 @@ function StaffLoginForm($$renderer, $$props) {
 function _page($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		derived(() => safeNext(page.url.searchParams.get("next")));
-		$$renderer.push(`<main class="mx-auto flex max-w-sm flex-col gap-6 p-6 text-ink"><header${attr_class(`${stringify(HERO_CLASS)} flex flex-col gap-2`)}><p${attr_class(clsx(EYEBROW_CLASS))}>Staff</p> <h1 class="text-xl font-black tracking-tight uppercase">Staff sign in</h1></header> `);
+		$$renderer.push(`<div class="mx-auto flex max-w-sm flex-col gap-6 p-6 text-ink">`);
+		PageHeader($$renderer, {
+			variant: "hero",
+			eyebrow: "Staff",
+			title: "Staff sign in"
+		});
+		$$renderer.push(`<!----> `);
 		StaffLoginForm($$renderer, { session: staffSession });
-		$$renderer.push(`<!----></main>`);
+		$$renderer.push(`<!----></div>`);
 	});
 }
 //#endregion

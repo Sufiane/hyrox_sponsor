@@ -1,6 +1,6 @@
-import { c as stringify, d as attr, f as clsx, i as derived, m as escape_html, o as head, t as attr_class } from "../../../../chunks/server2.js";
-import { t as page } from "../../../../chunks/state.js";
-import { d as HERO_CLASS, g as PRIMARY_BUTTON_CLASS, l as EYEBROW_CLASS } from "../../../../chunks/ui-classes.js";
+import { c as stringify, d as attr, f as clsx, h as escape_html, i as derived, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { n as page } from "../../../../chunks/state.js";
+import { T as PRIMARY_BUTTON_CLASS, f as EYEBROW_CLASS, g as HERO_CLASS } from "../../../../chunks/ui-classes.js";
 import { n as createBidderApi, t as createBidderTokenStore } from "../../../../chunks/bidder-token-store.js";
 //#region src/lib/bidder/bidder-errors.ts
 var MESSAGES = {
@@ -53,13 +53,13 @@ function _page($$renderer, $$props) {
 			});
 			$$renderer.push(`<meta name="referrer" content="no-referrer"/>`);
 		});
-		$$renderer.push(`<main class="mx-auto flex max-w-md flex-col gap-6 p-6 text-ink"><header${attr_class(`${stringify(HERO_CLASS)} flex flex-col gap-2`)}><p${attr_class(clsx(EYEBROW_CLASS))}>Guest bidder</p> <h1 class="text-xl font-black tracking-tight uppercase">Sign in on this device</h1></header> `);
+		$$renderer.push(`<div class="mx-auto flex max-w-md flex-col gap-6 p-6 text-ink"><header${attr_class(`${stringify(HERO_CLASS)} flex flex-col gap-2`)}><p${attr_class(clsx(EYEBROW_CLASS))}>Guest bidder</p> <h1 class="text-xl font-black tracking-tight uppercase">Sign in on this device</h1></header> `);
 		BidderRecoverPanel($$renderer, {
 			api,
 			tokenStore,
 			token
 		});
-		$$renderer.push(`<!----></main>`);
+		$$renderer.push(`<!----></div>`);
 	});
 }
 //#endregion

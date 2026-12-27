@@ -29,148 +29,168 @@ const RATE_LIMIT_BACKOFF_MS = 30_000;
 const RATE_LIMITED = 429;
 const NOT_FOUND = 404;
 
-export function createAuctionPoller(options: AuctionPollerOptions): AuctionPoller {
-  let handle: unknown = null;
-  let inFlight = false;
-  let stopped = false;
-  let finished = false;
-  let failures = 0;
-  let rateLimited = false;
-  let lastServerNowMs = Number.NEGATIVE_INFINITY;
-  let closingSinceMs: number | null = null;
+class AuctionPollerImpl implements AuctionPoller {
+  private handle: unknown = null;
+  private inFlight = false;
+  private queued = false;
+  private stopped = false;
+  private finished = false;
+  private failures = 0;
+  private rateLimited = false;
+  private lastServerNowMs = Number.NEGATIVE_INFINITY;
+  private closingSinceMs: number | null = null;
 
-  function clearScheduled(): void {
-    if (handle != null) {
-      options.clearTimer(handle);
-      handle = null;
-    }
+  constructor(private readonly options: AuctionPollerOptions) {}
+
+  start(): void {
+    this.stopped = false;
+    void this.pollNow();
   }
 
-  function closingDelay(): number | null {
-    if (!options.isClosing()) {
-      closingSinceMs = null;
-
-      return null;
-    }
-
-    closingSinceMs ??= options.now();
-
-    return options.now() - closingSinceMs < CLOSING_CAP_MS ? CLOSING_INTERVAL_MS : null;
+  stop(): void {
+    this.stopped = true;
+    this.queued = false;
+    this.clearScheduled();
   }
 
-  function nextDelay(): number {
-    if (failures > 0) {
-      return rateLimited ? RATE_LIMIT_BACKOFF_MS : (BACKOFF_MS[Math.min(failures, BACKOFF_MS.length) - 1] ?? 0);
-    }
-
-    if (options.getStatus() === 'SCHEDULED') {
-      return SCHEDULED_INTERVAL_MS;
-    }
-
-    return closingDelay() ?? OPEN_INTERVAL_MS;
-  }
-
-  function schedule(): void {
-    clearScheduled();
-
-    if (stopped || finished || options.isHidden()) {
+  onVisibilityOrOnline(): void {
+    if (this.stopped || this.finished || this.options.isHidden()) {
       return;
     }
 
-    handle = options.setTimer(() => {
-      handle = null;
-
-      if (!stopped && !options.isHidden()) {
-        void pollNow();
-      }
-    }, nextDelay());
+    void this.pollNow();
   }
 
-  function applyFailure(status: number, code: string): void {
-    if (status === NOT_FOUND) {
-      finished = true;
-      options.onError({ status, code });
+  async pollNow(): Promise<void> {
+    if (this.stopped) {
+      return;
+    }
+
+    if (this.inFlight) {
+      this.queued = true;
 
       return;
     }
 
-    failures += 1;
-    rateLimited = status === RATE_LIMITED;
-    options.onError({ status, code });
-  }
+    this.inFlight = true;
+    this.clearScheduled();
 
-  function applySuccess(detail: PublicAuctionDetailJson, startedAtMs: number): void {
-    const serverNowMs = Date.parse(detail.serverNow);
-
-    failures = 0;
-    rateLimited = false;
-
-    if (serverNowMs < lastServerNowMs) {
-      return;
-    }
-
-    lastServerNowMs = serverNowMs;
-
-    const receivedAtMs = options.now();
-
-    options.onUpdate(detail, { receivedAtMs, roundTripMs: receivedAtMs - startedAtMs });
-
-    if (detail.status === 'CLOSED') {
-      finished = true;
-    }
-  }
-
-  async function pollNow(): Promise<void> {
-    if (inFlight || stopped) {
-      return;
-    }
-
-    inFlight = true;
-    clearScheduled();
-
-    const startedAtMs = options.now();
+    const startedAtMs = this.options.now();
     let result: ApiResult<PublicAuctionDetailJson>;
 
     try {
-      result = await options.get();
+      result = await this.options.get();
     } catch {
       result = { ok: false, status: 502, code: 'request_failed' };
     }
 
-    inFlight = false;
+    this.inFlight = false;
 
-    if (stopped) {
+    if (this.stopped) {
       return;
     }
 
     if (result.ok) {
-      applySuccess(result.value, startedAtMs);
+      this.applySuccess(result.value, startedAtMs);
     } else {
-      applyFailure(result.status, result.code);
+      this.applyFailure(result.status, result.code);
     }
 
-    schedule();
+    if (this.queued && !this.finished) {
+      this.queued = false;
+      await this.pollNow();
+
+      return;
+    }
+
+    this.queued = false;
+    this.schedule();
   }
 
-  return {
-    start(): void {
-      stopped = false;
-      void pollNow();
-    },
+  private clearScheduled(): void {
+    if (this.handle != null) {
+      this.options.clearTimer(this.handle);
+      this.handle = null;
+    }
+  }
 
-    stop(): void {
-      stopped = true;
-      clearScheduled();
-    },
+  private closingDelay(): number | null {
+    if (!this.options.isClosing()) {
+      this.closingSinceMs = null;
 
-    pollNow,
+      return null;
+    }
 
-    onVisibilityOrOnline(): void {
-      if (stopped || finished || options.isHidden()) {
-        return;
+    this.closingSinceMs ??= this.options.now();
+
+    return this.options.now() - this.closingSinceMs < CLOSING_CAP_MS ? CLOSING_INTERVAL_MS : null;
+  }
+
+  private nextDelay(): number {
+    if (this.failures > 0) {
+      return this.rateLimited
+        ? RATE_LIMIT_BACKOFF_MS
+        : (BACKOFF_MS[Math.min(this.failures, BACKOFF_MS.length) - 1] ?? 0);
+    }
+
+    if (this.options.getStatus() === 'SCHEDULED') {
+      return SCHEDULED_INTERVAL_MS;
+    }
+
+    return this.closingDelay() ?? OPEN_INTERVAL_MS;
+  }
+
+  private schedule(): void {
+    this.clearScheduled();
+
+    if (this.stopped || this.finished || this.options.isHidden()) {
+      return;
+    }
+
+    this.handle = this.options.setTimer(() => {
+      this.handle = null;
+
+      if (!this.stopped && !this.options.isHidden()) {
+        void this.pollNow();
       }
+    }, this.nextDelay());
+  }
 
-      void pollNow();
-    },
-  };
+  private applyFailure(status: number, code: string): void {
+    if (status === NOT_FOUND) {
+      this.finished = true;
+      this.options.onError({ status, code });
+
+      return;
+    }
+
+    this.failures += 1;
+    this.rateLimited = status === RATE_LIMITED;
+    this.options.onError({ status, code });
+  }
+
+  private applySuccess(detail: PublicAuctionDetailJson, startedAtMs: number): void {
+    const serverNowMs = Date.parse(detail.serverNow);
+
+    this.failures = 0;
+    this.rateLimited = false;
+
+    if (serverNowMs < this.lastServerNowMs) {
+      return;
+    }
+
+    this.lastServerNowMs = serverNowMs;
+
+    const receivedAtMs = this.options.now();
+
+    this.options.onUpdate(detail, { receivedAtMs, roundTripMs: receivedAtMs - startedAtMs });
+
+    if (detail.status === 'CLOSED') {
+      this.finished = true;
+    }
+  }
+}
+
+export function createAuctionPoller(options: AuctionPollerOptions): AuctionPoller {
+  return new AuctionPollerImpl(options);
 }

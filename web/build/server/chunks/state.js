@@ -34,7 +34,15 @@ var page = {
 		return context().page.url;
 	}
 };
+var navigating = {
+	from: null,
+	to: null,
+	type: null,
+	willUnload: null,
+	delta: null,
+	complete: null
+};
 //#endregion
-export { page as t };
+export { page as n, navigating as t };
 
 //# sourceMappingURL=state.js.map

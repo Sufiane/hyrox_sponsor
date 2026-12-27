@@ -1,8 +1,10 @@
-
+import * as server from '../entries/pages/results/_raceId_/_page.server.ts.js';
 
 export const index = 19;
 let component_cache;
-export const component = async () => component_cache ??= (await import('../entries/pages/staff/login/_page.svelte.js')).default;
-export const imports = ["_app/immutable/nodes/19.Le8EcIaZ.js","_app/immutable/chunks/CMtocR6k.js","_app/immutable/chunks/CeT3dvie.js","_app/immutable/entry/payload.DSmR2FwN.js","_app/immutable/chunks/DYrviY11.js","_app/immutable/chunks/igf5spO9.js","_app/immutable/chunks/BsoNLp44.js","_app/immutable/chunks/BafMcqm-.js","_app/immutable/chunks/2I7RzDez.js","_app/immutable/chunks/BII_EAiC.js","_app/immutable/chunks/DRlKJyQm.js","_app/immutable/chunks/DEZSgqxZ.js"];
+export const component = async () => component_cache ??= (await import('../entries/pages/results/_raceId_/_page.svelte.js')).default;
+export { server };
+export const server_id = "src/routes/results/[raceId]/+page.server.ts";
+export const imports = ["_app/immutable/nodes/19.D_dHtuj6.js","_app/immutable/chunks/Busi6G1T.js","_app/immutable/chunks/BhydReTo.js","_app/immutable/chunks/4EWoqrIr.js","_app/immutable/chunks/CWQX3Q-j.js","_app/immutable/chunks/C12oCEEH.js","_app/immutable/chunks/C7tenKQE.js","_app/immutable/chunks/L1uHfHnh.js"];
 export const stylesheets = [];
 export const fonts = [];

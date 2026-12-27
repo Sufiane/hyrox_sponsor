@@ -33,6 +33,7 @@
     memory: OwnBidMemory;
     onplaced: (response: PlaceBidResponse) => void;
     onrefresh: () => void;
+    onreset?: () => void;
   }
 
   const MAX_BID_CENTS = 100_000_000;
@@ -42,7 +43,7 @@
     closed: 'Bidding is closed.',
   };
 
-  let { auction, phase, standing = 'none', bidApi, session, memory, onplaced, onrefresh }: Props = $props();
+  let { auction, phase, standing = 'none', bidApi, session, memory, onplaced, onrefresh, onreset }: Props = $props();
 
   function initialCardReady(): boolean {
     return memory.isCardReady() && session.tokenStore.get() != null;
@@ -57,6 +58,7 @@
   let validationMessage = $state<string | null>(null);
   let successMessage = $state<string | null>(null);
   let alertElement = $state<HTMLElement>();
+  let statusElement = $state<HTMLElement>();
 
   const minimumCents = $derived(auction.minNextBidCents);
   const minimumText = $derived(minimumCents == null ? '' : formatCents(minimumCents).replace(/[$,]/g, ''));
@@ -71,6 +73,11 @@
     }
   });
 
+  async function focusStatus(): Promise<void> {
+    await tick();
+    statusElement?.focus();
+  }
+
   async function focusAlert(): Promise<void> {
     await tick();
     alertElement?.focus();
@@ -80,6 +87,14 @@
     session.tokenStore.clear();
     memory.setCardReady(false);
     cardReady = false;
+  }
+
+  function switchBidder(): void {
+    resetCard();
+    memory.clear();
+    errorMessage = null;
+    successMessage = null;
+    onreset?.();
   }
 
   function handleSaved(): void {
@@ -159,6 +174,7 @@
       dirty = false;
       successMessage = `Bid placed. ${leadingNotice(result.value.amountCents)}`;
       onplaced(result.value);
+      await focusStatus();
 
       return;
     }
@@ -201,7 +217,7 @@
     {:else}
       <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
         <span>Bidding with your saved card</span>
-        <button type="button" class="inline-flex min-h-11 items-center {LINK_CLASS}" onclick={resetCard}>
+        <button type="button" class="inline-flex min-h-11 items-center {LINK_CLASS}" onclick={switchBidder}>
           Not you? Use another email
         </button>
       </div>
@@ -228,7 +244,7 @@
                 inputmode="decimal"
                 autocomplete="off"
                 aria-invalid={validationMessage != null}
-                aria-describedby="bid-hint"
+                aria-describedby={showError == null ? 'bid-hint' : 'bid-hint bid-error'}
                 bind:value={amountText}
                 oninput={() => {
                   dirty = true;
@@ -285,6 +301,7 @@
 
     {#if showError != null}
       <p
+        id="bid-error"
         role="alert"
         tabindex="-1"
         bind:this={alertElement}
@@ -294,6 +311,13 @@
       </p>
     {/if}
 
-    <p role="status" class={successMessage == null ? 'sr-only' : BANNER_SUCCESS_CLASS}>{successMessage}</p>
+    <p
+      role="status"
+      tabindex="-1"
+      bind:this={statusElement}
+      class="{successMessage == null ? 'sr-only' : BANNER_SUCCESS_CLASS} focus:outline-none"
+    >
+      {successMessage}
+    </p>
   {/if}
 </section>

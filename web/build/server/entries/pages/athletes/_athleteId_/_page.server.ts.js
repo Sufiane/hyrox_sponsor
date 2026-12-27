@@ -1,6 +1,12 @@
 import { t as error } from "../../../../chunks/exports.js";
 import { n as sendJson, t as REQUEST_FAILED } from "../../../../chunks/api-result.js";
+import { t as BODY_ZONES } from "../../../../chunks/body-zone.js";
 //#region src/lib/athletes/athlete-profile-api.ts
+var ZONE_STATES = [
+	"available",
+	"held",
+	"sponsored"
+];
 var BANDS = [
 	"low",
 	"building",
@@ -13,14 +19,20 @@ function isRecord(value) {
 function isResult(value) {
 	return isRecord(value) && typeof value.finishTimeSeconds === "number" && typeof value.verified === "boolean";
 }
+function isZone(value) {
+	return isRecord(value) && typeof value.zone === "string" && BODY_ZONES.includes(value.zone) && typeof value.state === "string" && ZONE_STATES.includes(value.state) && (value.auctionId === null || typeof value.auctionId === "string");
+}
+function isZoneList(value) {
+	return Array.isArray(value) && value.length === BODY_ZONES.length && value.every(isZone) && new Set(value.map((entry) => entry.zone)).size === BODY_ZONES.length;
+}
 function isEntry(value) {
-	return isRecord(value) && typeof value.raceId === "string" && typeof value.raceName === "string" && typeof value.location === "string" && typeof value.date === "string" && typeof value.timezone === "string" && typeof value.division === "string" && (value.result === null || isResult(value.result));
+	return isRecord(value) && typeof value.raceId === "string" && typeof value.raceName === "string" && typeof value.location === "string" && typeof value.date === "string" && typeof value.timezone === "string" && typeof value.division === "string" && (value.result === null || isResult(value.result)) && (value.zones === null || isZoneList(value.zones));
 }
 function isTrust(value) {
 	return isRecord(value) && typeof value.score === "number" && typeof value.band === "string" && BANDS.includes(value.band);
 }
 function isProfile(value) {
-	return isRecord(value) && typeof value.displayName === "string" && isTrust(value.trust) && typeof value.lifetimeSponsorshipCents === "number" && typeof value.entriesTruncated === "boolean" && Array.isArray(value.entries) && value.entries.every(isEntry);
+	return isRecord(value) && typeof value.displayName === "string" && (value.country === null || typeof value.country === "string") && isTrust(value.trust) && typeof value.lifetimeSponsorshipCents === "number" && typeof value.entriesTruncated === "boolean" && Array.isArray(value.entries) && value.entries.every(isEntry);
 }
 function createAthleteProfileApi(options) {
 	const fetchImpl = options.fetchImpl ?? fetch;

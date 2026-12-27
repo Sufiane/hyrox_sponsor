@@ -62,6 +62,18 @@ describe('createOwnBidMemory', () => {
       expect(memory.isCardReady()).toBe(false);
     });
 
+    it('forgets every stored bid on clear', () => {
+      const storage = fakeStorage();
+      const memory = createOwnBidMemory(storage);
+
+      memory.setBid('a1', OWN);
+      memory.setBid('a2', OWN);
+      createOwnBidMemory(storage).clear();
+
+      expect(createOwnBidMemory(storage).getBid('a1')).toBeNull();
+      expect(createOwnBidMemory(storage).getBid('a2')).toBeNull();
+    });
+
     it('ignores a corrupt stored bid', () => {
       const storage = fakeStorage();
 

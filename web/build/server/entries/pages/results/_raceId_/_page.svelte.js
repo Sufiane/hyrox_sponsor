@@ -1,7 +1,10 @@
-import { a as ensure_array_like, c as stringify, d as attr, f as clsx, i as derived, m as escape_html, o as head, t as attr_class } from "../../../../chunks/server2.js";
-import { d as HERO_CLASS, l as EYEBROW_CLASS, m as LINK_CLASS } from "../../../../chunks/ui-classes.js";
+import { a as ensure_array_like, c as stringify, d as attr, f as clsx, h as escape_html, i as derived, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { b as LINK_CLASS } from "../../../../chunks/ui-classes.js";
 import { t as formatRaceDate } from "../../../../chunks/format-race-date.js";
-import { n as divisionLabel, t as formatFinishTime } from "../../../../chunks/format-finish-time.js";
+import { t as PageHeader } from "../../../../chunks/PageHeader.js";
+import { t as divisionLabel } from "../../../../chunks/division-label.js";
+import { t as formatFinishTime } from "../../../../chunks/format-finish-time.js";
+import { t as Breadcrumbs } from "../../../../chunks/Breadcrumbs.js";
 //#region src/lib/results/DivisionNav.svelte
 function DivisionNav($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
@@ -79,7 +82,19 @@ function _page($$renderer, $$props) {
 				$$renderer.push(`<title>${escape_html(data.race.name)} results</title>`);
 			});
 		});
-		$$renderer.push(`<main class="mx-auto flex max-w-3xl flex-col gap-6 p-6 text-ink"><p class="text-sm"><a${attr_class(clsx(LINK_CLASS))} href="/results">All races</a></p> <header${attr_class(`${stringify(HERO_CLASS)} flex flex-col gap-2`)}><p${attr_class(clsx(EYEBROW_CLASS))}>Race results</p> <h1 class="text-2xl font-black tracking-tight uppercase">${escape_html(data.race.name)}</h1> <p class="text-sm text-white/80">${escape_html(data.race.location)} · ${escape_html(formatRaceDate(data.race.date, data.race.timezone))}</p></header> `);
+		$$renderer.push(`<div class="mx-auto flex max-w-3xl flex-col gap-6 p-6 text-ink">`);
+		Breadcrumbs($$renderer, { items: [{
+			label: "Races",
+			href: "/results"
+		}, { label: data.race.name }] });
+		$$renderer.push(`<!----> `);
+		PageHeader($$renderer, {
+			variant: "hero",
+			eyebrow: "Race results",
+			title: data.race.name,
+			subtitle: `${stringify(data.race.location)} · ${stringify(formatRaceDate(data.race.date, data.race.timezone))}`
+		});
+		$$renderer.push(`<!----> <p class="text-sm"><a${attr_class(`inline-flex min-h-11 items-center ${stringify(LINK_CLASS)}`)}${attr("href", `/auctions?raceId=${stringify(encodeURIComponent(data.race.id))}`)}>Sponsor zones in this race</a></p> `);
 		if (data.results != null && data.division != null) {
 			$$renderer.push("<!--[0-->");
 			const division = data.division;
@@ -100,7 +115,7 @@ function _page($$renderer, $$props) {
 			});
 			$$renderer.push(`<!----></section>`);
 		} else $$renderer.push(`<!--[-1--><p class="text-sm text-ink-soft">No results have been published for this race.</p>`);
-		$$renderer.push(`<!--]--></main>`);
+		$$renderer.push(`<!--]--></div>`);
 	});
 }
 //#endregion

@@ -1,22 +1,28 @@
-import { f as clsx, i as derived, m as escape_html, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { h as escape_html, i as derived, o as head, t as attr_class } from "../../../../chunks/server2.js";
 import "../../../../chunks/index-server.js";
 import { t as session } from "../../../../chunks/session.svelte.js";
 import { n as goto } from "../../../../chunks/navigation.js";
+import { c as BANNER_WARN_CLASS } from "../../../../chunks/ui-classes.js";
 import { t as authedConnectApi } from "../../../../chunks/authed-connect-api.js";
-import { h as PAGE_TITLE_CLASS, o as BANNER_WARN_CLASS, u as EYEBROW_DARK_CLASS } from "../../../../chunks/ui-classes.js";
-import "../../../../chunks/payout-gate-copy.js";
-import { t as AuthGate } from "../../../../chunks/AuthGate.js";
+import { t as PayoutCtaLink } from "../../../../chunks/PayoutCtaLink.js";
 import "../../../../chunks/format-race-date.js";
+import { t as AuthGate } from "../../../../chunks/AuthGate.js";
+import { t as PageHeader } from "../../../../chunks/PageHeader.js";
 import { t as authedResultSubmitApi } from "../../../../chunks/authed-results-api.js";
-//#endregion
 //#region src/lib/connect/PayoutHoldsList.svelte
 function PayoutHoldsList($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
-		let { api } = $$props;
-		derived(() => null);
+		let { api, onloaded } = $$props;
+		const actionLabel = derived(() => null);
 		const gateMessage = derived(() => null);
-		if (gateMessage() != null) $$renderer.push(`<!--[1--><p role="status"${attr_class(`max-w-md ${BANNER_WARN_CLASS}`)}>${escape_html(gateMessage())} <a class="font-medium underline" href="/account/payouts">Go to payouts</a></p>`);
-		else $$renderer.push("<!--[-1-->");
+		if (gateMessage() != null) {
+			$$renderer.push(`<!--[1--><div role="status"${attr_class(`flex max-w-md flex-col items-start gap-3 ${BANNER_WARN_CLASS}`)}><p>${escape_html(gateMessage())}</p> `);
+			if (actionLabel() != null) {
+				$$renderer.push("<!--[0-->");
+				PayoutCtaLink($$renderer, { label: actionLabel() });
+			} else $$renderer.push("<!--[-1-->");
+			$$renderer.push(`<!--]--></div>`);
+		} else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]-->`);
 	});
 }
@@ -26,6 +32,9 @@ function _page($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		authedResultSubmitApi();
 		const connectApi = authedConnectApi();
+		function recordHolds(response) {
+			response == null || Object.fromEntries(response.holds.map((hold) => [hold.raceEntryId, hold.kind]));
+		}
 		head("1d9mn6f", $$renderer, ($$renderer) => {
 			$$renderer.title(($$renderer) => {
 				$$renderer.push(`<title>My race entries</title>`);
@@ -35,11 +44,21 @@ function _page($$renderer, $$props) {
 			session,
 			goto,
 			children: ($$renderer) => {
-				$$renderer.push(`<main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink"><header class="flex flex-col gap-1"><p class="text-sm"><a class="underline" href="/">Home</a></p> <p${attr_class(clsx(EYEBROW_DARK_CLASS))}>Your account</p> <h1${attr_class(clsx(PAGE_TITLE_CLASS))}>My race entries</h1> `);
-				PayoutHoldsList($$renderer, { api: connectApi });
-				$$renderer.push(`<!----></header> `);
+				$$renderer.push(`<div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">`);
+				PageHeader($$renderer, {
+					eyebrow: "Your account",
+					title: "My race entries",
+					children: ($$renderer) => {
+						PayoutHoldsList($$renderer, {
+							api: connectApi,
+							onloaded: recordHolds
+						});
+					},
+					$$slots: { default: true }
+				});
+				$$renderer.push(`<!----> `);
 				$$renderer.push(`<!--[1--><p role="status" class="text-sm text-ink-soft">Loading your entries...</p>`);
-				$$renderer.push(`<!--]--></main>`);
+				$$renderer.push(`<!--]--></div>`);
 			},
 			$$slots: { default: true }
 		});

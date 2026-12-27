@@ -1,14 +1,15 @@
-import { a as ensure_array_like, d as attr, f as clsx, i as derived, m as escape_html, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { a as ensure_array_like, d as attr, f as clsx, h as escape_html, i as derived, o as head, t as attr_class } from "../../../../chunks/server2.js";
 import { t as session } from "../../../../chunks/session.svelte.js";
 import { n as goto } from "../../../../chunks/navigation.js";
+import { T as PRIMARY_BUTTON_CLASS, a as BADGE_WARN_CLASS, i as BADGE_SUCCESS_CLASS, n as BADGE_DANGER_CLASS, r as BADGE_NEUTRAL_CLASS, t as BADGE_BASE_CLASS, v as INPUT_CLASS, y as LABEL_CLASS } from "../../../../chunks/ui-classes.js";
+import "../../../../chunks/auth-classes.js";
 import { t as createAuthedFetch } from "../../../../chunks/authed-fetch.js";
 import { n as sendJson } from "../../../../chunks/api-result.js";
 import { t as authedConnectApi } from "../../../../chunks/authed-connect-api.js";
-import { a as BADGE_WARN_CLASS, f as INPUT_CLASS, g as PRIMARY_BUTTON_CLASS, h as PAGE_TITLE_CLASS, i as BADGE_SUCCESS_CLASS, n as BADGE_DANGER_CLASS, p as LABEL_CLASS, r as BADGE_NEUTRAL_CLASS, t as BADGE_BASE_CLASS, u as EYEBROW_DARK_CLASS } from "../../../../chunks/ui-classes.js";
 import { t as PayoutGateBanner } from "../../../../chunks/PayoutGateBanner.js";
-import "../../../../chunks/auth-classes.js";
-import { t as AuthGate } from "../../../../chunks/AuthGate.js";
 import { t as formatRaceDate } from "../../../../chunks/format-race-date.js";
+import { t as AuthGate } from "../../../../chunks/AuthGate.js";
+import { t as PageHeader } from "../../../../chunks/PageHeader.js";
 import { t as BODY_ZONE_LABELS } from "../../../../chunks/body-zone-labels.js";
 //#region src/lib/proofs/proof-api.ts
 function jsonPost(body) {
@@ -228,12 +229,20 @@ function _page($$renderer, $$props) {
 			session,
 			goto,
 			children: ($$renderer) => {
-				$$renderer.push(`<main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink"><header class="flex flex-col gap-1"><p class="text-sm"><a class="underline" href="/">Home</a></p> <p${attr_class(clsx(EYEBROW_DARK_CLASS))}>Your account</p> <h1${attr_class(clsx(PAGE_TITLE_CLASS))}>Sponsorship proof</h1> `);
-				PayoutGateBanner($$renderer, {
-					api: connectApi,
-					context: "proofs"
+				$$renderer.push(`<div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">`);
+				PageHeader($$renderer, {
+					eyebrow: "Your account",
+					title: "Sponsorship proof",
+					subtitle: "Upload a photo or video showing the sponsor on your body at the race.",
+					children: ($$renderer) => {
+						PayoutGateBanner($$renderer, {
+							api: connectApi,
+							context: "proofs"
+						});
+					},
+					$$slots: { default: true }
 				});
-				$$renderer.push(`<!----> <p class="max-w-md text-sm text-ink-soft">Upload a photo or video showing the sponsor on your body at the race.</p></header> `);
+				$$renderer.push(`<!----> `);
 				if (loadError != null) $$renderer.push(`<!--[0--><p role="alert" class="text-sm text-danger">${escape_html(loadError)}</p>`);
 				else if (items == null) $$renderer.push(`<!--[1--><p role="status" class="text-sm text-ink-soft">Loading your sponsorships...</p>`);
 				else {
@@ -244,7 +253,7 @@ function _page($$renderer, $$props) {
 						onChanged: () => void loadProofs()
 					});
 				}
-				$$renderer.push(`<!--]--></main>`);
+				$$renderer.push(`<!--]--></div>`);
 			},
 			$$slots: { default: true }
 		});

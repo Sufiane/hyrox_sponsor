@@ -1,4 +1,21 @@
-import { c as stringify, d as attr, i as derived, m as escape_html, n as attr_style, t as attr_class } from "./server2.js";
+import { c as stringify, d as attr, h as escape_html, i as derived, n as attr_style, t as attr_class } from "./server2.js";
+import { t as COUNTRY_CODES } from "./country.js";
+//#region src/lib/account-profile/country-options.ts
+var NAMES = new Intl.DisplayNames(["en"], { type: "region" });
+function countryName(code) {
+	try {
+		return NAMES.of(code) ?? code;
+	} catch {
+		return code;
+	}
+}
+function countryOptions() {
+	return COUNTRY_CODES.map((code) => ({
+		code,
+		name: countryName(code)
+	})).sort((left, right) => left.name.localeCompare(right.name, "en"));
+}
+//#endregion
 //#region src/lib/trust/trust-labels.ts
 var FACTOR_LABELS = {
 	verified_entries: "Verified race entries",
@@ -61,6 +78,6 @@ function TrustBadge($$renderer, $$props) {
 	});
 }
 //#endregion
-export { factorLabel as n, signedPoints as r, TrustBadge as t };
+export { countryName as a, signedPoints as i, bandLabel as n, countryOptions as o, factorLabel as r, TrustBadge as t };
 
 //# sourceMappingURL=TrustBadge.js.map

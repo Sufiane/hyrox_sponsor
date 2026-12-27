@@ -1,8 +1,8 @@
-import { c as stringify, d as attr, f as clsx, i as derived, m as escape_html, t as attr_class } from "../../../chunks/server2.js";
+import { c as stringify, d as attr, f as clsx, h as escape_html, i as derived, t as attr_class } from "../../../chunks/server2.js";
 import { t as session } from "../../../chunks/session.svelte.js";
-import { t as page } from "../../../chunks/state.js";
 import "../../../chunks/navigation.js";
-import { c as ERROR_CLASS, d as HERO_CLASS, f as INPUT_CLASS, g as PRIMARY_BUTTON_CLASS, l as EYEBROW_CLASS, m as LINK_CLASS, p as LABEL_CLASS } from "../../../chunks/ui-classes.js";
+import { n as page } from "../../../chunks/state.js";
+import { T as PRIMARY_BUTTON_CLASS, b as LINK_CLASS, d as ERROR_CLASS, f as EYEBROW_CLASS, g as HERO_CLASS, v as INPUT_CLASS, y as LABEL_CLASS } from "../../../chunks/ui-classes.js";
 import "../../../chunks/auth-classes.js";
 import { t as safeNext } from "../../../chunks/safe-next.js";
 //#region src/lib/auth/LoginForm.svelte
@@ -35,9 +35,9 @@ function LoginForm($$renderer, $$props) {
 function _page($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		const next = derived(() => safeNext(page.url.searchParams.get("next")));
-		$$renderer.push(`<main class="mx-auto flex max-w-sm flex-col gap-6 p-6 text-ink"><header${attr_class(`${stringify(HERO_CLASS)} flex flex-col gap-2`)}><p${attr_class(clsx(EYEBROW_CLASS))}>Hyrox Sponsor</p> <h1 class="text-xl font-black tracking-tight uppercase">Sign in</h1></header> `);
+		$$renderer.push(`<div class="mx-auto flex max-w-sm flex-col gap-6 p-6 text-ink"><header${attr_class(`${stringify(HERO_CLASS)} flex flex-col gap-2`)}><p${attr_class(clsx(EYEBROW_CLASS))}>Hyrox Sponsor</p> <h1 class="text-xl font-black tracking-tight uppercase">Sign in</h1></header> `);
 		LoginForm($$renderer, { session });
-		$$renderer.push(`<!----> <p class="text-sm text-ink-soft">No account? <a${attr_class(clsx(LINK_CLASS))}${attr("href", `/signup?next=${encodeURIComponent(next())}`)}>Create one</a></p></main>`);
+		$$renderer.push(`<!----> <p class="text-sm text-ink-soft">No account? <a${attr_class(clsx(LINK_CLASS))}${attr("href", `/signup?next=${encodeURIComponent(next())}`)}>Create one</a></p></div>`);
 	});
 }
 //#endregion

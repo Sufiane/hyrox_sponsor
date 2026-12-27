@@ -1,14 +1,21 @@
-import { i as derived, m as escape_html, t as attr_class } from "./server2.js";
+import { h as escape_html, i as derived, t as attr_class } from "./server2.js";
 import "./index-server.js";
-import { o as BANNER_WARN_CLASS } from "./ui-classes.js";
-import "./payout-gate-copy.js";
+import { c as BANNER_WARN_CLASS } from "./ui-classes.js";
+import { t as PayoutCtaLink } from "./PayoutCtaLink.js";
 //#region src/lib/connect/PayoutGateBanner.svelte
 function PayoutGateBanner($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		let { api, context } = $$props;
 		const message = derived(() => null);
-		if (message() != null) $$renderer.push(`<!--[0--><p role="status"${attr_class(`max-w-md ${BANNER_WARN_CLASS}`)}>${escape_html(message())} <a class="font-medium underline" href="/account/payouts">Go to payouts</a></p>`);
-		else $$renderer.push("<!--[-1-->");
+		const actionLabel = derived(() => null);
+		if (message() != null) {
+			$$renderer.push(`<!--[0--><div role="status"${attr_class(`flex max-w-md flex-col items-start gap-3 ${BANNER_WARN_CLASS}`)}><p>${escape_html(message())}</p> `);
+			if (actionLabel() != null) {
+				$$renderer.push("<!--[0-->");
+				PayoutCtaLink($$renderer, { label: actionLabel() });
+			} else $$renderer.push("<!--[-1-->");
+			$$renderer.push(`<!--]--></div>`);
+		} else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]-->`);
 	});
 }
