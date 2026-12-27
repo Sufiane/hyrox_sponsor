@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConflictError, NotFoundError } from '../common/domain-error';
+import { ConflictError, ForbiddenError, NotFoundError } from '../common/domain-error';
 import type { DocumentKey } from '../common/document-key';
 import type { AthleteId, RaceEntryId, RaceId } from '../common/ids';
 import { VERIFICATION_STATUS, type VerificationStatus } from '../common/verification-status';
@@ -31,6 +31,12 @@ export type VerificationStatusView = {
   reviewedAt: Date | null;
 };
 
+export type LogRaceParams = {
+  currentAthleteId: AthleteId;
+  targetAthleteId: AthleteId;
+  input: LogRaceInput;
+};
+
 export type AwaitingReviewItem = AwaitingReviewRecord;
 
 export type DocumentAccess = { url: string; expiresAt: Date; documentKey: DocumentKey };
@@ -47,8 +53,14 @@ export class RaceEntryService {
     private readonly reviewVerificationUsecase: ReviewVerificationUsecase,
   ) {}
 
-  logRace(athleteId: AthleteId, input: LogRaceInput): Promise<LogRaceResult> {
-    return this.logRaceUsecase.execute(athleteId, input);
+  async logRace(params: LogRaceParams): Promise<LogRaceResult> {
+    if (params.currentAthleteId !== params.targetAthleteId) {
+      this.logger.warn(`Athlete ${params.currentAthleteId} tried to log a race for ${params.targetAthleteId}`);
+
+      throw new ForbiddenError('athlete_mismatch');
+    }
+
+    return this.logRaceUsecase.execute(params.targetAthleteId, params.input);
   }
 
   submitVerificationDocument(input: SubmitVerificationDocumentInput): Promise<SubmitVerificationDocumentResult> {
