@@ -5,7 +5,7 @@ import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { RaceEntryService } from './race-entry.service';
 import { RaceEntryDb } from './race-entry.db';
 import { LogRaceUsecase } from './usecases/log-race/log-race.usecase';
-import { ConflictError, NotFoundError } from '../common/domain-error';
+import { ConflictError, ForbiddenError, NotFoundError } from '../common/domain-error';
 import type { DocumentKey } from '../common/document-key';
 import type { AthleteId, RaceEntryId, RaceId, StaffId } from '../common/ids';
 import { DocumentStorage } from '../storage/document-storage';
@@ -85,16 +85,42 @@ describe('RaceEntryService', () => {
   });
 
   describe('logRace', () => {
-    describe('when called', () => {
-      const entry = { id: 'entry-1' };
-      const body = { name: 'Hyrox Chicago' } as LogRaceInput;
+    const entry = { id: 'entry-1' };
+    const body = { name: 'Hyrox Chicago' } as LogRaceInput;
+
+    describe('when the caller is a different athlete', () => {
+      const input = {
+        currentAthleteId: 'athlete-1' as AthleteId,
+        targetAthleteId: 'athlete-2' as AthleteId,
+        input: body,
+      };
+
+      it('throws athlete_mismatch and logs', async () => {
+        await expect(service.logRace(input)).rejects.toThrow(ForbiddenError);
+        await expect(service.logRace(input)).rejects.toThrow('athlete_mismatch');
+        expect(warn).toHaveBeenCalled();
+      });
+
+      it('does not call the usecase', async () => {
+        await service.logRace(input).catch(() => undefined);
+
+        expect(logRace.execute).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the caller is the same athlete', () => {
+      const input = {
+        currentAthleteId: 'athlete-1' as AthleteId,
+        targetAthleteId: 'athlete-1' as AthleteId,
+        input: body,
+      };
 
       beforeEach(() => {
         logRace.execute.mockResolvedValue(entry as never);
       });
 
       it('delegates to the usecase and returns its result', async () => {
-        const result = await service.logRace('athlete-1' as AthleteId, body);
+        const result = await service.logRace(input);
 
         expect(logRace.execute).toHaveBeenCalledWith('athlete-1', body);
         expect(result).toBe(entry);

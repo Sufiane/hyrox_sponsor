@@ -1,3 +1,4 @@
+import { UnauthorizedException } from '@nestjs/common';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { RaceEntryController } from './race-entry.controller';
 import { RaceEntryService } from './race-entry.service';
@@ -17,7 +18,8 @@ describe('RaceEntryController', () => {
 
   describe('logRace', () => {
     const entry = { id: 'entry-1' };
-    const params = { athleteId: 'athlete-1' as AthleteId } as AthleteParamsDto;
+    const currentAthleteId = 'athlete-1' as AthleteId;
+    const params = { athleteId: 'athlete-2' as AthleteId } as AthleteParamsDto;
     const body: LogRaceDto = {
       name: 'Hyrox Chicago',
       date: new Date('2026-11-14T15:00:00Z'),
@@ -26,32 +28,46 @@ describe('RaceEntryController', () => {
       division: 'SINGLE_OPEN_MEN',
     };
 
-    beforeEach(() => {
-      service.logRace.mockResolvedValue(entry as never);
-    });
-
-    it('maps the body to a plain input for the service', async () => {
-      await controller.logRace(params, body);
-
-      expect(service.logRace).toHaveBeenCalledWith('athlete-1', {
-        name: 'Hyrox Chicago',
-        date: new Date('2026-11-14T15:00:00Z'),
-        timezone: 'America/Chicago',
-        location: 'Chicago, IL',
-        division: 'SINGLE_OPEN_MEN',
+    describe('when the token carries no athlete id', () => {
+      it('throws invalid_token', async () => {
+        expect(() => controller.logRace(undefined, params, body)).toThrow(UnauthorizedException);
+        expect(() => controller.logRace(undefined, params, body)).toThrow('invalid_token');
+        expect(service.logRace).not.toHaveBeenCalled();
       });
     });
 
-    it('does not pass the DTO instance through', async () => {
-      await controller.logRace(params, body);
+    describe('when authenticated', () => {
+      beforeEach(() => {
+        service.logRace.mockResolvedValue(entry as never);
+      });
 
-      expect(service.logRace.mock.calls[0][1]).not.toBe(body);
-    });
+      it('passes both ids and the mapped body to the service', async () => {
+        await controller.logRace(currentAthleteId, params, body);
 
-    it('returns the service result', async () => {
-      const result = await controller.logRace(params, body);
+        expect(service.logRace).toHaveBeenCalledWith({
+          currentAthleteId: 'athlete-1',
+          targetAthleteId: 'athlete-2',
+          input: {
+            name: 'Hyrox Chicago',
+            date: new Date('2026-11-14T15:00:00Z'),
+            timezone: 'America/Chicago',
+            location: 'Chicago, IL',
+            division: 'SINGLE_OPEN_MEN',
+          },
+        });
+      });
 
-      expect(result).toBe(entry);
+      it('does not pass the DTO instance through', async () => {
+        await controller.logRace(currentAthleteId, params, body);
+
+        expect(service.logRace.mock.calls[0][0].input).not.toBe(body);
+      });
+
+      it('returns the service result', async () => {
+        const result = await controller.logRace(currentAthleteId, params, body);
+
+        expect(result).toBe(entry);
+      });
     });
   });
 });
