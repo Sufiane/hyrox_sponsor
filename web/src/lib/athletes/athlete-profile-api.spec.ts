@@ -115,6 +115,27 @@ describe('createAthleteProfileApi', () => {
           ],
         },
       ],
+      [
+        'a zone auctionId is a number',
+        {
+          ...PROFILE,
+          entries: [
+            {
+              ...PROFILE.entries[1],
+              zones: [...fixtureZones().slice(1), { zone: 'LEFT_PEC', state: 'held', auctionId: 5 }],
+            },
+          ],
+        },
+      ],
+      [
+        'a zone auctionId is missing',
+        {
+          ...PROFILE,
+          entries: [
+            { ...PROFILE.entries[1], zones: [...fixtureZones().slice(1), { zone: 'LEFT_PEC', state: 'held' }] },
+          ],
+        },
+      ],
       ['a result is malformed', { ...PROFILE, entries: [{ ...PROFILE.entries[0], result: { verified: true } }] }],
     ])('rejects it when %s', async (_name, body) => {
       fetchImpl.mockResolvedValue(jsonResponse(body));

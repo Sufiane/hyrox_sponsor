@@ -136,6 +136,57 @@ describe('SponsorCta', () => {
     });
   });
 
+  describe('when a zone is selected', () => {
+    describe('when the zone has an open auction', () => {
+      beforeEach(async () => {
+        const race = upcomingRace({
+          ...BERLIN,
+          zones: fixtureZones({ LEFT_PEC: 'held' }, { LEFT_PEC: 'auc 1' }),
+        });
+
+        render(SponsorCta, { displayName: 'Sam K.', upcoming: [race] });
+        await userEvent.click(screen.getByRole('button', { name: 'pick zone' }));
+      });
+
+      it('links the CTA to the auction', () => {
+        expect(screen.getByRole('link', { name: 'View auction for Left pec' })).toHaveAttribute(
+          'href',
+          '/auctions/auc%201',
+        );
+      });
+
+      it('drops the race CTA', () => {
+        expect(screen.queryByRole('link', { name: /See Hyrox Berlin/ })).not.toBeInTheDocument();
+      });
+    });
+
+    describe('when the zone is sponsored with an auction', () => {
+      it('offers the final price', async () => {
+        const race = upcomingRace({
+          ...BERLIN,
+          zones: fixtureZones({ LEFT_PEC: 'sponsored' }, { LEFT_PEC: 'auc_9' }),
+        });
+
+        render(SponsorCta, { displayName: 'Sam K.', upcoming: [race] });
+        await userEvent.click(screen.getByRole('button', { name: 'pick zone' }));
+
+        expect(screen.getByRole('link', { name: 'See final price for Left pec' })).toHaveAttribute(
+          'href',
+          '/auctions/auc_9',
+        );
+      });
+    });
+
+    describe('when the zone has no auction', () => {
+      it('keeps the race CTA', async () => {
+        render(SponsorCta, { displayName: 'Sam K.', upcoming: [BERLIN] });
+        await userEvent.click(screen.getByRole('button', { name: 'pick zone' }));
+
+        expect(screen.getByRole('link', { name: 'See Hyrox Berlin — next race' })).toBeInTheDocument();
+      });
+    });
+  });
+
   describe('when the selected race disappears from upcoming', () => {
     it('falls back to the earliest remaining race', async () => {
       const view = render(SponsorCta, { displayName: 'Sam K.', upcoming: [PARIS, BERLIN] });
