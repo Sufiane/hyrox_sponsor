@@ -54,7 +54,7 @@ describe('SiteHeader', () => {
     it('shows public links plus Log in and Sign up', () => {
       setup({ mode: 'anon' });
 
-      expect(linkNames()).toEqual(['Races', 'Athletes', 'Log in', 'Sign up']);
+      expect(linkNames()).toEqual(['Races', 'Auctions', 'Athletes', 'Log in', 'Sign up']);
       expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login');
       expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/signup');
     });
@@ -77,7 +77,16 @@ describe('SiteHeader', () => {
     it('shows public links and the account sections', () => {
       setup({ mode: 'athlete' });
 
-      expect(linkNames()).toEqual(['Races', 'Athletes', 'My entries', 'Payouts', 'Proofs', 'Floor prices', 'Profile']);
+      expect(linkNames()).toEqual([
+        'Races',
+        'Auctions',
+        'Athletes',
+        'My entries',
+        'Payouts',
+        'Proofs',
+        'Floor prices',
+        'Profile',
+      ]);
       expect(screen.getByRole('link', { name: 'My entries' })).toHaveAttribute('href', '/account/entries');
       expect(screen.getByRole('link', { name: 'Payouts' })).toHaveAttribute('href', '/account/payouts');
       expect(screen.getByRole('link', { name: 'Proofs' })).toHaveAttribute('href', '/account/proofs');

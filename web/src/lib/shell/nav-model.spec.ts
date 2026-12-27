@@ -45,12 +45,13 @@ describe('navGroups', () => {
   }
 
   it('gives anonymous visitors public links plus login and signup', () => {
-    expect(hrefs('anon')).toEqual(['/results', '/athletes', '/login', '/signup']);
+    expect(hrefs('anon')).toEqual(['/results', '/auctions', '/athletes', '/login', '/signup']);
   });
 
   it('gives athletes public links plus the account sections', () => {
     expect(hrefs('athlete')).toEqual([
       '/results',
+      '/auctions',
       '/athletes',
       '/account/entries',
       '/account/payouts',
@@ -65,7 +66,7 @@ describe('navGroups', () => {
   });
 
   it('gives pending sessions only public links', () => {
-    expect(hrefs('pending')).toEqual(['/results', '/athletes']);
+    expect(hrefs('pending')).toEqual(['/results', '/auctions', '/athletes']);
   });
 
   it('gives the minimal bar no links', () => {
@@ -99,6 +100,10 @@ describe('isActive', () => {
 
   it('matches extra prefixes', () => {
     expect(isActive('/results/submit/e1', entries)).toBe(true);
+  });
+
+  it('matches auction detail paths for the auctions link', () => {
+    expect(isActive('/auctions/abc', { href: '/auctions', label: 'Auctions' })).toBe(true);
   });
 
   it('does not match unrelated paths', () => {
