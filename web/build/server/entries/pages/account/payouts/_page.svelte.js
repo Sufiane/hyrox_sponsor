@@ -1,11 +1,12 @@
-import { a as ensure_array_like, f as clsx, i as derived, m as escape_html, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { a as ensure_array_like, h as escape_html, i as derived, o as head } from "../../../../chunks/server2.js";
 import "../../../../chunks/index-server.js";
 import { t as session } from "../../../../chunks/session.svelte.js";
-import { t as page } from "../../../../chunks/state.js";
 import { n as goto, r as replaceState } from "../../../../chunks/navigation.js";
+import { n as page } from "../../../../chunks/state.js";
+import "../../../../chunks/ui-classes.js";
 import { t as authedConnectApi } from "../../../../chunks/authed-connect-api.js";
-import { h as PAGE_TITLE_CLASS, u as EYEBROW_DARK_CLASS } from "../../../../chunks/ui-classes.js";
 import { t as AuthGate } from "../../../../chunks/AuthGate.js";
+import { t as PageHeader } from "../../../../chunks/PageHeader.js";
 //#region src/lib/connect/connect-errors.ts
 var MESSAGES = {
 	athlete_banned: "This account is suspended.",
@@ -35,7 +36,7 @@ function PayoutsPanel($$renderer, $$props) {
 		derived(() => confirming);
 		$$renderer.push(`<section class="flex flex-col gap-4" aria-labelledby="payouts-heading"><h2 id="payouts-heading" class="text-base font-medium">Payout account</h2> `);
 		$$renderer.push("<!--[-1-->");
-		$$renderer.push(`<!--]--> <p role="status" aria-live="polite" class="min-h-5 text-sm text-ink-soft">`);
+		$$renderer.push(`<!--]--> <p role="status" aria-live="polite" class="text-sm text-ink-soft empty:sr-only">`);
 		$$renderer.push(`<!--[3-->Loading payout status...`);
 		$$renderer.push(`<!--]--></p> `);
 		if (dueLabels().length > 0) {
@@ -77,8 +78,13 @@ function _page($$renderer, $$props) {
 			session,
 			goto,
 			children: ($$renderer) => {
-				$$renderer.push(`<main class="mx-auto flex max-w-md flex-col gap-6 p-6 text-ink"><header class="flex flex-col gap-1"><p class="text-sm"><a class="underline" href="/">Home</a></p> <p${attr_class(clsx(EYEBROW_DARK_CLASS))}>Your account</p> <h1${attr_class(clsx(PAGE_TITLE_CLASS))}>Payouts</h1> <p class="text-sm text-ink-soft">Connect a payout account with Stripe so you can be paid for sponsorships. Your auctions open only after payouts
-        are set up.</p></header> `);
+				$$renderer.push(`<div class="mx-auto flex max-w-md flex-col gap-6 p-6 text-ink">`);
+				PageHeader($$renderer, {
+					eyebrow: "Your account",
+					title: "Payouts",
+					subtitle: "Connect a payout account with Stripe so you can be paid for sponsorships. Your auctions open only after payouts are set up."
+				});
+				$$renderer.push(`<!----> `);
 				PayoutsPanel($$renderer, {
 					api,
 					redirect,
@@ -87,7 +93,7 @@ function _page($$renderer, $$props) {
 					returned: page.url.searchParams.get("return") === "1",
 					refreshed: page.url.searchParams.get("refresh") === "1"
 				});
-				$$renderer.push(`<!----></main>`);
+				$$renderer.push(`<!----></div>`);
 			},
 			$$slots: { default: true }
 		});

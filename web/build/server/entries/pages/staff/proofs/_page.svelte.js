@@ -1,11 +1,13 @@
-import { a as ensure_array_like, d as attr, f as clsx, i as derived, m as escape_html, o as head, t as attr_class } from "../../../../chunks/server2.js";
-import { t as staffSession } from "../../../../chunks/staff-session.svelte.js";
+import { a as ensure_array_like, d as attr, f as clsx, h as escape_html, i as derived, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import "../../../../chunks/index-server.js";
 import { n as goto } from "../../../../chunks/navigation.js";
+import { t as staffSession } from "../../../../chunks/staff-session.svelte.js";
+import { D as SECONDARY_BUTTON_CLASS, T as PRIMARY_BUTTON_CLASS, d as ERROR_CLASS, v as INPUT_CLASS, y as LABEL_CLASS } from "../../../../chunks/ui-classes.js";
+import "../../../../chunks/auth-classes.js";
 import { t as createAuthedFetch } from "../../../../chunks/authed-fetch.js";
 import { n as sendJson, r as sendNoContent } from "../../../../chunks/api-result.js";
-import { c as ERROR_CLASS, f as INPUT_CLASS, g as PRIMARY_BUTTON_CLASS, h as PAGE_TITLE_CLASS, p as LABEL_CLASS, u as EYEBROW_DARK_CLASS, v as SECONDARY_BUTTON_CLASS } from "../../../../chunks/ui-classes.js";
-import "../../../../chunks/auth-classes.js";
 import { t as formatRaceDate } from "../../../../chunks/format-race-date.js";
+import { t as PageHeader } from "../../../../chunks/PageHeader.js";
 import { t as BODY_ZONE_LABELS } from "../../../../chunks/body-zone-labels.js";
 import { t as StaffAuthGate } from "../../../../chunks/StaffAuthGate.js";
 //#region src/lib/staff/staff-proof-errors.ts
@@ -184,7 +186,13 @@ function _page($$renderer, $$props) {
 			session: staffSession,
 			goto,
 			children: ($$renderer) => {
-				$$renderer.push(`<main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink"><header class="flex flex-wrap items-start justify-between gap-2"><div class="flex flex-col gap-1"><p${attr_class(clsx(EYEBROW_DARK_CLASS))}>Staff</p> <h1${attr_class(clsx(PAGE_TITLE_CLASS))}>Proof review queue</h1> <p class="max-w-md text-sm text-ink-soft">Sponsorship proofs awaiting review, oldest first.</p> <a class="text-sm text-ink underline" href="/staff/blocked-payouts">Blocked payouts</a></div> <button type="button"${attr_class(clsx(SECONDARY_BUTTON_CLASS))}>Log out</button></header> `);
+				$$renderer.push(`<div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">`);
+				PageHeader($$renderer, {
+					eyebrow: "Staff",
+					title: "Proof review queue",
+					subtitle: "Sponsorship proofs awaiting review, oldest first."
+				});
+				$$renderer.push(`<!----> `);
 				if (loadError != null) $$renderer.push(`<!--[0--><p role="alert" class="text-sm text-danger">${escape_html(loadError)}</p> <button type="button"${attr_class(clsx(SECONDARY_BUTTON_CLASS))}>Retry</button>`);
 				else if (loadStatus === "loading") $$renderer.push(`<!--[1--><p role="status" class="text-sm text-ink-soft">Loading staff proof queue...</p>`);
 				else if (items != null) {
@@ -221,7 +229,7 @@ function _page($$renderer, $$props) {
 					} else $$renderer.push("<!--[-1-->");
 					$$renderer.push(`<!--]-->`);
 				} else $$renderer.push("<!--[-1-->");
-				$$renderer.push(`<!--]--></main>`);
+				$$renderer.push(`<!--]--></div>`);
 			},
 			$$slots: { default: true }
 		});

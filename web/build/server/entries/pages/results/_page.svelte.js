@@ -1,6 +1,6 @@
-import { a as ensure_array_like, c as stringify, d as attr, f as clsx, m as escape_html, o as head, t as attr_class } from "../../../chunks/server2.js";
-import { d as HERO_CLASS, l as EYEBROW_CLASS, m as LINK_CLASS } from "../../../chunks/ui-classes.js";
+import { a as ensure_array_like, d as attr, h as escape_html, o as head } from "../../../chunks/server2.js";
 import { t as formatRaceDate } from "../../../chunks/format-race-date.js";
+import { t as PageHeader } from "../../../chunks/PageHeader.js";
 //#region src/lib/results/RaceList.svelte
 function RaceList($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
@@ -32,12 +32,19 @@ function _page($$renderer, $$props) {
 				$$renderer.push(`<title>Race results</title>`);
 			});
 		});
-		$$renderer.push(`<main class="mx-auto flex max-w-3xl flex-col gap-6 p-6 text-ink"><p class="text-sm"><a${attr_class(clsx(LINK_CLASS))} href="/">Home</a></p> <header${attr_class(`${stringify(HERO_CLASS)} flex flex-col gap-2`)}><p${attr_class(clsx(EYEBROW_CLASS))}>Hyrox Sponsor</p> <h1 class="text-2xl font-black tracking-tight uppercase">Race results</h1> <p class="text-sm text-white/80">Finish times are reported by athletes. Only times confirmed by staff are ranked.</p></header> `);
+		$$renderer.push(`<div class="mx-auto flex max-w-3xl flex-col gap-6 p-6 text-ink">`);
+		PageHeader($$renderer, {
+			variant: "hero",
+			eyebrow: "Hyrox Sponsor",
+			title: "Race results",
+			subtitle: "Finish times are reported by athletes. Only times confirmed by staff are ranked."
+		});
+		$$renderer.push(`<!----> `);
 		RaceList($$renderer, {
 			races: data.races,
 			nextCursor: data.nextCursor
 		});
-		$$renderer.push(`<!----></main>`);
+		$$renderer.push(`<!----></div>`);
 	});
 }
 //#endregion

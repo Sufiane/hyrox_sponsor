@@ -1,12 +1,13 @@
-import { a as ensure_array_like, d as attr, f as clsx, m as escape_html, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { a as ensure_array_like, d as attr, f as clsx, h as escape_html, o as head, t as attr_class } from "../../../../chunks/server2.js";
 import "../../../../chunks/index-server.js";
-import { t as staffSession } from "../../../../chunks/staff-session.svelte.js";
 import { n as goto } from "../../../../chunks/navigation.js";
+import { t as staffSession } from "../../../../chunks/staff-session.svelte.js";
+import { D as SECONDARY_BUTTON_CLASS, T as PRIMARY_BUTTON_CLASS } from "../../../../chunks/ui-classes.js";
+import "../../../../chunks/auth-classes.js";
 import { t as createAuthedFetch } from "../../../../chunks/authed-fetch.js";
 import { n as sendJson, r as sendNoContent } from "../../../../chunks/api-result.js";
-import { g as PRIMARY_BUTTON_CLASS, h as PAGE_TITLE_CLASS, u as EYEBROW_DARK_CLASS, v as SECONDARY_BUTTON_CLASS } from "../../../../chunks/ui-classes.js";
-import "../../../../chunks/auth-classes.js";
 import { t as formatRaceDate } from "../../../../chunks/format-race-date.js";
+import { t as PageHeader } from "../../../../chunks/PageHeader.js";
 import { t as StaffAuthGate } from "../../../../chunks/StaffAuthGate.js";
 //#region src/lib/staff/staff-blocked-payout-api.ts
 function createStaffBlockedPayoutApi(baseUrl, authedFetch) {
@@ -131,7 +132,13 @@ function _page($$renderer, $$props) {
 			session: staffSession,
 			goto,
 			children: ($$renderer) => {
-				$$renderer.push(`<main class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink"><header class="flex flex-wrap items-start justify-between gap-2"><div class="flex flex-col gap-1"><p${attr_class(clsx(EYEBROW_DARK_CLASS))}>Staff</p> <h1${attr_class(clsx(PAGE_TITLE_CLASS))}>Blocked payouts</h1> <p class="max-w-md text-sm text-ink-soft">Approved sponsorships that cannot be paid out yet, oldest first.</p> <a class="text-sm text-ink underline" href="/staff/proofs">Proof review queue</a></div> <button type="button"${attr_class(clsx(SECONDARY_BUTTON_CLASS))}>Log out</button></header> `);
+				$$renderer.push(`<div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">`);
+				PageHeader($$renderer, {
+					eyebrow: "Staff",
+					title: "Blocked payouts",
+					subtitle: "Approved sponsorships that cannot be paid out yet, oldest first."
+				});
+				$$renderer.push(`<!----> `);
 				if (loadError != null) $$renderer.push(`<!--[0--><p role="alert" class="text-sm text-danger">${escape_html(loadError)}</p> <button type="button"${attr_class(clsx(SECONDARY_BUTTON_CLASS))}>Retry</button>`);
 				else if (loadStatus === "loading") $$renderer.push(`<!--[1--><p role="status" class="text-sm text-ink-soft">Loading blocked payouts...</p>`);
 				else if (items != null) {
@@ -143,7 +150,7 @@ function _page($$renderer, $$props) {
 						onChanged: () => void loadList()
 					});
 				} else $$renderer.push("<!--[-1-->");
-				$$renderer.push(`<!--]--></main>`);
+				$$renderer.push(`<!--]--></div>`);
 			},
 			$$slots: { default: true }
 		});

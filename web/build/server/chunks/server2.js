@@ -48,6 +48,10 @@ Array.from;
 Array.prototype;
 var has_own_property = Object.prototype.hasOwnProperty;
 var noop = () => {};
+/** @param {Function} fn */
+function run(fn) {
+	return fn();
+}
 /**
 * TODO replace with Promise.withResolvers once supported widely enough
 * @template [T=void]
@@ -1426,6 +1430,6 @@ function derived(fn) {
 	};
 }
 //#endregion
-export { ensure_array_like as a, stringify as c, attr as d, clsx as f, derived as i, getContext as l, escape_html as m, attr_style as n, head as o, noop as p, bind_props as r, render as s, attr_class as t, ssr_context as u };
+export { ensure_array_like as a, stringify as c, attr as d, clsx as f, escape_html as h, derived as i, getContext as l, run as m, attr_style as n, head as o, noop as p, bind_props as r, render as s, attr_class as t, ssr_context as u };
 
 //# sourceMappingURL=server2.js.map

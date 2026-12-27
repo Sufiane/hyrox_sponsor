@@ -279,6 +279,29 @@ describe('auction detail page', () => {
       });
     });
 
+    describe('when the guest switches to another email', () => {
+      beforeEach(async () => {
+        seedSavedCard();
+        sessionStorage.setItem(
+          'own-bid:auc_1',
+          JSON.stringify({ amountCents: 12_000, placedAt: '2999-01-01T11:00:00.000Z' }),
+        );
+        sessionStorage.setItem('own-bid-index', JSON.stringify(['auc_1']));
+        render(AuctionPage, { data: detailFixture() });
+        await flush();
+        await userEvent
+          .setup({ advanceTimers: vi.advanceTimersByTime })
+          .click(screen.getByRole('button', { name: 'Not you? Use another email' }));
+        await flush();
+      });
+
+      it('drops the previous bidder standing and own-bid marker', () => {
+        expect(screen.queryByText('You')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('status')[0]).toHaveTextContent('Bidding is open.');
+        expect(sessionStorage.getItem('own-bid:auc_1')).toBeNull();
+      });
+    });
+
     describe('when the guest places a bid', () => {
       beforeEach(async () => {
         seedSavedCard();
@@ -318,6 +341,18 @@ describe('auction detail page', () => {
       it('triggers an immediate poll', () => {
         expect(getMock).toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('when navigating to another auction', () => {
+    it('does not announce a close time change', async () => {
+      const view = render(AuctionPage, { data: detailFixture() });
+      await flush();
+      getMock.mockImplementation(async () => nowDetail({ id: 'auc_2', closeAt: '2999-01-05T12:00:00.000Z' }));
+      await view.rerender({ data: detailFixture({ id: 'auc_2', closeAt: '2999-01-05T12:00:00.000Z' }) });
+      await flush();
+
+      expect(screen.queryByText('Closing time updated')).not.toBeInTheDocument();
     });
   });
 

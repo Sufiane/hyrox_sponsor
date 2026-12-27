@@ -1,8 +1,10 @@
-
+import * as server from '../entries/pages/auctions/_page.server.ts.js';
 
 export const index = 11;
 let component_cache;
-export const component = async () => component_cache ??= (await import('../entries/pages/dev/body-zones/_page.svelte.js')).default;
-export const imports = ["_app/immutable/nodes/11.BuSVXJSN.js","_app/immutable/chunks/CMtocR6k.js","_app/immutable/chunks/DYrviY11.js","_app/immutable/entry/payload.DSmR2FwN.js","_app/immutable/chunks/BU50v39w.js","_app/immutable/chunks/CRSRItX6.js","_app/immutable/chunks/BaNbYf_w.js","_app/immutable/chunks/DQfWXtKo.js","_app/immutable/chunks/8tN3--bh.js"];
+export const component = async () => component_cache ??= (await import('../entries/pages/auctions/_page.svelte.js')).default;
+export { server };
+export const server_id = "src/routes/auctions/+page.server.ts";
+export const imports = ["_app/immutable/nodes/11.BZvQBvLz.js","_app/immutable/chunks/Busi6G1T.js","_app/immutable/chunks/BhydReTo.js","_app/immutable/chunks/4EWoqrIr.js","_app/immutable/chunks/CWQX3Q-j.js","_app/immutable/chunks/C12oCEEH.js","_app/immutable/chunks/tDAd1vIX.js","_app/immutable/chunks/DQfWXtKo.js","_app/immutable/chunks/B9qcXb9e.js"];
 export const stylesheets = [];
 export const fonts = [];

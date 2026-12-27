@@ -255,6 +255,29 @@ describe('createAuctionPoller', () => {
     });
   });
 
+  describe('when pollNow is called while a request is in flight', () => {
+    it('queues exactly one follow-up fetch after it settles', async () => {
+      let release: () => void = () => undefined;
+
+      get.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = (): void => resolve(ok({ serverNow: new Date(Date.now()).toISOString() }));
+          }),
+      );
+      poller.start();
+      void poller.pollNow();
+      void poller.pollNow();
+
+      expect(get).toHaveBeenCalledTimes(1);
+
+      release();
+      await advance(0);
+
+      expect(get).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('when stopped', () => {
     it('cancels the schedule', async () => {
       poller.start();

@@ -1,37 +1,5 @@
 import { t as error } from "./exports.js";
-import { n as sendJson } from "./api-result.js";
 import { t as MAX_RESULTS_OFFSET } from "./results-types.js";
-//#region src/lib/results/results-api.ts
-function createResultsApi(options) {
-	const fetchImpl = options.fetchImpl ?? fetch;
-	const get = (path) => sendJson(fetchImpl, `${options.baseUrl}${path}`, { method: "GET" });
-	return {
-		listRaces(cursor) {
-			const query = cursor == null ? "" : `?cursor=${encodeURIComponent(cursor)}`;
-			return get(`/public/races${query}`);
-		},
-		getRace(raceId) {
-			return get(`/public/races/${encodeURIComponent(raceId)}`);
-		},
-		listResults(raceId, params) {
-			const query = new URLSearchParams({
-				division: params.division,
-				limit: String(50),
-				offset: String((params.page - 1) * 50)
-			});
-			return get(`/public/races/${encodeURIComponent(raceId)}/results?${query}`);
-		}
-	};
-}
-//#endregion
-//#region src/lib/results/public-results-api.server.ts
-function publicResultsApi(fetchImpl) {
-	return createResultsApi({
-		baseUrl: "http://localhost:3000",
-		fetchImpl
-	});
-}
-//#endregion
 //#region src/lib/results/results-loaders.ts
 var MAX_PAGE = Math.floor(MAX_RESULTS_OFFSET / 50) + 1;
 var WHOLE_NUMBER = /^\d{1,6}$/;
@@ -78,6 +46,6 @@ async function loadRacePage(api, raceId, url) {
 	};
 }
 //#endregion
-export { loadRacePage as n, publicResultsApi as r, loadRaceList as t };
+export { loadRacePage as n, loadRaceList as t };
 
 //# sourceMappingURL=results-loaders.js.map

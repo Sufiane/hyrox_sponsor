@@ -30,6 +30,7 @@ describe('BidForm', () => {
   let memory: OwnBidMemory;
   let onplaced: Mock<(response: PlaceBidResponse) => void>;
   let onrefresh: Mock<() => void>;
+  let onreset: Mock<() => void>;
 
   function renderForm(
     options: { phase?: AuctionPhase; standing?: BidStanding; minNextBidCents?: number | null } = {},
@@ -54,6 +55,7 @@ describe('BidForm', () => {
       memory,
       onplaced,
       onrefresh,
+      onreset,
     });
   }
 
@@ -79,6 +81,7 @@ describe('BidForm', () => {
     memory = createOwnBidMemory(null);
     onplaced = vi.fn<(response: PlaceBidResponse) => void>();
     onrefresh = vi.fn<() => void>();
+    onreset = vi.fn<() => void>();
   });
 
   describe.each([
@@ -162,6 +165,11 @@ describe('BidForm', () => {
     describe('when the guest uses another email', () => {
       beforeEach(async () => {
         await userEvent.click(screen.getByRole('button', { name: 'Not you? Use another email' }));
+      });
+
+      it('forgets the own bids and tells the page', () => {
+        expect(memory.getBid('auc_1')).toBeNull();
+        expect(onreset).toHaveBeenCalledTimes(1);
       });
 
       it('clears the token and shows the card capture again', () => {
@@ -273,6 +281,35 @@ describe('BidForm', () => {
     });
   });
 
+  describe('when an error is shown', () => {
+    it('points the amount field at the error element', async () => {
+      readyCard();
+      renderForm();
+
+      expect(amountInput()).toHaveAttribute('aria-describedby', 'bid-hint');
+
+      await userEvent.clear(amountInput());
+      await userEvent.click(screen.getByRole('button', { name: 'Place bid' }));
+      await screen.findByRole('alert');
+
+      expect(amountInput()).toHaveAttribute('aria-describedby', 'bid-hint bid-error');
+      expect(screen.getByRole('alert')).toHaveAttribute('id', 'bid-error');
+    });
+  });
+
+  describe('when the bid succeeds and the form is replaced', () => {
+    it('moves focus to the status message', async () => {
+      readyCard();
+
+      const view = renderForm();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Place $126 bid' }));
+      await view.rerender({ standing: 'leading' } as never);
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
+    });
+  });
+
   describe('when the consent box is unchecked', () => {
     it('sends no tos version', async () => {
       readyCard();
@@ -351,6 +388,15 @@ describe('BidForm', () => {
     });
 
     describe('with needs_card', () => {
+      it('keeps the own bids', async () => {
+        memory.setBid('auc_1', { amountCents: 1, placedAt: 'x' });
+        await submitFailing('bidder_token_required', 401);
+        await screen.findByRole('alert');
+
+        expect(memory.getBid('auc_1')).not.toBeNull();
+        expect(onreset).not.toHaveBeenCalled();
+      });
+
       it('clears the token and goes back to the card step', async () => {
         await submitFailing('bidder_token_required', 401);
 

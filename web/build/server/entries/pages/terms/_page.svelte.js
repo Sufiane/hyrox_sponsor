@@ -1,5 +1,5 @@
-import { a as ensure_array_like, d as attr, f as clsx, m as escape_html, o as head, t as attr_class } from "../../../chunks/server2.js";
-import { g as PRIMARY_BUTTON_CLASS, o as BANNER_WARN_CLASS } from "../../../chunks/ui-classes.js";
+import { a as ensure_array_like, d as attr, f as clsx, h as escape_html, o as head, t as attr_class } from "../../../chunks/server2.js";
+import { T as PRIMARY_BUTTON_CLASS, c as BANNER_WARN_CLASS } from "../../../chunks/ui-classes.js";
 import "../../../chunks/auth-classes.js";
 //#region ../shared/src/tos-version.ts
 var TOS_VERSION = "2026-12-03-draft";
@@ -81,7 +81,7 @@ function _page($$renderer) {
 			$$renderer.push(`<title>${escape_html(TOS_TITLE)}</title>`);
 		});
 	});
-	$$renderer.push(`<main class="mx-auto flex max-w-2xl flex-col gap-8 p-6 pb-16"><header class="flex flex-col gap-3"><h1 class="text-2xl font-semibold text-ink">${escape_html(TOS_TITLE)}</h1> <p class="text-sm text-ink-soft">Version <span class="font-mono">${escape_html(TOS_VERSION)}</span></p> `);
+	$$renderer.push(`<div class="mx-auto flex max-w-2xl flex-col gap-8 p-6 pb-16"><header class="flex flex-col gap-3"><h1 class="text-2xl font-semibold text-ink">${escape_html(TOS_TITLE)}</h1> <p class="text-sm text-ink-soft">Version <span class="font-mono">${escape_html(TOS_VERSION)}</span></p> `);
 	$$renderer.push(`<!--[0--><p role="note"${attr_class(clsx(BANNER_WARN_CLASS))}>${escape_html(TOS_DRAFT_NOTICE)}</p>`);
 	$$renderer.push(`<!--]--></header> <nav aria-label="Contents" class="flex flex-col gap-2"><p class="text-sm font-medium text-ink">Contents</p> <ol class="list-decimal space-y-1 pl-5 text-sm text-ink-soft marker:text-ink-soft"><!--[-->`);
 	const each_array = ensure_array_like(TOS_SECTIONS);
@@ -101,7 +101,7 @@ function _page($$renderer) {
 		}
 		$$renderer.push(`<!--]--></section>`);
 	}
-	$$renderer.push(`<!--]--></div> <footer class="border-t border-line pt-6"><a${attr_class(`inline-block no-underline ${PRIMARY_BUTTON_CLASS}`)} href="/signup">Back to create account</a></footer></main>`);
+	$$renderer.push(`<!--]--></div> <footer class="border-t border-line pt-6"><a${attr_class(`inline-block no-underline ${PRIMARY_BUTTON_CLASS}`)} href="/signup">Back to create account</a></footer></div>`);
 }
 //#endregion
 export { _page as default };

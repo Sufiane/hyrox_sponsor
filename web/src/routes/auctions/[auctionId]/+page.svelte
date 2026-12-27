@@ -2,7 +2,7 @@
   import type { BodyZone } from '@hyrox-sponsor/shared/body-zone';
   import { BODY_ZONE_LABELS } from '@hyrox-sponsor/shared/body-zone-labels';
   import type { PublicAuctionDetailJson } from '@hyrox-sponsor/shared/public-auction';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { createBrowserBidderSession } from '../../../lib/bidder/bidder-session.ts';
   import { clockOffsetMs, remainingMs } from '../../../lib/auctions/auction-clock.ts';
   import { derivePhase } from '../../../lib/auctions/auction-phase.ts';
@@ -38,6 +38,8 @@
   let nowMs = $state(Date.now());
   let closeNotice = $state('');
   let previousCloseAt: string | null = null;
+  let previousAuctionId: string | null = null;
+  let bidPlacedAtMs: number | null = null;
   let poller: AuctionPoller | null = null;
   let browserReady = $state(false);
   let ownBid = $state<OwnBid | null>(null);
@@ -60,6 +62,7 @@
   });
 
   function handlePlaced(response: PlaceBidResponse): void {
+    bidPlacedAtMs = Date.now();
     ownBid = { amountCents: response.amountCents, placedAt: response.placedAt };
     live = {
       ...detail,
@@ -68,6 +71,10 @@
       minNextBidCents: response.minimumNextBidCents,
     };
     void poller?.pollNow();
+  }
+
+  function handleReset(): void {
+    ownBid = null;
   }
 
   function handleRefresh(): void {
@@ -85,8 +92,17 @@
   $effect(() => {
     const closeAt = detail.closeAt;
 
+    if (previousAuctionId !== data.id) {
+      previousAuctionId = data.id;
+      previousCloseAt = null;
+      closeNotice = '';
+    }
+
     if (previousCloseAt != null && previousCloseAt !== closeAt && detail.status === 'OPEN') {
-      closeNotice = 'Closing time updated';
+      closeNotice = '';
+      void tick().then(() => {
+        closeNotice = 'Closing time updated';
+      });
     }
 
     previousCloseAt = closeAt;
@@ -104,6 +120,10 @@
     const active = createAuctionPoller({
       get: () => api.get(auctionId),
       onUpdate: (next, meta) => {
+        if (bidPlacedAtMs != null && meta.receivedAtMs - meta.roundTripMs < bidPlacedAtMs) {
+          return;
+        }
+
         live = next;
         polledOffsetMs = clockOffsetMs(next.serverNow, meta.receivedAtMs, meta.roundTripMs);
         reconnecting = false;
@@ -206,6 +226,7 @@
           {memory}
           onplaced={handlePlaced}
           onrefresh={handleRefresh}
+          onreset={handleReset}
         />
       {:else}
         <section aria-labelledby="bid-heading" class="border-2 border-ink bg-surface p-4 shadow-hard">
