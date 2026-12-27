@@ -6,6 +6,7 @@
 
 <script lang="ts">
   import type { BodyZone } from '@hyrox-sponsor/shared/body-zone';
+  import { BODY_ZONE_LABELS } from '@hyrox-sponsor/shared/body-zone-labels';
   import BodyZoneSpotlight from '../body-zones/BodyZoneSpotlight.svelte';
   import { AVAILABLE_SPOTLIGHT_ZONES, spotlightZonesFromProfile } from '../body-zones/zone-data.ts';
   import { formatRaceDate } from '../results/format-race-date.ts';
@@ -38,14 +39,37 @@
     selectedZone = null;
   });
 
-  const ctaHref = $derived(
-    selectedRace == null
-      ? '/results'
-      : `/results/${encodeURIComponent(selectedRace.raceId)}?division=${encodeURIComponent(selectedRace.division)}`,
+  const selectedZoneEntry = $derived(
+    selectedZone == null ? null : (selectedRace?.zones.find((entry) => entry.zone === selectedZone) ?? null),
   );
-  const ctaLabel = $derived(
-    selectedRace == null ? 'Browse all races' : `See ${selectedRace.raceName}${isNextRace ? ' — next race' : ''}`,
-  );
+  const auctionId = $derived(selectedZoneEntry?.auctionId ?? null);
+
+  const ctaHref = $derived.by(() => {
+    if (auctionId != null) {
+      return `/auctions/${encodeURIComponent(auctionId)}`;
+    }
+
+    if (selectedRace == null) {
+      return '/results';
+    }
+
+    return `/results/${encodeURIComponent(selectedRace.raceId)}?division=${encodeURIComponent(selectedRace.division)}`;
+  });
+  const ctaLabel = $derived.by(() => {
+    if (auctionId != null && selectedZoneEntry != null) {
+      const zoneLabel = BODY_ZONE_LABELS[selectedZoneEntry.zone];
+
+      return selectedZoneEntry.state === 'sponsored'
+        ? `See final price for ${zoneLabel}`
+        : `View auction for ${zoneLabel}`;
+    }
+
+    if (selectedRace == null) {
+      return 'Browse all races';
+    }
+
+    return `See ${selectedRace.raceName}${isNextRace ? ' — next race' : ''}`;
+  });
 </script>
 
 <section aria-labelledby="sponsor-heading" class="bg-volt p-5 text-pitch sm:p-8">

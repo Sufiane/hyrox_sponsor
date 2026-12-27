@@ -16,6 +16,7 @@ export type ZoneState = (typeof ZONE_STATES)[number];
 export interface ProfileZone {
   zone: BodyZone;
   state: ZoneState;
+  auctionId: string | null;
 }
 
 export interface ProfileEntry {
@@ -63,7 +64,8 @@ function isZone(value: unknown): value is ProfileZone {
     typeof value.zone === 'string' &&
     (BODY_ZONES as readonly string[]).includes(value.zone) &&
     typeof value.state === 'string' &&
-    (ZONE_STATES as readonly string[]).includes(value.state)
+    (ZONE_STATES as readonly string[]).includes(value.state) &&
+    (value.auctionId === null || typeof value.auctionId === 'string')
   );
 }
 

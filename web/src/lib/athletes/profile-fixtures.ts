@@ -2,8 +2,15 @@ import { BODY_ZONES } from '@hyrox-sponsor/shared/body-zone';
 import type { BodyZone } from '@hyrox-sponsor/shared/body-zone';
 import type { AthleteProfile, ProfileEntry, ProfileZone, ZoneState } from './athlete-profile-api.ts';
 
-export function fixtureZones(overrides: Partial<Record<BodyZone, ZoneState>> = {}): ProfileZone[] {
-  return BODY_ZONES.map((zone) => ({ zone, state: overrides[zone] ?? 'available' }));
+export function fixtureZones(
+  overrides: Partial<Record<BodyZone, ZoneState>> = {},
+  auctionIds: Partial<Record<BodyZone, string>> = {},
+): ProfileZone[] {
+  return BODY_ZONES.map((zone) => ({
+    zone,
+    state: overrides[zone] ?? 'available',
+    auctionId: auctionIds[zone] ?? null,
+  }));
 }
 
 export function fixtureEntry(overrides: Partial<ProfileEntry> = {}): ProfileEntry {
