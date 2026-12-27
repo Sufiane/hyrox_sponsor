@@ -6,6 +6,7 @@
   import { RESULTS_PAGE_SIZE } from '../../../lib/results/results-types.ts';
   import Breadcrumbs from '../../../lib/shell/Breadcrumbs.svelte';
   import PageHeader from '../../../lib/shell/PageHeader.svelte';
+  import { LINK_CLASS } from '../../../lib/ui/ui-classes.ts';
 
   let { data } = $props();
 
@@ -32,6 +33,15 @@
     title={data.race.name}
     subtitle="{data.race.location} · {formatRaceDate(data.race.date, data.race.timezone)}"
   />
+
+  <p class="text-sm">
+    <a
+      class="inline-flex min-h-11 items-center {LINK_CLASS}"
+      href="/auctions?raceId={encodeURIComponent(data.race.id)}"
+    >
+      Sponsor zones in this race
+    </a>
+  </p>
 
   {#if data.results != null && data.division != null}
     {@const division = data.division}

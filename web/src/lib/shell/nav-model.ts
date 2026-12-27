@@ -13,6 +13,7 @@ export interface NavLink {
 
 const PUBLIC_LINKS: NavLink[] = [
   { href: '/results', label: 'Races', excludePrefixes: ['/results/submit'] },
+  { href: '/auctions', label: 'Auctions' },
   { href: '/athletes', label: 'Athletes' },
 ];
 
