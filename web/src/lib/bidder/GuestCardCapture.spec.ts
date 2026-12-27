@@ -37,15 +37,19 @@ describe('GuestCardCapture', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Save card' }));
   }
 
+  let onsaved: Mock<() => void>;
+
   function renderComponent(): ReturnType<typeof render> {
     return render(GuestCardCapture, {
       api: { createSetupIntent, reissueToken, requestRecovery, redeemRecovery },
       stripeLoader,
       tokenStore,
+      onsaved,
     });
   }
 
   beforeEach(() => {
+    onsaved = vi.fn<() => void>();
     createSetupIntent = vi.fn<BidderApi['createSetupIntent']>().mockResolvedValue({ ok: true, value: SETUP });
     reissueToken = vi.fn<BidderApi['reissueToken']>().mockResolvedValue({ ok: true, value: REISSUED });
     requestRecovery = vi
@@ -110,6 +114,47 @@ describe('GuestCardCapture', () => {
 
       await waitFor(() => expect(reissueToken).toHaveBeenCalledWith('seti_secret', 'a.b.c'));
       expect(tokenStore.set).toHaveBeenLastCalledWith('n.e.w', '2026-11-29T00:00:00.000Z');
+    });
+  });
+
+  describe('when the card is saved and the token exchanged', () => {
+    it('calls onsaved exactly once', async () => {
+      renderComponent();
+
+      await saveTheCard();
+      await screen.findByText('Card saved: visa ending 4242');
+
+      expect(onsaved).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('when the card is declined', () => {
+    it('does not call onsaved', async () => {
+      saveCard.mockResolvedValueOnce({ ok: false, message: 'Your card was declined.' });
+      renderComponent();
+
+      await saveTheCard();
+      await screen.findByRole('alert');
+
+      expect(onsaved).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the component unmounts before the token exchange finishes', () => {
+    it('does not call onsaved', async () => {
+      let release: (value: Awaited<ReturnType<BidderApi['reissueToken']>>) => void = () => undefined;
+
+      reissueToken.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
+
+      const view = renderComponent();
+
+      await saveTheCard();
+      await waitFor(() => expect(reissueToken).toHaveBeenCalled());
+      view.unmount();
+      release({ ok: true, value: REISSUED });
+      await Promise.resolve();
+
+      expect(onsaved).not.toHaveBeenCalled();
     });
   });
 
