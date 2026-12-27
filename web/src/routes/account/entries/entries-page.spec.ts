@@ -137,3 +137,59 @@ describe('entries page payout state', () => {
     });
   });
 });
+
+describe('entries page add race call to action', () => {
+  beforeEach(() => {
+    fetchConnectStatus.mockResolvedValue({ ok: true, value: { status: 'ACTIVE', requirementsDue: null } });
+    fetchPayoutHolds.mockResolvedValue({ ok: true, value: { payoutStatus: 'ACTIVE', holds: [] } });
+  });
+
+  describe('when the athlete has entries', () => {
+    it('shows one Add race link in the header', async () => {
+      listOwnEntries.mockResolvedValue({
+        ok: true,
+        value: {
+          items: [
+            {
+              raceEntryId: 'entry-1',
+              raceName: 'HYROX Marseille',
+              raceDate: '2026-11-01T08:00:00.000Z',
+              timezone: 'Europe/Paris',
+              division: 'SINGLE_OPEN_MEN',
+              bibVerificationStatus: 'PENDING',
+              resultStatus: null,
+            },
+          ],
+        },
+      });
+
+      render(EntriesPage);
+      await screen.findByRole('list', { name: 'Your race entries' });
+
+      expect(screen.getAllByRole('link', { name: 'Add race' })).toHaveLength(1);
+      expect(screen.getByRole('link', { name: 'Add race' })).toHaveAttribute('href', '/account/entries/new');
+    });
+  });
+
+  describe('when the athlete has no entries', () => {
+    it('shows one Add race link in the empty state', async () => {
+      listOwnEntries.mockResolvedValue({ ok: true, value: { items: [] } });
+
+      render(EntriesPage);
+      await screen.findByText('You have no race entries yet.');
+
+      expect(screen.getAllByRole('link', { name: 'Add race' })).toHaveLength(1);
+    });
+  });
+
+  describe('when the entries fail to load', () => {
+    it('still offers Add race', async () => {
+      listOwnEntries.mockResolvedValue({ ok: false, status: 500, code: 'boom' });
+
+      render(EntriesPage);
+      await screen.findByRole('alert');
+
+      expect(screen.getByRole('link', { name: 'Add race' })).toBeInTheDocument();
+    });
+  });
+});

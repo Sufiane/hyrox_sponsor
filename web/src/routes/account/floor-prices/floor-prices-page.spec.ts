@@ -5,10 +5,22 @@ import FloorPricesPage from './+page.svelte';
 const mocks = vi.hoisted(() => ({
   goto: vi.fn(),
   fetchImpl: vi.fn(),
+  listOwnEntries: vi.fn(),
+  search: '',
   session: { status: 'authenticated' as 'authenticated' | 'anonymous' | 'loading' },
 }));
 
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
+vi.mock('$app/state', () => ({
+  page: {
+    get url(): URL {
+      return new URL(`http://localhost/account/floor-prices${mocks.search}`);
+    },
+  },
+}));
+vi.mock('../../../lib/results/authed-results-api.ts', () => ({
+  authedResultSubmitApi: (): object => ({ listOwnEntries: mocks.listOwnEntries }),
+}));
 vi.mock('../../../lib/auth/session.svelte.ts', () => ({ session: mocks.session }));
 vi.mock('../../../lib/auth/authed-fetch.ts', () => ({ createAuthedFetch: (): typeof fetch => mocks.fetchImpl }));
 vi.mock('../../../lib/body-zones/capability.ts', () => ({
@@ -25,6 +37,9 @@ describe('floor prices page', () => {
   beforeEach(() => {
     mocks.goto.mockReset();
     mocks.fetchImpl.mockReset();
+    mocks.listOwnEntries.mockReset();
+    mocks.listOwnEntries.mockResolvedValue({ ok: true, value: { items: [] } });
+    mocks.search = '';
     mocks.session.status = 'authenticated';
   });
 
@@ -109,6 +124,78 @@ describe('floor prices page', () => {
       render(FloorPricesPage);
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Could not load prices.');
+    });
+  });
+});
+
+describe('floor prices entry context', () => {
+  const ENTRY = {
+    raceEntryId: 'entry-1',
+    raceName: 'Hyrox Berlin',
+    raceDate: '2027-03-14T08:00:00.000Z',
+    timezone: 'Europe/Berlin',
+    division: 'SINGLE_OPEN_MEN',
+    bibVerificationStatus: 'PENDING',
+    resultStatus: null,
+  };
+
+  beforeEach(() => {
+    mocks.goto.mockReset();
+    mocks.fetchImpl.mockReset();
+    mocks.fetchImpl.mockResolvedValue(jsonResponse({ prices: [] }));
+    mocks.listOwnEntries.mockReset();
+    mocks.session.status = 'authenticated';
+  });
+
+  describe('when there is no entry param', () => {
+    it('shows no banner and does not list entries', async () => {
+      mocks.search = '';
+
+      render(FloorPricesPage);
+      await screen.findByTestId('body-zone-spotlight');
+
+      expect(screen.queryByRole('complementary', { name: 'Entry context' })).toBeNull();
+      expect(mocks.listOwnEntries).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the entry exists', () => {
+    it('shows the banner with a link back to the entry', async () => {
+      mocks.search = '?entry=entry-1';
+      mocks.listOwnEntries.mockResolvedValue({ ok: true, value: { items: [ENTRY] } });
+
+      render(FloorPricesPage);
+
+      expect(
+        await screen.findByText('These prices apply to all your races, not just Hyrox Berlin.'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Back to entry' })).toHaveAttribute('href', '/account/entries/entry-1');
+    });
+  });
+
+  describe('when the entry id is unknown', () => {
+    it('shows no banner', async () => {
+      mocks.search = '?entry=nope';
+      mocks.listOwnEntries.mockResolvedValue({ ok: true, value: { items: [ENTRY] } });
+
+      render(FloorPricesPage);
+      await waitFor(() => expect(mocks.listOwnEntries).toHaveBeenCalled());
+
+      expect(screen.queryByRole('complementary', { name: 'Entry context' })).toBeNull();
+    });
+  });
+
+  describe('when listing entries fails', () => {
+    it('shows no banner and no error', async () => {
+      mocks.search = '?entry=entry-1';
+      mocks.listOwnEntries.mockResolvedValue({ ok: false, status: 500, code: 'boom' });
+
+      render(FloorPricesPage);
+      await waitFor(() => expect(mocks.listOwnEntries).toHaveBeenCalled());
+      await screen.findByTestId('body-zone-spotlight');
+
+      expect(screen.queryByRole('complementary', { name: 'Entry context' })).toBeNull();
+      expect(screen.queryByText(/Could not load prices/)).toBeNull();
     });
   });
 });

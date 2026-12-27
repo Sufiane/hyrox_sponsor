@@ -18,7 +18,7 @@ function cards(): HTMLElement {
 
 describe('EntryList table (md and up)', () => {
   describe('when an entry has no result', () => {
-    it('shows details and an Add result link', () => {
+    it('shows details and a Manage entry link', () => {
       render(EntryList, { entries: [ENTRY] });
 
       const row = screen.getByRole('row', { name: /Hyrox Berlin/ });
@@ -27,10 +27,39 @@ describe('EntryList table (md and up)', () => {
       expect(within(row).getByText('Singles Pro Men')).toBeInTheDocument();
       expect(within(row).getByText('Awaiting review')).toBeInTheDocument();
       expect(within(row).getByText('No result')).toBeInTheDocument();
+      expect(within(row).getByRole('link', { name: 'Manage entry for Hyrox Berlin' })).toHaveAttribute(
+        'href',
+        '/account/entries/e%201',
+      );
+    });
+  });
+
+  describe('when the bib is verified', () => {
+    it('shows add result and floor prices links', () => {
+      render(EntryList, { entries: [{ ...ENTRY, bibVerificationStatus: 'VERIFIED' }] });
+
+      const row = screen.getByRole('row', { name: /Hyrox Berlin/ });
+
       expect(within(row).getByRole('link', { name: 'Add result for Hyrox Berlin' })).toHaveAttribute(
         'href',
         '/results/submit/e%201',
       );
+      expect(within(row).getByRole('link', { name: 'Floor prices for Hyrox Berlin' })).toHaveAttribute(
+        'href',
+        '/account/floor-prices?entry=e%201',
+      );
+    });
+  });
+
+  describe('when the bib is rejected', () => {
+    it('shows an upload a new document link', () => {
+      render(EntryList, { entries: [{ ...ENTRY, bibVerificationStatus: 'REJECTED' }] });
+
+      expect(
+        within(screen.getByRole('row', { name: /Hyrox Berlin/ })).getByRole('link', {
+          name: 'Upload a new document for Hyrox Berlin',
+        }),
+      ).toHaveAttribute('href', '/account/entries/e%201');
     });
   });
 
@@ -88,7 +117,7 @@ describe('EntryList cards (below md)', () => {
   });
 
   describe('when an entry has no result', () => {
-    it('shows race, date, division, status pills and an Add result action', () => {
+    it('shows race, date, division, status pills and a Manage entry action', () => {
       render(EntryList, { entries: [ENTRY] });
 
       const card = cards();
@@ -98,9 +127,9 @@ describe('EntryList cards (below md)', () => {
       expect(within(card).getByText(/Singles Pro Men/)).toBeInTheDocument();
       expect(within(card).getByText('Bib: Awaiting review')).toBeInTheDocument();
       expect(within(card).getByText('Result: No result')).toBeInTheDocument();
-      expect(within(card).getByRole('link', { name: 'Add result for Hyrox Berlin' })).toHaveAttribute(
+      expect(within(card).getByRole('link', { name: 'Manage entry for Hyrox Berlin' })).toHaveAttribute(
         'href',
-        '/results/submit/e%201',
+        '/account/entries/e%201',
       );
     });
   });
@@ -143,11 +172,12 @@ describe('EntryList cards (below md)', () => {
 
 describe('EntryList empty state', () => {
   describe('when there are no entries', () => {
-    it('explains that entries come from race logging', () => {
+    it('invites the athlete to add a race', () => {
       render(EntryList, { entries: [] });
 
       expect(screen.getByText('You have no race entries yet.')).toBeInTheDocument();
-      expect(screen.getByText(/Logging a race from the website is not available yet/)).toBeInTheDocument();
+      expect(screen.getByText(/we will guide you through the bib check/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Add race' })).toHaveAttribute('href', '/account/entries/new');
     });
   });
 });
