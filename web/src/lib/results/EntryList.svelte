@@ -8,10 +8,12 @@
     BADGE_WARN_CLASS,
     CARD_CLASS,
     FOCUS_RING_CLASS,
+    PRIMARY_BUTTON_CLASS,
     SECONDARY_BUTTON_CLASS,
     TABLE_CELL_CLASS,
     TABLE_HEAD_CLASS,
   } from '../ui/ui-classes.ts';
+  import { entryActions } from '../entries/entry-next-action.ts';
   import { divisionLabel } from './division-label.ts';
   import { formatRaceDate } from './format-race-date.ts';
   import type { BibVerificationStatus, OwnEntry, ResultStatus } from './results-types.ts';
@@ -42,6 +44,10 @@
     AWAITING_PAYOUT: 'Payout on hold',
   };
 
+  const ACTION_BASE_CLASS = 'inline-flex min-h-11 items-center justify-center text-center';
+  const LEAD_ACTION_CLASS = `${SECONDARY_BUTTON_CLASS} ${ACTION_BASE_CLASS} no-underline`;
+  const EXTRA_ACTION_CLASS = `text-sm font-medium underline ${FOCUS_RING_CLASS} ${ACTION_BASE_CLASS}`;
+
   function resultLabel(entry: OwnEntry): string {
     return entry.resultStatus == null ? 'No result' : STATUS_LABELS[entry.resultStatus];
   }
@@ -49,20 +55,15 @@
   function resultBadge(entry: OwnEntry): string {
     return entry.resultStatus == null ? BADGE_NEUTRAL_CLASS : STATUS_BADGES[entry.resultStatus];
   }
-
-  function actionLabel(entry: OwnEntry): string {
-    return entry.resultStatus == null ? 'Add result' : 'Edit result';
-  }
-
-  function actionHref(entry: OwnEntry): string {
-    return `/results/submit/${encodeURIComponent(entry.raceEntryId)}`;
-  }
 </script>
 
 {#if entries.length === 0}
-  <div class="flex max-w-md flex-col gap-2 text-sm text-ink-soft">
+  <div class="flex max-w-md flex-col items-start gap-3 text-sm text-ink-soft">
     <p>You have no race entries yet.</p>
-    <p>Entries are created when you log a race. Logging a race from the website is not available yet.</p>
+    <p>Add the race you are entering and we will guide you through the bib check.</p>
+    <a class="{PRIMARY_BUTTON_CLASS} inline-flex min-h-11 items-center no-underline" href="/account/entries/new">
+      Add race
+    </a>
   </div>
 {:else}
   <ul class="flex flex-col gap-3 md:hidden" aria-label="Your race entries">
@@ -83,13 +84,17 @@
             <li class="{BADGE_BASE_CLASS} {BADGE_WARN_CLASS}">{HOLD_LABELS[holdKinds[entry.raceEntryId]]}</li>
           {/if}
         </ul>
-        <a
-          class="{SECONDARY_BUTTON_CLASS} inline-flex min-h-11 items-center justify-center text-center no-underline"
-          href={actionHref(entry)}
-          aria-label="{actionLabel(entry)} for {entry.raceName}"
-        >
-          {actionLabel(entry)}
-        </a>
+        <div class="flex flex-col gap-2">
+          {#each entryActions(entry) as action, index (action.label)}
+            <a
+              class={index === 0 ? LEAD_ACTION_CLASS : EXTRA_ACTION_CLASS}
+              href={action.href}
+              aria-label="{action.label} for {entry.raceName}"
+            >
+              {action.label}
+            </a>
+          {/each}
+        </div>
       </li>
     {/each}
   </ul>
@@ -124,13 +129,17 @@
               </td>
             {/if}
             <td class={TABLE_CELL_CLASS}>
-              <a
-                class="underline {FOCUS_RING_CLASS}"
-                href={actionHref(entry)}
-                aria-label="{actionLabel(entry)} for {entry.raceName}"
-              >
-                {actionLabel(entry)}
-              </a>
+              <div class="flex flex-col items-start">
+                {#each entryActions(entry) as action (action.label)}
+                  <a
+                    class="inline-flex min-h-11 items-center underline {FOCUS_RING_CLASS}"
+                    href={action.href}
+                    aria-label="{action.label} for {entry.raceName}"
+                  >
+                    {action.label}
+                  </a>
+                {/each}
+              </div>
             </td>
           </tr>
         {/each}
