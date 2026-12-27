@@ -3,7 +3,7 @@ import { type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import type { CountryCode } from '../common/country-code';
 import { NotFoundError } from '../common/domain-error';
-import { athleteId, raceEntryId, type RaceId } from '../common/ids';
+import { athleteId, auctionId, raceEntryId, type RaceId } from '../common/ids';
 import type { Cents } from '../common/money';
 import type { Seconds } from '../common/seconds';
 import type { TrustScore } from '../common/trust-score';
@@ -155,7 +155,15 @@ describe('PublicAthletesService', () => {
         const upcoming: ProfileEntryRecord = {
           ...entry(0),
           result: null,
-          auctions: [{ zone: 'RIGHT_PEC', status: 'OPEN', outcome: 'PENDING', hasLeader: true }],
+          auctions: [
+            {
+              auctionId: auctionId('auction-1'),
+              zone: 'RIGHT_PEC',
+              status: 'OPEN',
+              outcome: 'PENDING',
+              hasLeader: true,
+            },
+          ],
         };
 
         db.findProfile.mockResolvedValue({ ...record(0), entries: [upcoming, entry(1)] });
@@ -166,6 +174,8 @@ describe('PublicAthletesService', () => {
 
         expect(profile.entries[0].zones?.map((item) => item.zone)).toEqual([...ZONE_ORDER]);
         expect(profile.entries[0].zones?.find((item) => item.zone === 'RIGHT_PEC')?.state).toBe('held');
+        expect(profile.entries[0].zones?.find((item) => item.zone === 'RIGHT_PEC')?.auctionId).toBe('auction-1');
+        expect(profile.entries[0].zones?.find((item) => item.zone === 'LEFT_PEC')?.auctionId).toBeNull();
       });
 
       it('strips the entry id and raw auction rows', async () => {

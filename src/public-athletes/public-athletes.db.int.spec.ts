@@ -231,12 +231,13 @@ describe.skipIf(!reachable)('PublicAthletesDb (postgres)', () => {
       const upcoming = profile?.entries.find((entry) => entry.raceEntryId === upcomingEntryId);
       const rows = [...(upcoming?.auctions ?? [])].sort((left, right) => left.zone.localeCompare(right.zone));
 
-      expect(rows).toEqual([
+      expect(rows.map(({ auctionId: _auctionId, ...rest }) => rest)).toEqual([
         { zone: 'LEFT_PEC', status: 'SCHEDULED', outcome: 'PENDING', hasLeader: false },
         { zone: 'LOWER_BACK', status: 'CLOSED', outcome: 'NO_SALE', hasLeader: false },
         { zone: 'RIGHT_PEC', status: 'OPEN', outcome: 'PENDING', hasLeader: true },
         { zone: 'UPPER_BACK', status: 'CLOSED', outcome: 'AWAITING_PROOF', hasLeader: false },
       ]);
+      expect(rows.every((row) => row.auctionId.length > 0)).toBe(true);
     });
 
     it('returns null auctions for the past entry', async () => {

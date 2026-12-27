@@ -1,9 +1,17 @@
+import { auctionId } from '../common/ids';
 import { ZONE_ORDER } from '../zones/zone-order';
 import { buildZones, zoneStateOf, type AuctionOutcomeValue, type AuctionZoneRow } from './zone-state';
 import type { PublicZoneState } from './dto/public-athlete-profile-response';
 
 function row(overrides: Partial<AuctionZoneRow> = {}): AuctionZoneRow {
-  return { zone: 'LEFT_PEC', status: 'SCHEDULED', outcome: 'PENDING', hasLeader: false, ...overrides };
+  return {
+    auctionId: auctionId('auction-1'),
+    zone: 'LEFT_PEC',
+    status: 'SCHEDULED',
+    outcome: 'PENDING',
+    hasLeader: false,
+    ...overrides,
+  };
 }
 
 const closedWithLeader: [AuctionOutcomeValue, PublicZoneState][] = [
@@ -59,7 +67,7 @@ describe('zoneStateOf', () => {
 describe('buildZones', () => {
   describe('when there are no rows', () => {
     it('returns nine available zones in order', () => {
-      expect(buildZones([])).toEqual(ZONE_ORDER.map((zone) => ({ zone, state: 'available' })));
+      expect(buildZones([])).toEqual(ZONE_ORDER.map((zone) => ({ zone, state: 'available', auctionId: null })));
     });
   });
 
@@ -78,9 +86,18 @@ describe('buildZones', () => {
     });
   });
 
-  describe('when rows expose only zone and state', () => {
+  describe('when a zone has an auction row', () => {
+    it('carries its auction id and null for the others', () => {
+      const zones = buildZones([row({ zone: 'ASS', auctionId: auctionId('auction-9') })]);
+
+      expect(zones.find((entry) => entry.zone === 'ASS')?.auctionId).toBe('auction-9');
+      expect(zones.find((entry) => entry.zone === 'LEFT_PEC')?.auctionId).toBeNull();
+    });
+  });
+
+  describe('when rows expose only zone, state and auctionId', () => {
     it('returns just those keys', () => {
-      expect(Object.keys(buildZones([row()])[0]).sort()).toEqual(['state', 'zone']);
+      expect(Object.keys(buildZones([row()])[0]).sort()).toEqual(['auctionId', 'state', 'zone']);
     });
   });
 });

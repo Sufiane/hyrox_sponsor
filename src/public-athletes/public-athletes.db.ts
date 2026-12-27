@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { CountryCode } from '../common/country-code';
-import { raceEntryId, raceId, type AthleteId, type RaceEntryId } from '../common/ids';
+import { auctionId, raceEntryId, raceId, type AthleteId, type RaceEntryId } from '../common/ids';
 import { cents, type Cents } from '../common/money';
 import { seconds } from '../common/seconds';
 import { publicCountry } from '../athletes/public-country';
@@ -92,7 +92,7 @@ export class PublicAthletesDb {
   private async findAuctionRows(raceEntryIds: RaceEntryId[]): Promise<Map<RaceEntryId, AuctionZoneRow[]>> {
     const rows = await this.prisma.auction.findMany({
       where: { raceEntryId: { in: raceEntryIds } },
-      select: { raceEntryId: true, zone: true, status: true, outcome: true, currentLeadingBidId: true },
+      select: { id: true, raceEntryId: true, zone: true, status: true, outcome: true, currentLeadingBidId: true },
     });
     const byEntry = new Map<RaceEntryId, AuctionZoneRow[]>();
 
@@ -101,6 +101,7 @@ export class PublicAthletesDb {
       const zoneRows = byEntry.get(entryId) ?? [];
 
       zoneRows.push({
+        auctionId: auctionId(row.id),
         zone: row.zone,
         status: row.status,
         outcome: row.outcome,

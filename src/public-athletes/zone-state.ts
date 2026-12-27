@@ -1,3 +1,4 @@
+import type { AuctionId } from '../common/ids';
 import { ZONE_ORDER, type BodyZoneValue } from '../zones/zone-order';
 import type { PublicProfileZone, PublicZoneState } from './dto/public-athlete-profile-response';
 
@@ -17,6 +18,7 @@ export type AuctionOutcomeValue =
   | 'PAYMENT_ACTION_REQUIRED';
 
 export type AuctionZoneRow = {
+  auctionId: AuctionId;
   zone: BodyZoneValue;
   status: AuctionStatusValue;
   outcome: AuctionOutcomeValue;
@@ -71,6 +73,6 @@ export function buildZones(rows: AuctionZoneRow[]): PublicProfileZone[] {
   return ZONE_ORDER.map((zone) => {
     const row = byZone.get(zone);
 
-    return { zone, state: row ? zoneStateOf(row) : 'available' };
+    return { zone, state: row ? zoneStateOf(row) : 'available', auctionId: row ? row.auctionId : null };
   });
 }
