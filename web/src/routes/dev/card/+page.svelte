@@ -1,14 +1,9 @@
 <script lang="ts">
-  import { createBidderApi } from '../../../lib/bidder/bidder-api.ts';
-  import { createBidderTokenStore } from '../../../lib/bidder/bidder-token-store.ts';
+  import { createBrowserBidderSession } from '../../../lib/bidder/bidder-session.ts';
   import GuestCardCapture from '../../../lib/bidder/GuestCardCapture.svelte';
-  import { createStripeLoader } from '../../../lib/bidder/stripe-loader.ts';
   import { EYEBROW_CLASS, HERO_CLASS } from '../../../lib/ui/ui-classes.ts';
 
-  const api = createBidderApi(import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000', fetch);
-  const storage = typeof sessionStorage === 'undefined' ? null : sessionStorage;
-  const tokenStore = createBidderTokenStore(storage, () => Date.now());
-  const stripeLoader = createStripeLoader(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
+  const { api, tokenStore, stripeLoader } = createBrowserBidderSession();
 </script>
 
 <svelte:head>

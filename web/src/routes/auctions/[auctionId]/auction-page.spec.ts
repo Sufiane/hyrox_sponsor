@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import type { PublicAuctionDetailJson } from '@hyrox-sponsor/shared/public-auction';
 import { bidFixture, detailFixture } from '../../../lib/auctions/auction-fixtures.ts';
 import type { PublicAuctionApi } from '../../../lib/auctions/public-auction-api.ts';
@@ -213,6 +214,110 @@ describe('auction detail page', () => {
       await flush(5000);
 
       expect(screen.getByText('Closing time updated')).toBeInTheDocument();
+    });
+  });
+
+  describe('bidding', () => {
+    function seedSavedCard(): void {
+      sessionStorage.setItem(
+        'bidder-token',
+        JSON.stringify({ token: 'tok.en', expiresAtMs: Date.parse(CLIENT_NOW) + 3_600_000 }),
+      );
+      sessionStorage.setItem('bidder-card-ready', '1');
+    }
+
+    beforeEach(() => {
+      sessionStorage.clear();
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    describe('when the guest has no saved card', () => {
+      it('shows the email step of the card capture', async () => {
+        render(AuctionPage, { data: detailFixture() });
+        await flush();
+
+        expect(screen.getByRole('heading', { name: 'Place a bid' })).toBeInTheDocument();
+        expect(screen.getByLabelText('Email')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Your bid (USD)')).not.toBeInTheDocument();
+      });
+    });
+
+    describe('when the auction is closed', () => {
+      it('shows no form', async () => {
+        getMock.mockImplementation(async () => nowDetail({ status: 'CLOSED' }));
+        render(AuctionPage, { data: detailFixture({ status: 'CLOSED', minNextBidCents: null }) });
+        await flush();
+
+        expect(screen.getByText('Bidding is closed.')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+      });
+    });
+
+    describe('when the guest was outbid', () => {
+      beforeEach(async () => {
+        seedSavedCard();
+        sessionStorage.setItem(
+          'own-bid:auc_1',
+          JSON.stringify({ amountCents: 11_000, placedAt: '2999-01-01T10:00:00.000Z' }),
+        );
+        render(AuctionPage, { data: detailFixture() });
+        await flush();
+      });
+
+      it('shows the outbid notice with the released hold', () => {
+        expect(screen.getAllByRole('status')[0]).toHaveTextContent(
+          'You were outbid. Your hold of $110 is being released.',
+        );
+      });
+
+      it('marks the own bid in the history and reopens the form at the new minimum', () => {
+        expect(screen.getByText('You').closest('li')).toHaveTextContent('Bidder #2');
+        expect(screen.getByLabelText('Your bid (USD)')).toHaveValue('126');
+      });
+    });
+
+    describe('when the guest places a bid', () => {
+      beforeEach(async () => {
+        seedSavedCard();
+        vi.stubGlobal(
+          'fetch',
+          vi.fn().mockResolvedValue(
+            new Response(
+              JSON.stringify({
+                bidId: 'bid_9',
+                auctionId: 'auc_1',
+                amountCents: 12_600,
+                status: 'LEADING',
+                placedAt: '2999-01-01T12:00:05.000Z',
+                closeAt: '2999-01-02T12:00:00.000Z',
+                minimumNextBidCents: 13_300,
+              }),
+              { status: 201 },
+            ),
+          ),
+        );
+        render(AuctionPage, { data: detailFixture() });
+        await flush();
+        getMock.mockClear();
+        await userEvent
+          .setup({ advanceTimers: vi.advanceTimersByTime })
+          .click(screen.getByRole('button', { name: 'Place $126 bid' }));
+        await flush();
+      });
+
+      it('shows the leading state and hides the amount form', async () => {
+        await waitFor(() => expect(screen.getByText(/You hold the high bid/)).toBeInTheDocument());
+
+        expect(screen.getAllByRole('status')[0]).toHaveTextContent('You are the high bidder at $126.');
+        expect(screen.queryByLabelText('Your bid (USD)')).not.toBeInTheDocument();
+      });
+
+      it('triggers an immediate poll', () => {
+        expect(getMock).toHaveBeenCalled();
+      });
     });
   });
 

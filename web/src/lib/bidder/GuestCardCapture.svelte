@@ -25,13 +25,14 @@
     api: BidderApi;
     stripeLoader: StripeLoader;
     tokenStore: BidderTokenStore;
+    onsaved?: () => void;
   }
 
   const RECOVERY_REQUESTED_MESSAGE =
     'If this email has a saved card, a sign-in link is on its way. It expires in 15 minutes.';
   const FINALIZE_FAILED_MESSAGE = 'Your card is saved, but we could not finish signing you in.';
 
-  let { api, stripeLoader, tokenStore }: Props = $props();
+  let { api, stripeLoader, tokenStore, onsaved }: Props = $props();
 
   let phase = $state<Phase>('idle');
   let email = $state('');
@@ -217,6 +218,7 @@
 
     if (result.ok) {
       phase = 'saved';
+      onsaved?.();
 
       return;
     }

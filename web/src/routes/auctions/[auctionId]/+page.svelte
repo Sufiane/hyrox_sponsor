@@ -2,15 +2,22 @@
   import type { BodyZone } from '@hyrox-sponsor/shared/body-zone';
   import { BODY_ZONE_LABELS } from '@hyrox-sponsor/shared/body-zone-labels';
   import type { PublicAuctionDetailJson } from '@hyrox-sponsor/shared/public-auction';
+  import { onMount } from 'svelte';
+  import { createBrowserBidderSession } from '../../../lib/bidder/bidder-session.ts';
   import { clockOffsetMs, remainingMs } from '../../../lib/auctions/auction-clock.ts';
   import { derivePhase } from '../../../lib/auctions/auction-phase.ts';
   import { createAuctionPoller } from '../../../lib/auctions/auction-poller.ts';
   import type { AuctionPoller } from '../../../lib/auctions/auction-poller.ts';
   import AuctionStatusBanner from '../../../lib/auctions/AuctionStatusBanner.svelte';
   import AuctionSummary from '../../../lib/auctions/AuctionSummary.svelte';
+  import { createBidApi } from '../../../lib/auctions/bid-api.ts';
+  import type { PlaceBidResponse } from '../../../lib/auctions/bid-api.ts';
+  import BidForm from '../../../lib/auctions/BidForm.svelte';
   import BidHistory from '../../../lib/auctions/BidHistory.svelte';
   import Countdown from '../../../lib/auctions/Countdown.svelte';
   import { formatCents } from '../../../lib/auctions/format-cents.ts';
+  import { createOwnBidMemory, deriveBidStanding, isOwnHistoryBid } from '../../../lib/auctions/own-bid-memory.ts';
+  import type { OwnBid } from '../../../lib/auctions/own-bid-memory.ts';
   import { browserPublicAuctionApi } from '../../../lib/auctions/public-auction-api.browser.ts';
   import Breadcrumbs from '../../../lib/shell/Breadcrumbs.svelte';
   import { BANNER_DANGER_CLASS, EYEBROW_CLASS, HERO_CLASS } from '../../../lib/ui/ui-classes.ts';
@@ -20,6 +27,9 @@
   let { data } = $props();
 
   const initialReceivedAtMs = Date.now();
+  const session = createBrowserBidderSession();
+  const memory = createOwnBidMemory(session.storage);
+  const bidApi = createBidApi(session.baseUrl, fetch);
 
   let live = $state<PublicAuctionDetailJson | null>(null);
   let polledOffsetMs = $state<number | null>(null);
@@ -29,6 +39,8 @@
   let closeNotice = $state('');
   let previousCloseAt: string | null = null;
   let poller: AuctionPoller | null = null;
+  let browserReady = $state(false);
+  let ownBid = $state<OwnBid | null>(null);
 
   const detail = $derived(live != null && live.id === data.id ? live : data);
   const offsetMs = $derived(polledOffsetMs ?? clockOffsetMs(data.serverNow, initialReceivedAtMs, 0));
@@ -37,6 +49,30 @@
   const title = $derived(`${zoneLabel} - ${detail.athlete.displayName}`);
   const countdownTarget = $derived(phase === 'scheduled' ? detail.openAt : detail.closeAt);
   const countdownLabel = $derived(phase === 'scheduled' ? 'Opens in' : 'Closes in');
+  const standing = $derived(deriveBidStanding(detail, ownBid));
+
+  onMount(() => {
+    browserReady = true;
+  });
+
+  $effect(() => {
+    ownBid = browserReady ? memory.getBid(data.id) : null;
+  });
+
+  function handlePlaced(response: PlaceBidResponse): void {
+    ownBid = { amountCents: response.amountCents, placedAt: response.placedAt };
+    live = {
+      ...detail,
+      currentBidCents: response.amountCents,
+      closeAt: response.closeAt,
+      minNextBidCents: response.minimumNextBidCents,
+    };
+    void poller?.pollNow();
+  }
+
+  function handleRefresh(): void {
+    void poller?.pollNow();
+  }
 
   $effect(() => {
     const handle = setInterval(() => {
@@ -144,13 +180,47 @@
     <p role="alert" class={BANNER_DANGER_CLASS}>This auction is no longer available.</p>
   {/if}
 
-  <AuctionStatusBanner {phase} auction={detail} {reconnecting} />
+  <AuctionStatusBanner
+    {phase}
+    auction={detail}
+    {standing}
+    ownAmountCents={ownBid?.amountCents ?? null}
+    {reconnecting}
+  />
   <p role="status" class="sr-only">{closeNotice}</p>
 
-  <div class="grid gap-4 md:grid-cols-[2fr_1fr]">
-    <div class="flex flex-col gap-4">
+  <div class="grid gap-4 md:grid-cols-[2fr_1fr] md:grid-rows-[auto_1fr]">
+    <div class="md:col-start-1">
       <AuctionSummary auction={detail} {phase} />
-      <BidHistory bids={detail.bids} truncated={detail.bidsTruncated} />
+    </div>
+    <div class="md:sticky md:top-4 md:col-start-2 md:row-span-2 md:row-start-1 md:self-start">
+      {#if gone}
+        <p class="text-sm text-ink-soft">Bidding is no longer available for this auction.</p>
+      {:else if browserReady}
+        <BidForm
+          auction={detail}
+          {phase}
+          {standing}
+          {bidApi}
+          {session}
+          {memory}
+          onplaced={handlePlaced}
+          onrefresh={handleRefresh}
+        />
+      {:else}
+        <section aria-labelledby="bid-heading" class="border-2 border-ink bg-surface p-4 shadow-hard">
+          <h2 id="bid-heading" class="text-lg font-black tracking-tight uppercase">Place a bid</h2>
+          <noscript><p class="text-sm">Bidding needs JavaScript. Enable it to place a bid.</p></noscript>
+          <p class="text-sm text-ink-soft">Loading the bid form…</p>
+        </section>
+      {/if}
+    </div>
+    <div class="md:col-start-1 md:self-start">
+      <BidHistory
+        bids={detail.bids}
+        truncated={detail.bidsTruncated}
+        ownMatch={(bid) => isOwnHistoryBid(bid, ownBid)}
+      />
     </div>
   </div>
 </div>

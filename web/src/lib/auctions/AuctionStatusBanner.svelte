@@ -4,15 +4,18 @@
   import type { AuctionPhase } from './auction-phase.ts';
   import { formatAuctionTime } from './auction-status.ts';
   import { formatCents } from './format-cents.ts';
+  import { leadingNotice, outbidNotice } from './hold-copy.ts';
+  import type { BidStanding } from './own-bid-memory.ts';
 
   interface Props {
     phase: AuctionPhase;
     auction: PublicAuctionSummaryJson;
-    standing?: 'none' | 'leading' | 'outbid';
+    standing?: BidStanding;
+    ownAmountCents?: number | null;
     reconnecting?: boolean;
   }
 
-  let { phase, auction, standing = 'none', reconnecting = false }: Props = $props();
+  let { phase, auction, standing = 'none', ownAmountCents = null, reconnecting = false }: Props = $props();
 
   const message = $derived.by(() => {
     if (phase === 'scheduled') {
@@ -27,6 +30,14 @@
       return auction.currentBidCents == null
         ? 'This auction ended with no bids.'
         : `Auction closed. Final price ${formatCents(auction.currentBidCents)}.`;
+    }
+
+    if (standing === 'leading' && (ownAmountCents ?? auction.currentBidCents) != null) {
+      return leadingNotice(Math.max(ownAmountCents ?? 0, auction.currentBidCents ?? 0));
+    }
+
+    if (standing === 'outbid' && ownAmountCents != null) {
+      return outbidNotice(ownAmountCents);
     }
 
     return 'Bidding is open.';
