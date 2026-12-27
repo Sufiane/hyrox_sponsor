@@ -158,9 +158,11 @@ Athletes self-report a finish time with a clock photo and an optional proof link
 | `GET /public/races` | none | `limit`, `cursor`; races with a public result |
 | `GET /public/races/:raceId` | none | divisions with counts |
 | `GET /public/races/:raceId/results` | none | `division` required, `limit` (max 100), `offset` (max 10000) |
-| `GET /public/athletes/:athleteId` | none | public profile; each `entries[]` item has `zones`: `null` for races not in the future, else nine `{ zone, state }` items in `ZONE_ORDER` (`state` is `available`, `held` or `sponsored`, derived from the zone auction; no amounts, bids or bidder data) |
+| `GET /public/athletes/:athleteId` | none | public profile; each `entries[]` item has `zones`: `null` for races not in the future, else nine `{ zone, state, auctionId }` items in `ZONE_ORDER` (`state` is `available`, `held` or `sponsored`, derived from the zone auction; `auctionId` is the zone auction id or `null`; no amounts, bids or bidder data) |
+| `GET /public/auctions` | none | `raceId`, `athleteId`, `zone`, `status` (`open`, `scheduled`, `closed`; default open + scheduled), `limit` (max 50), `cursor`; items sorted by `closeAt` (closed newest first), throttled 45/min, `Cache-Control: public, max-age=10`; returns `{ items, nextCursor, serverNow }` |
+| `GET /public/auctions/:auctionId` | none | auction summary plus masked bid history (`Bidder #N`, newest 50, `bidsTruncated`) and `serverNow`; 404 `auction_not_found`; throttled 60/min, `Cache-Control: no-store` |
 
-Public routes send `Cache-Control: public, max-age=60` and never expose photo, proof link, ids, email or bib. Error codes: `race_entry_not_found`, `athlete_banned`, `race_not_finished`, `proof_photo_missing`, `proof_photo_too_large`, `proof_photo_type_unsupported`, `finish_time_out_of_range`, `seconds_invalid`, `proof_url_invalid`, `proof_url_host_not_allowed`, `result_state_changed`, `race_result_not_found`, `result_not_pending`, `result_changed`, `rejection_reason_required`, `race_not_found`, `cursor_invalid`.
+Public routes send `Cache-Control: public, max-age=60` and never expose photo, proof link, ids, email or bib. Error codes: `race_entry_not_found`, `athlete_banned`, `race_not_finished`, `proof_photo_missing`, `proof_photo_too_large`, `proof_photo_type_unsupported`, `finish_time_out_of_range`, `seconds_invalid`, `proof_url_invalid`, `proof_url_host_not_allowed`, `result_state_changed`, `race_result_not_found`, `result_not_pending`, `result_changed`, `rejection_reason_required`, `race_not_found`, `cursor_invalid`, `auction_not_found`, `auction_status_invalid`.
 
 Env: `RESULT_PROOF_URL_HOSTS` (comma-separated exact hosts allowed in proof links, default empty meaning every link is refused; fill before launch).
 

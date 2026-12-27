@@ -1,6 +1,6 @@
 import type { CountryCode } from '../../common/country-code';
 import type { Cents } from '../../common/money';
-import type { RaceId } from '../../common/ids';
+import type { AuctionId, RaceId } from '../../common/ids';
 import type { Seconds } from '../../common/seconds';
 import type { RaceDivisionCode } from '../../races/race-division';
 import type { BodyZoneValue } from '../../zones/zone-order';
@@ -10,7 +10,7 @@ export type PublicProfileResult = { finishTimeSeconds: Seconds; verified: boolea
 
 export type PublicZoneState = 'available' | 'held' | 'sponsored';
 
-export type PublicProfileZone = { zone: BodyZoneValue; state: PublicZoneState };
+export type PublicProfileZone = { zone: BodyZoneValue; state: PublicZoneState; auctionId: AuctionId | null };
 
 export type PublicProfileEntry = {
   raceId: RaceId;

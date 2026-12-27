@@ -18,6 +18,7 @@ import { TrustModule } from './trust/trust.module';
 import { RaceResultsModule } from './race-results/race-results.module';
 import { PublicAthletesModule } from './public-athletes/public-athletes.module';
 import { PublicResultsModule } from './public-results/public-results.module';
+import { PublicAuctionsModule } from './public-auctions/public-auctions.module';
 import { AuthModule } from './auth/auth.module';
 import { StaffAuthModule } from './staff-auth/staff-auth.module';
 import { StripeModule } from './stripe/stripe.module';
@@ -41,6 +42,7 @@ import { validateEnv } from './config/env.validation';
     RaceResultsModule,
     PublicAthletesModule,
     PublicResultsModule,
+    PublicAuctionsModule,
     AuctionsModule,
     BidsModule,
     EscrowModule,

@@ -138,6 +138,7 @@ describe('PublicAthletesDb', () => {
           ]);
           prisma.auction.findMany.mockResolvedValue([
             {
+              id: 'auction-1',
               raceEntryId: 'entry-up',
               zone: 'LEFT_PEC',
               status: 'OPEN',
@@ -145,6 +146,7 @@ describe('PublicAthletesDb', () => {
               currentLeadingBidId: 'bid-1',
             },
             {
+              id: 'auction-2',
               raceEntryId: 'entry-up',
               zone: 'ASS',
               status: 'SCHEDULED',
@@ -159,7 +161,7 @@ describe('PublicAthletesDb', () => {
 
           expect(prisma.auction.findMany).toHaveBeenCalledWith({
             where: { raceEntryId: { in: ['entry-up'] } },
-            select: { raceEntryId: true, zone: true, status: true, outcome: true, currentLeadingBidId: true },
+            select: { id: true, raceEntryId: true, zone: true, status: true, outcome: true, currentLeadingBidId: true },
           });
         });
 
@@ -167,8 +169,8 @@ describe('PublicAthletesDb', () => {
           const profile = await db.findProfile(id, 51, now);
 
           expect(profile?.entries[0].auctions).toEqual([
-            { zone: 'LEFT_PEC', status: 'OPEN', outcome: 'PENDING', hasLeader: true },
-            { zone: 'ASS', status: 'SCHEDULED', outcome: 'PENDING', hasLeader: false },
+            { auctionId: 'auction-1', zone: 'LEFT_PEC', status: 'OPEN', outcome: 'PENDING', hasLeader: true },
+            { auctionId: 'auction-2', zone: 'ASS', status: 'SCHEDULED', outcome: 'PENDING', hasLeader: false },
           ]);
           expect(profile?.entries[1].auctions).toBeNull();
         });

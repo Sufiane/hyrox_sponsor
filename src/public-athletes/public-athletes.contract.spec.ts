@@ -1,5 +1,5 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
-import { athleteId, raceEntryId, type RaceId } from '../common/ids';
+import { athleteId, auctionId, raceEntryId, type RaceId } from '../common/ids';
 import type { Cents } from '../common/money';
 import type { Seconds } from '../common/seconds';
 import type { TrustScore } from '../common/trust-score';
@@ -115,23 +115,50 @@ describe('public athlete profile contract', () => {
         lifetimeSponsorshipCents: 0 as Cents,
         entries: [
           entry(null, [
-            { zone: 'LEFT_PEC', status: 'CLOSED', outcome: 'AWAITING_PROOF', hasLeader: true },
-            { zone: 'RIGHT_PEC', status: 'OPEN', outcome: 'PENDING', hasLeader: true },
-            { zone: 'ASS', status: 'SCHEDULED', outcome: 'PENDING', hasLeader: false },
+            {
+              auctionId: auctionId('auction-1'),
+              zone: 'LEFT_PEC',
+              status: 'CLOSED',
+              outcome: 'AWAITING_PROOF',
+              hasLeader: true,
+            },
+            {
+              auctionId: auctionId('auction-2'),
+              zone: 'RIGHT_PEC',
+              status: 'OPEN',
+              outcome: 'PENDING',
+              hasLeader: true,
+            },
+            {
+              auctionId: auctionId('auction-3'),
+              zone: 'ASS',
+              status: 'SCHEDULED',
+              outcome: 'PENDING',
+              hasLeader: false,
+            },
           ]),
         ],
       });
     });
 
-    it('exposes zones with only zone and state keys', async () => {
+    it('exposes zones with only zone, state and auctionId keys', async () => {
       const body = await controller.get({ athleteId: id });
 
       expect(body.entries[0].zones).toHaveLength(9);
 
       for (const item of body.entries[0].zones ?? []) {
-        expect(Object.keys(item).sort()).toEqual(['state', 'zone']);
+        expect(Object.keys(item).sort()).toEqual(['auctionId', 'state', 'zone']);
         expect(['available', 'held', 'sponsored']).toContain(item.state);
       }
+    });
+
+    it('exposes the auction id of zones with an auction and null otherwise', async () => {
+      const body = await controller.get({ athleteId: id });
+      const byZone = new Map((body.entries[0].zones ?? []).map((item) => [item.zone, item.auctionId]));
+
+      expect(byZone.get('LEFT_PEC')).toBe('auction-1');
+      expect(byZone.get('RIGHT_PEC')).toBe('auction-2');
+      expect(byZone.get('LOWER_BACK')).toBeNull();
     });
 
     it('leaks no amount, bid, floor, bidder, auction or raceEntry key', async () => {
@@ -139,7 +166,7 @@ describe('public athlete profile contract', () => {
       const keys = collectKeys(JSON.parse(JSON.stringify(body)));
 
       expect(keys.filter((key) => forbiddenKey.test(key))).toEqual([]);
-      expect(keys.filter((key) => /amount|bid|floor|bidder|auction|raceEntry/i.test(key))).toEqual([]);
+      expect(keys.filter((key) => /amount|bid|floor|bidder|auction(?!Id$)|raceEntry/i.test(key))).toEqual([]);
     });
   });
 
