@@ -25,7 +25,10 @@ describe('StaffSignedImage', () => {
 
   describe('when the image loads', () => {
     beforeEach(async () => {
-      render(StaffSignedImage, { load: vi.fn().mockResolvedValue(signed('https://cdn.test/a.jpg', FAR_MS)), alt: 'Bib photo' });
+      render(StaffSignedImage, {
+        load: vi.fn().mockResolvedValue(signed('https://cdn.test/a.jpg', FAR_MS)),
+        alt: 'Bib photo',
+      });
       await screen.findByRole('img', { name: 'Bib photo' });
     });
 
@@ -40,7 +43,10 @@ describe('StaffSignedImage', () => {
 
   describe('when the image element errors', () => {
     it('shows fallback text and keeps Open original', async () => {
-      render(StaffSignedImage, { load: vi.fn().mockResolvedValue(signed('https://cdn.test/a.jpg', FAR_MS)), alt: 'Bib photo' });
+      render(StaffSignedImage, {
+        load: vi.fn().mockResolvedValue(signed('https://cdn.test/a.jpg', FAR_MS)),
+        alt: 'Bib photo',
+      });
       await fireEvent.error(await screen.findByRole('img', { name: 'Bib photo' }));
 
       expect(screen.getByText(/could not be displayed/)).toBeInTheDocument();
@@ -66,7 +72,10 @@ describe('StaffSignedImage', () => {
 
   describe('when the url is not https', () => {
     it('rejects it', async () => {
-      render(StaffSignedImage, { load: vi.fn().mockResolvedValue(signed('http://cdn.test/a.jpg', FAR_MS)), alt: 'Bib photo' });
+      render(StaffSignedImage, {
+        load: vi.fn().mockResolvedValue(signed('http://cdn.test/a.jpg', FAR_MS)),
+        alt: 'Bib photo',
+      });
 
       expect(await screen.findByRole('alert')).toBeInTheDocument();
       expect(screen.queryByRole('img')).not.toBeInTheDocument();

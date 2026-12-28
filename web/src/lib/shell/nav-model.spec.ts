@@ -62,12 +62,7 @@ describe('navGroups', () => {
   });
 
   it('gives staff only staff links', () => {
-    expect(hrefs('staff')).toEqual([
-      '/staff/proofs',
-      '/staff/bibs',
-      '/staff/results',
-      '/staff/blocked-payouts',
-    ]);
+    expect(hrefs('staff')).toEqual(['/staff/proofs', '/staff/bibs', '/staff/results', '/staff/blocked-payouts']);
   });
 
   it('gives pending sessions only public links', () => {
