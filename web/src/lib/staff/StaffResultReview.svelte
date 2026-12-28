@@ -30,7 +30,7 @@
   let detail = $state<StaffResultDetail | null>(null);
 
   let bibVerified = $derived(item.bibVerificationStatus === 'VERIFIED');
-  let proofHref = $derived(detail?.proofUrl != null && /^https?:\/\//i.test(detail.proofUrl) ? detail.proofUrl : null);
+  let proofHref = $derived(detail?.proofUrl != null && /^https:\/\//i.test(detail.proofUrl) ? detail.proofUrl : null);
 
   async function loadPhoto(): Promise<ApiResult<{ url: string; expiresAt: string }>> {
     const result = await api.getDetail(item.raceResultId);

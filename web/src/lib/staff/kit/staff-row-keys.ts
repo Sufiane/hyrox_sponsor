@@ -23,3 +23,13 @@ export function handleRowArrowKeys(event: KeyboardEvent): void {
 
   rows[next]?.focus();
 }
+
+export function rowArrowKeys(list: HTMLElement): { destroy: () => void } {
+  list.addEventListener('keydown', handleRowArrowKeys);
+
+  return {
+    destroy: (): void => {
+      list.removeEventListener('keydown', handleRowArrowKeys);
+    },
+  };
+}

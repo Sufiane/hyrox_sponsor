@@ -116,6 +116,7 @@ describe('staff results page', () => {
 
         expect(api.approve).toHaveBeenCalledWith('r2', '2026-12-05T09:00:00.000Z');
         expect(api.listAwaitingReview).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole('heading', { level: 2, name: 'Result review queue' })).toHaveFocus();
         expect(screen.getByRole('status', { name: '' })).toHaveTextContent('Result approved.');
       });
     });
@@ -127,7 +128,7 @@ describe('staff results page', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Confirm approve' }));
         await settle();
 
-        expect(screen.getByRole('alert')).toHaveTextContent('This result was already reviewed by someone else.');
+        expect(screen.getByRole('status')).toHaveTextContent('This result was already reviewed by someone else.');
         expect(api.listAwaitingReview).toHaveBeenCalledTimes(2);
       });
     });

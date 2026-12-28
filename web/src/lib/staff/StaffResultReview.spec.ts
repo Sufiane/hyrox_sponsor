@@ -106,9 +106,9 @@ describe('StaffResultReview', () => {
     });
   });
 
-  describe('when the proof link is not an http url', () => {
+  describe.each(['javascript:alert(1)', 'http://results.example.com/adaeze'])('when the proof link is %s', (proofUrl) => {
     it('does not render a link', async () => {
-      api.getDetail.mockResolvedValue({ ok: true, value: detail({ proofUrl: 'javascript:alert(1)' }) });
+      api.getDetail.mockResolvedValue({ ok: true, value: detail({ proofUrl }) });
       renderReview();
       await screen.findByRole('img');
 

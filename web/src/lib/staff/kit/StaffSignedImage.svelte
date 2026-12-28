@@ -16,6 +16,7 @@
 
   const REFRESH_THRESHOLD_MS = 60_000;
   const CHECK_INTERVAL_MS = 5_000;
+  const MAX_REFRESH_FAILURES = 2;
   const LOAD_ERROR = 'The image could not be loaded.';
 
   let image = $state<SignedImage | null>(null);
@@ -23,12 +24,24 @@
   let loading = $state(true);
   let broken = $state(false);
   let refreshStarted = false;
+  let refreshFailures = 0;
+  let refreshStopped = $state(false);
   let generation = 0;
+
+  function recordRefreshFailure(): void {
+    refreshFailures += 1;
+
+    if (refreshFailures >= MAX_REFRESH_FAILURES) {
+      refreshStopped = true;
+    }
+  }
 
   async function fetchImage(isRefetch: boolean): Promise<void> {
     const requestGeneration = ++generation;
 
     if (!isRefetch) {
+      refreshFailures = 0;
+      refreshStopped = false;
       loading = true;
       loadError = null;
       broken = false;
@@ -47,13 +60,20 @@
         image = result.value;
         loadError = null;
         broken = false;
-      } else if (!isRefetch) {
+        refreshFailures = 0;
+      } else if (isRefetch) {
+        recordRefreshFailure();
+      } else {
         image = null;
         loadError = LOAD_ERROR;
       }
     } catch {
-      if (requestGeneration === generation && !isRefetch) {
-        loadError = LOAD_ERROR;
+      if (requestGeneration === generation) {
+        if (isRefetch) {
+          recordRefreshFailure();
+        } else {
+          loadError = LOAD_ERROR;
+        }
       }
     }
 
@@ -64,7 +84,7 @@
   }
 
   function checkExpiry(): void {
-    if (image == null || refreshStarted) {
+    if (image == null || refreshStarted || refreshStopped) {
       return;
     }
 
@@ -114,6 +134,11 @@
       >
         Open original
       </a>
+      {#if refreshStopped}
+        <button type="button" class={`${SECONDARY_BUTTON_CLASS} ml-2`} onclick={() => void fetchImage(false)}>
+          Reload
+        </button>
+      {/if}
     </div>
   {/if}
 </div>

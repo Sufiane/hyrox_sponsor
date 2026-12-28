@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ApiResult } from '../../results/api-result.ts';
-  import { ERROR_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../ui/ui-classes.ts';
+  import { ERROR_CLASS, HINT_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../ui/ui-classes.ts';
   import StaffConfirmDialog from './StaffConfirmDialog.svelte';
 
   interface Props {
@@ -94,6 +94,9 @@
       <button type="button" class={SECONDARY_BUTTON_CLASS} disabled={busy} onclick={openReject}>Reject</button>
     {/if}
   </div>
+  <p aria-live="polite" class={approveArmed ? HINT_CLASS : 'sr-only'}>
+    {approveArmed ? `Press Confirm approve again to approve this ${noun}.` : ''}
+  </p>
   {#if actionError != null && !rejectOpen}
     <p role="alert" class={ERROR_CLASS}>{actionError}</p>
   {/if}

@@ -91,4 +91,23 @@ describe('StaffSignedImage', () => {
       expect(screen.getByRole('img', { name: 'Bib photo' })).toHaveAttribute('src', 'https://cdn.test/b.jpg');
     });
   });
+
+  describe('when refreshing keeps failing', () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => vi.useRealTimers());
+
+    it('retries once then stops until the user reloads', async () => {
+      const load = vi
+        .fn()
+        .mockResolvedValueOnce(signed('https://cdn.test/a.jpg', 30_000))
+        .mockResolvedValue({ ok: false, code: 'request_failed' });
+
+      render(StaffSignedImage, { load, alt: 'Bib photo' });
+      await screen.findByRole('img', { name: 'Bib photo' });
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(load).toHaveBeenCalledTimes(3);
+      expect(await screen.findByRole('button', { name: 'Reload' })).toBeInTheDocument();
+    });
+  });
 });

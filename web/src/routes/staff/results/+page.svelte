@@ -98,13 +98,13 @@
       subtitle="Finish times and photos awaiting review, oldest first."
     />
 
-    {#if staleMessage != null}
-      <p role="alert" class={BANNER_WARN_CLASS}>{staleMessage} The list was refreshed.</p>
-    {/if}
-
-    {#if reviewNotice != null}
-      <p role="status" class={BANNER_SUCCESS_CLASS}>{reviewNotice}</p>
-    {/if}
+    <div role="status" class="empty:hidden">
+      {#if staleMessage != null}
+        <p class={BANNER_WARN_CLASS}>{staleMessage} The list was refreshed.</p>
+      {:else if reviewNotice != null}
+        <p class={BANNER_SUCCESS_CLASS}>{reviewNotice}</p>
+      {/if}
+    </div>
 
     {#if loadError != null}
       <StaffStateMessage variant="error" message={loadError} onRetry={() => void loadQueue()} />
@@ -114,6 +114,7 @@
       <StaffSplitView
         hasSelection={selected != null}
         selectionKey={selected?.raceResultId ?? null}
+        listLabel="Result review queue"
         detailLabel="Result review"
         onBack={() => select(null)}
       >

@@ -12,7 +12,7 @@
   } from '../ui/ui-classes.ts';
   import StaffFilterBar from './kit/StaffFilterBar.svelte';
   import StaffStat from './kit/StaffStat.svelte';
-  import { handleRowArrowKeys } from './kit/staff-row-keys.ts';
+  import { rowArrowKeys } from './kit/staff-row-keys.ts';
   import { divisionOptions, filterQueue } from './staff-queue-filter.ts';
   import { waitingDuration } from './staff-waiting.ts';
   import type { StaffResultItem } from './staff-result-types.ts';
@@ -70,8 +70,7 @@
     {#if visible.length === 0}
       <p role="status" class="text-sm text-ink-soft">No results match these filters.</p>
     {:else}
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <ul class="flex flex-col gap-2" onkeydown={handleRowArrowKeys}>
+      <ul class="flex flex-col gap-2" use:rowArrowKeys>
         {#each visible as item (item.raceResultId)}
           {@const isSelected = item.raceResultId === selectedId}
           <li>
