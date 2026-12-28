@@ -1,6 +1,7 @@
 <script lang="ts">
   import { BODY_ZONE_LABELS } from '@hyrox-sponsor/shared/body-zone-labels';
   import { formatRaceDate } from '../results/format-race-date.ts';
+  import { STAFF_ROW_CLASS, STAFF_ROW_SELECTED_CLASS } from '../ui/ui-classes.ts';
   import type { StaffProofItem } from './staff-proof-types.ts';
 
   interface Props {
@@ -56,9 +57,7 @@
           type="button"
           aria-current={isSelected ? 'true' : undefined}
           onclick={() => choose(item)}
-          class={`flex w-full flex-col gap-1 rounded border p-3 text-left text-ink ${
-            isSelected ? 'border-ink bg-surface-muted' : 'border-line bg-surface'
-          }`}
+          class={isSelected ? STAFF_ROW_SELECTED_CLASS : STAFF_ROW_CLASS}
         >
           <span class="font-medium">{item.athleteName}</span>
           <span class="text-sm text-ink-soft">

@@ -1,8 +1,12 @@
 <script lang="ts">
   import { PRIMARY_BUTTON_CLASS } from '../auth/auth-classes.ts';
+  import { formatDollars } from '../athletes/format-dollars.ts';
   import { formatRaceDate } from '../results/format-race-date.ts';
   import { authedStaffBlockedPayoutApi } from './authed-staff-blocked-payout-api.ts';
   import { staffBlockedPayoutErrorMessage } from './staff-blocked-payout-errors.ts';
+  import { STAFF_PANEL_CLASS, STAFF_STAT_LABEL_CLASS } from '../ui/ui-classes.ts';
+  import StaffStateMessage from './kit/StaffStateMessage.svelte';
+  import StaffStat from './kit/StaffStat.svelte';
   import type { ConnectStatus } from '../connect/connect-api.ts';
   import type { StaffBlockedPayoutApi } from './staff-blocked-payout-api.ts';
   import type { StaffBlockedPayoutItem } from './staff-blocked-payout-types.ts';
@@ -29,13 +33,13 @@
   let notice = $state<string | null>(null);
   let noticeError = $state<string | null>(null);
 
-  function plural(count: number, noun: string): string {
-    return `${count} ${noun}${count === 1 ? '' : 's'}`;
+  function daysLabel(days: number): string {
+    return `${days} day${days === 1 ? '' : 's'}`;
   }
 
   function reminderLabel(item: StaffBlockedPayoutItem): string {
     if (item.remindersExhausted) {
-      return `Reminders exhausted (${item.remindersSent}/${REMINDER_CAP})`;
+      return `Exhausted (${item.remindersSent}/${REMINDER_CAP})`;
     }
 
     return `${item.remindersSent}/${REMINDER_CAP} sent`;
@@ -88,7 +92,7 @@
 {/if}
 
 {#if items.length === 0}
-  <p class="max-w-md text-sm text-ink-soft">No blocked payouts.</p>
+  <StaffStateMessage variant="empty" message="No blocked payouts." />
 {:else}
   {#if total > items.length}
     <p class="max-w-md text-sm text-ink-soft">Showing {items.length} of {total}</p>
@@ -97,8 +101,8 @@
   <ul class="flex flex-col gap-3">
     {#each items as item (item.raceEntryId)}
       {@const reason = disabledReason(item)}
-      <li class="flex flex-col gap-3 rounded border border-line bg-surface p-3 text-ink sm:flex-row sm:justify-between">
-        <div class="flex min-w-0 flex-col gap-1">
+      <li class={`${STAFF_PANEL_CLASS} flex flex-col gap-3 sm:flex-row sm:justify-between`}>
+        <div class="flex min-w-0 flex-col gap-2">
           <span class="flex flex-wrap items-center gap-2">
             <span class="font-medium">{item.athlete.name}</span>
             {#if item.isBanned}
@@ -110,13 +114,16 @@
           </span>
           <span class="text-sm break-all text-ink-soft">{item.athlete.email}</span>
           <span class="text-sm text-ink-soft">{item.raceName}</span>
-          <span class="text-sm text-ink">{STATUS_COPY[item.connectStatus]}</span>
-          <span class="text-sm text-ink-soft">
-            {plural(item.waitingCount, 'sponsorship')} waiting
-          </span>
-          <span class="text-sm text-ink-soft">{plural(item.daysWaiting, 'day')}</span>
-          <span class="text-sm text-ink-soft">{reminderLabel(item)}</span>
-          <span class="text-sm text-ink-soft">
+          <dl class="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
+            <StaffStat label="Payout status" value={STATUS_COPY[item.connectStatus]} />
+            <StaffStat label="Waiting sponsorships" value={String(item.waitingCount)} />
+            <StaffStat label="Days waiting" value={daysLabel(item.daysWaiting)} />
+            <StaffStat label="Reminders sent" value={reminderLabel(item)} />
+            {#if item.amountAtRiskCents != null}
+              <StaffStat label="Held (gross)" value={formatDollars(item.amountAtRiskCents)} />
+            {/if}
+          </dl>
+          <span class={STAFF_STAT_LABEL_CLASS}>
             {item.lastStaffNudgeAt == null ? 'Never nudged' : `Nudged ${formatRaceDate(item.lastStaffNudgeAt, 'UTC')}`}
           </span>
         </div>

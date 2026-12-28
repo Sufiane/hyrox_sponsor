@@ -43,3 +43,11 @@ export const TABLE_CELL_CLASS = 'px-3 py-2 text-ink';
 
 export const NAV_LINK_CLASS = `inline-flex min-h-11 items-center border-l-4 border-transparent px-3 text-sm font-bold tracking-wide text-white uppercase hover:text-volt aria-[current=page]:border-volt aria-[current=page]:text-volt md:border-b-2 md:border-l-0 ${FOCUS_RING_ON_DARK_CLASS}`;
 export const NAV_CTA_CLASS = `inline-flex min-h-11 items-center rounded bg-volt px-4 text-sm font-bold text-pitch aria-[current=page]:underline aria-[current=page]:underline-offset-4 ${FOCUS_RING_ON_DARK_CLASS}`;
+
+export const STAFF_PAGE_CLASS = 'mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 text-ink sm:p-6';
+export const STAFF_PANEL_CLASS = 'rounded border border-line bg-surface-muted p-3 text-ink';
+export const STAFF_ROW_CLASS = `flex min-h-11 w-full flex-col gap-1 rounded border border-line bg-surface p-3 text-left text-ink hover:bg-surface-muted ${FOCUS_RING_CLASS}`;
+export const STAFF_ROW_SELECTED_CLASS = `flex min-h-11 w-full flex-col gap-1 rounded border border-ink bg-surface-muted p-3 text-left text-ink ${FOCUS_RING_CLASS}`;
+export const STAFF_STAT_LABEL_CLASS = 'text-xs font-medium text-ink-soft';
+export const STAFF_STAT_VALUE_CLASS = 'text-sm font-medium text-ink';
+export const STAFF_DESTRUCTIVE_BUTTON_CLASS = `rounded bg-danger px-3 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING_CLASS}`;

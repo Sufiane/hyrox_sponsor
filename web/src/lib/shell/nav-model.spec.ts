@@ -1,4 +1,4 @@
-import { isActive, navGroups, resolveNavMode } from './nav-model.ts';
+import { homeHref, isActive, navGroups, resolveNavMode } from './nav-model.ts';
 import type { NavLink } from './nav-model.ts';
 
 describe('resolveNavMode', () => {
@@ -61,7 +61,14 @@ describe('navGroups', () => {
   });
 
   it('gives staff only staff links', () => {
-    expect(hrefs('staff')).toEqual(['/staff/proofs', '/staff/blocked-payouts']);
+    expect(hrefs('staff')).toEqual([
+      '/staff/proofs',
+      '/staff/bibs',
+      '/staff/results',
+      '/staff/disputes',
+      '/staff/strikes',
+      '/staff/blocked-payouts',
+    ]);
   });
 
   it('gives pending sessions only public links', () => {
@@ -103,5 +110,31 @@ describe('isActive', () => {
 
   it('does not match unrelated paths', () => {
     expect(isActive('/athletes', races)).toBe(false);
+  });
+});
+
+describe('staff nav', () => {
+  const strikes = navGroups('staff')[0].find((link) => link.href === '/staff/strikes') as NavLink;
+
+  describe('when the path is a strikes athlete page', () => {
+    it('marks Strikes active', () => {
+      expect(isActive('/staff/strikes/ath-1', strikes)).toBe(true);
+    });
+  });
+
+  describe('when the path is another staff console', () => {
+    it('does not mark Strikes active', () => {
+      expect(isActive('/staff/bibs', strikes)).toBe(false);
+    });
+  });
+});
+
+describe('homeHref', () => {
+  it('sends staff to the proofs queue', () => {
+    expect(homeHref('staff')).toBe('/staff/proofs');
+  });
+
+  it('sends everyone else to the root', () => {
+    expect(homeHref('athlete')).toBe('/');
   });
 });
