@@ -102,13 +102,7 @@
     {#if notes != null}
       <div class="flex flex-col gap-1">
         <label for={notesId} class={LABEL_CLASS}>{notes.label}</label>
-        <textarea
-          id={notesId}
-          rows="3"
-          maxlength={notes.max}
-          class={INPUT_CLASS}
-          bind:value={noteText}
-        ></textarea>
+        <textarea id={notesId} rows="3" maxlength={notes.max} class={INPUT_CLASS} bind:value={noteText}></textarea>
         <p class={HINT_CLASS}>{noteText.length}/{notes.max}</p>
       </div>
     {/if}

@@ -106,15 +106,18 @@ describe('StaffResultReview', () => {
     });
   });
 
-  describe.each(['javascript:alert(1)', 'http://results.example.com/adaeze'])('when the proof link is %s', (proofUrl) => {
-    it('does not render a link', async () => {
-      api.getDetail.mockResolvedValue({ ok: true, value: detail({ proofUrl }) });
-      renderReview();
-      await screen.findByRole('img');
+  describe.each(['javascript:alert(1)', 'http://results.example.com/adaeze'])(
+    'when the proof link is %s',
+    (proofUrl) => {
+      it('does not render a link', async () => {
+        api.getDetail.mockResolvedValue({ ok: true, value: detail({ proofUrl }) });
+        renderReview();
+        await screen.findByRole('img');
 
-      expect(screen.queryByRole('link', { name: 'Open proof link' })).not.toBeInTheDocument();
-    });
-  });
+        expect(screen.queryByRole('link', { name: 'Open proof link' })).not.toBeInTheDocument();
+      });
+    },
+  );
 
   describe('when there is no proof link', () => {
     it('says so', async () => {

@@ -13,7 +13,16 @@
     detail: Snippet;
   }
 
-  let { hasSelection, selectionKey = null, detailLabel, listLabel = 'List', emptyLabel = 'Select an entry', onBack, list, detail }: Props = $props();
+  let {
+    hasSelection,
+    selectionKey = null,
+    detailLabel,
+    listLabel = 'List',
+    emptyLabel = 'Select an entry',
+    onBack,
+    list,
+    detail,
+  }: Props = $props();
 
   let detailPane = $state<HTMLElement>();
   let listHeading = $state<HTMLElement>();
