@@ -43,6 +43,7 @@
 
   const uid = $props.id();
   const titleId = `${uid}-title`;
+  const consequenceId = `${uid}-consequence`;
   const notesId = `${uid}-notes`;
 
   let dialog = $state<HTMLDialogElement>();
@@ -51,7 +52,7 @@
 
   let trimmedNotes = $derived(noteText.trim());
   let notesInvalid = $derived(
-    notes != null && ((notes.required && trimmedNotes === '') || trimmedNotes.length > notes.max),
+    notes != null && ((notes.required && trimmedNotes === '') || noteText.length > notes.max),
   );
   let confirmDisabled = $derived(busy || notesInvalid);
 
@@ -91,12 +92,13 @@
 <dialog
   bind:this={dialog}
   aria-labelledby={titleId}
+  aria-describedby={consequenceId}
   oncancel={handleCancel}
   class="m-auto w-[min(32rem,calc(100vw-2rem))] rounded border border-line-strong bg-surface p-5 text-ink backdrop:bg-pitch/60"
 >
   <div class="flex flex-col gap-4">
     <h2 id={titleId} class="text-lg font-semibold">{title}</h2>
-    <p class="text-sm text-ink">{consequence}</p>
+    <p id={consequenceId} class="text-sm text-ink">{consequence}</p>
     {#if notes != null}
       <div class="flex flex-col gap-1">
         <label for={notesId} class={LABEL_CLASS}>{notes.label}</label>
@@ -104,11 +106,10 @@
           id={notesId}
           rows="3"
           maxlength={notes.max}
-          required={notes.required}
           class={INPUT_CLASS}
           bind:value={noteText}
         ></textarea>
-        <p class={HINT_CLASS}>{trimmedNotes.length}/{notes.max}</p>
+        <p class={HINT_CLASS}>{noteText.length}/{notes.max}</p>
       </div>
     {/if}
     {#if error != null}

@@ -1,4 +1,4 @@
-import { handleRowArrowKeys } from './staff-row-keys.ts';
+import { handleRowArrowKeys, rowArrowKeys } from './staff-row-keys.ts';
 
 function setup(): { rows: HTMLButtonElement[]; list: HTMLElement } {
   const list = document.createElement('ul');
@@ -76,5 +76,22 @@ describe('handleRowArrowKeys', () => {
 
       expect(event.defaultPrevented).toBe(false);
     });
+  });
+});
+
+describe('rowArrowKeys', () => {
+  it('moves focus on arrow keys and stops after destroy', () => {
+    const { rows, list } = setup();
+    const action = rowArrowKeys(list);
+
+    rows[0].focus();
+    rows[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+
+    expect(rows[1]).toHaveFocus();
+
+    action.destroy();
+    rows[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+
+    expect(rows[1]).toHaveFocus();
   });
 });

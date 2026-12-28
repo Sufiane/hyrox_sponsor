@@ -66,8 +66,6 @@ describe('navGroups', () => {
       '/staff/proofs',
       '/staff/bibs',
       '/staff/results',
-      '/staff/disputes',
-      '/staff/strikes',
       '/staff/blocked-payouts',
     ]);
   });
@@ -119,17 +117,17 @@ describe('isActive', () => {
 });
 
 describe('staff nav', () => {
-  const strikes = navGroups('staff')[0].find((link) => link.href === '/staff/strikes') as NavLink;
+  const proofs = navGroups('staff')[0].find((link) => link.href === '/staff/proofs') as NavLink;
 
-  describe('when the path is a strikes athlete page', () => {
-    it('marks Strikes active', () => {
-      expect(isActive('/staff/strikes/ath-1', strikes)).toBe(true);
+  describe('when the path is under the proofs console', () => {
+    it('marks Proofs active', () => {
+      expect(isActive('/staff/proofs', proofs)).toBe(true);
     });
   });
 
   describe('when the path is another staff console', () => {
-    it('does not mark Strikes active', () => {
-      expect(isActive('/staff/bibs', strikes)).toBe(false);
+    it('does not mark Proofs active', () => {
+      expect(isActive('/staff/bibs', proofs)).toBe(false);
     });
   });
 });

@@ -90,12 +90,12 @@ No add-strike, ban or unban endpoint (HYR-112). No dispute owner field. No conte
 - `StaffConfirmDialog.svelte`: native `<dialog>` via `showModal()` (focus trap and Escape for free), title, consequence text, optional required notes textarea with length cap, destructive or neutral confirm button, busy state, returns focus to the trigger.
 - `StaffStat.svelte`: label/value pair; the only way numbers are rendered on cards, so no unlabelled number can appear. `formatCents` comes from `@hyrox-sponsor/shared/floor-price`.
 - `StaffSignedImage.svelte`: signed-URL loader with the same expiry refresh as `StaffMediaViewer` (refresh under 60s, https only, reload on error) and an always-present "Open original" link; renders `<img>`, falling back to the link when the browser cannot render it (PDF). `StaffMediaViewer` stays untouched (proof types).
-- `staff-selection.ts`: reads and writes `?id=` through `$app/navigation` so a selection is deep-linkable and survives refresh.
+- `staff-selection.ts`: reads and writes `?selected=` through `$app/navigation` (`goto(href, { replace: true, reset: false })`, so selection does not add history entries or reset scroll) so a selection is deep-linkable and survives refresh.
 - Tokens added to `ui-classes.ts` (a "staff" block): `STAFF_PAGE_CLASS` (full-width, `max-w-7xl`), `STAFF_PANEL_CLASS` (`bg-surface-muted` neutral, `border-line`, compact padding), `STAFF_ROW_CLASS` / `STAFF_ROW_SELECTED_CLASS` (dense, `min-h-11` hit target, `aria-current` styling), `STAFF_STAT_LABEL_CLASS`, `STAFF_STAT_VALUE_CLASS`. No volt, no hard shadows, no `CARD_BOLD`: calmer surfaces for long review sessions. Existing tokens (badges, banners, buttons, focus ring) are reused.
 
 ### 6.2 List/detail pattern (all queues)
 
-Header (eyebrow "Staff", title, one-line subtitle) -> filter bar with labelled count -> split view. List rows: primary line (athlete), secondary (race, date), stats row (labelled), waiting age. Detail: summary stats, evidence (image or fields), action bar. After an action: success status message, selection cleared, list reloaded; stale-CAS errors map to a "someone else handled this" message and reload (same as proofs). Keyboard: rows are buttons in a `ul`; Arrow Up/Down move selection between rows, Enter opens, Escape clears detail; all dialogs trap focus.
+Header (eyebrow "Staff", title, one-line subtitle) -> filter bar with labelled count -> split view. List rows: primary line (athlete), secondary (race, date), stats row (labelled), waiting age. Detail: summary stats, evidence (image or fields), action bar. After an action: success status message, selection cleared, list reloaded; stale-CAS errors map to a "someone else handled this" message and reload (same as proofs). Keyboard: rows are buttons in a `ul`; Arrow Up/Down move selection between rows, Enter opens, Escape clears detail (ignored while a dialog is open; the dialog handles its own Escape); all dialogs trap focus. When the selection clears (approve, reject, stale reload, Back, Escape) focus moves to the list heading; when it changes to a new entry focus moves to the detail pane. The success and stale notice live in an always-rendered `role=status` container so screen readers announce text changes. The armed approve button announces "Press Confirm approve again" through a polite live hint. The detail pane shows "Select an entry" on desktop when nothing is selected.
 
 ### 6.3 Consoles
 
@@ -109,13 +109,15 @@ Header (eyebrow "Staff", title, one-line subtitle) -> filter bar with labelled c
 
 Existing pages get a label pass only (HYR-117): proofs "Showing X of Y awaiting review" already labelled; blocked payouts adds `Held (gross)` from `amountAtRiskCents`, `Payout status` badge, `Days waiting` and `Reminders sent` labels, and uses the staff tokens. No behavior change.
 
+Result approval is deliberately not gated on bib verification status: an unverified bib shows a warning in the detail pane only, and staff may still approve.
+
 ### 6.4 States, errors, a11y
 
 Every console implements: loading, empty, error with Retry, stale conflict, action error (`role=alert`), success (`role=status`). Error copy per domain in `staff-*-errors.ts` mapping the API snake_case codes (for example `dispute_already_resolved`, `dispute_refund_blocked`, `captured_amount_mismatch`, `strike_already_reversed`, `race_result_not_pending` equivalents read from the usecases). Visible focus ring (`FOCUS_RING_CLASS`), all controls reachable by keyboard, touch targets at least 44px on the tablet breakpoint, status colors always paired with text. Viewer degrades: if the browser cannot render a PDF, the "Open original" link remains.
 
 ### 6.5 Nav
 
-`STAFF_LINKS` becomes: Proofs, Bibs, Results, Disputes, Strikes, Blocked payouts (`/staff/strikes` link has `extraPrefixes` implicit via prefix match for `[athleteId]`). Links carry no counts (avoids six requests per page load). The header's existing mobile staff menu is reused; screenshots verify six links do not wrap badly at 1024 and 768.
+`STAFF_LINKS` has four links in PR1 (Proofs, Bibs, Results, Blocked payouts) so no link points at a route that does not exist yet; PR2 re-adds Disputes and Strikes for six in total, in the order Proofs, Bibs, Results, Disputes, Strikes, Blocked payouts (the `/staff/strikes` link matches `[athleteId]` by prefix). Links carry no counts (avoids six requests per page load). The header's existing mobile staff menu is reused; screenshots verify six links do not wrap badly at 1024 and 768.
 
 ## 7. Testing
 
@@ -125,7 +127,7 @@ Every console implements: loading, empty, error with Retry, stale conflict, acti
 
 ## 8. QA screenshots
 
-Under `docs/qa/staff-consoles/`, committed (the `.context/` tree is git-excluded). Playwright (already installed under `.../montpellier/.context/tmp/pw/node_modules`) drives the web dev server against a mock API: copy `.../montgomery/.context/tmp/mock-api/server.mjs` to `.context/tmp/mock-api/server.mjs` in this workspace (never edit the original) and extend only the copy with the new `/staff/*` routes. Viewports: desktop 1280x900 and tablet 820x1180. Shots per console: list, selected detail, confirm dialog, empty, error; plus nav (desktop and tablet) and dollars/readiness cards.
+Under `docs/qa/staff/`, committed (the `.context/` tree is git-excluded). Playwright (already installed under `.../montpellier/.context/tmp/pw/node_modules`) drives the web dev server against a mock API: copy `.../montgomery/.context/tmp/mock-api/server.mjs` to `.context/tmp/mock-api/server.mjs` in this workspace (never edit the original) and extend only the copy with the new `/staff/*` routes. Viewports: desktop 1280x900 and tablet 820x1180. Shots per console: list, selected detail, confirm dialog, empty, error; plus nav (desktop and tablet) and dollars/readiness cards.
 
 ## 9. Size and split
 
@@ -146,7 +148,7 @@ Total about 3,500 lines (backend ~1,200, web ~2,300). This is well over the 800-
 
 - B2 changes the bib list from array to object; merge B2 and W2 in order, or W2 handles both shapes only if ordering cannot be guaranteed (not planned; B2 lands first).
 - Global interceptor affects every staff route; the coverage and interceptor specs are the safety net, and the interceptor is inert without metadata.
-- Six nav links on a narrow desktop header; verified by screenshots, fallback is the existing mobile menu breakpoint.
+- Six nav links on a narrow desktop header; verified by screenshots once PR2 lands, fallback is the existing mobile menu breakpoint.
 - `heldCents` grouped query on a large auction table: covered by existing `(status, outcome)` access path and a 50-row cap on athletes; check the plan with `EXPLAIN` in the int spec only if slow.
 
 ## 11. Decisions made without the product owner
@@ -159,7 +161,7 @@ Total about 3,500 lines (backend ~1,200, web ~2,300). This is well over the 800-
 | D4 | Audit rows written after commit; write failure logged, request not failed (A1). In-transaction audit is a follow-up. |
 | D5 | Bib document views audited as reads. |
 | D6 | Failed attempts are not recorded in the audit table. |
-| D7 | Selection lives in `?id=`; strikes detail is a real route. |
+| D7 | Selection lives in `?selected=`; strikes detail is a real route. |
 | D8 | Approve keeps the arm-then-click pattern; dialogs for reject, refund, uphold, reverse. Claim is single click. |
 | D9 | Refund and Uphold require notes in the UI only (API field stays optional) so every irreversible decision has a written rationale in the audit detail. |
 | D10 | Dollars are gross won-bid cents, labelled "Held (gross)"; fees are not netted. |

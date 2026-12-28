@@ -115,6 +115,7 @@ describe('staff bibs page', () => {
 
         expect(api.approve).toHaveBeenCalledWith('e2', 'bib-docs/e2.jpg');
         expect(api.listAwaitingReview).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole('heading', { level: 2, name: 'Bib review queue' })).toHaveFocus();
         expect(screen.getByRole('status', { name: '' })).toHaveTextContent('Bib approved.');
       });
     });
@@ -126,7 +127,7 @@ describe('staff bibs page', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Confirm approve' }));
         await settle();
 
-        expect(screen.getByRole('alert')).toHaveTextContent('This bib was already reviewed by someone else.');
+        expect(screen.getByRole('status')).toHaveTextContent('This bib was already reviewed by someone else.');
         expect(api.listAwaitingReview).toHaveBeenCalledTimes(2);
       });
     });

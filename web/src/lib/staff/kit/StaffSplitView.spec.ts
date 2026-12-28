@@ -53,4 +53,41 @@ describe('StaffSplitView', () => {
       expect(screen.getByLabelText('Detail')).toHaveFocus();
     });
   });
+
+  describe('when the selection is cleared', () => {
+    it('moves focus to the list heading', async () => {
+      render(StaffSplitViewHarness, { initialKey: 'a' });
+      await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+
+      expect(screen.getByRole('heading', { name: 'Queue' })).toHaveFocus();
+    });
+  });
+
+  describe('when Escape is pressed', () => {
+    it('calls onBack if an item is selected', async () => {
+      const onBack = vi.fn();
+
+      render(StaffSplitViewHarness, { initialKey: 'a', onBack });
+      await userEvent.keyboard('{Escape}');
+
+      expect(onBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing if nothing is selected', async () => {
+      const onBack = vi.fn();
+
+      render(StaffSplitViewHarness, { onBack });
+      await userEvent.keyboard('{Escape}');
+
+      expect(onBack).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when nothing is selected on desktop', () => {
+    it('shows the empty-selection placeholder', () => {
+      render(StaffSplitViewHarness);
+
+      expect(screen.getByText('Select an entry')).toBeInTheDocument();
+    });
+  });
 });

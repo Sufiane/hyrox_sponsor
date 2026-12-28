@@ -13,7 +13,8 @@
 </script>
 
 <button type="button" onclick={() => (selected = 'b')}>Pick b</button>
-<StaffSplitView hasSelection={selected != null} selectionKey={selected} detailLabel="Detail" {onBack}>
+<button type="button" onclick={() => (selected = null)}>Clear</button>
+<StaffSplitView hasSelection={selected != null} selectionKey={selected} detailLabel="Detail" listLabel="Queue" {onBack}>
   {#snippet list()}
     <p>The list</p>
   {/snippet}
