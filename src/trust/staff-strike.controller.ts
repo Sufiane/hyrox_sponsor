@@ -2,6 +2,7 @@ import { Controller, Get, Header, HttpCode, Param, Post, UseGuards } from '@nest
 import type { StaffId } from '../common/ids';
 import { CurrentStaffId } from '../staff-auth/current-staff-id.decorator';
 import { StaffGuard } from '../staff-auth/staff.guard';
+import { StaffAudited } from '../staff-audit/staff-audited.decorator';
 import { AthleteIdParamsDto } from './dto/athlete-id-params.dto';
 import { StrikeIdParamsDto } from './dto/strike-id-params.dto';
 import { TrustService, type AthleteStrikeList } from './trust.service';
@@ -17,6 +18,7 @@ export class StaffStrikeController {
     return this.service.listStrikes(params.athleteId);
   }
 
+  @StaffAudited({ action: 'strike.reverse', targetType: 'strike', targetParam: 'strikeId' })
   @Post('strikes/:strikeId/reverse')
   @HttpCode(204)
   reverse(@CurrentStaffId() staffId: StaffId, @Param() params: StrikeIdParamsDto): Promise<void> {

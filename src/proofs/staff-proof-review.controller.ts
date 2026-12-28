@@ -2,6 +2,7 @@ import { Body, Controller, Get, Header, HttpCode, Param, Post, UseGuards } from 
 import type { StaffId } from '../common/ids';
 import { CurrentStaffId } from '../staff-auth/current-staff-id.decorator';
 import { StaffGuard } from '../staff-auth/staff.guard';
+import { StaffAudited } from '../staff-audit/staff-audited.decorator';
 import { AuctionIdParamsDto } from './dto/auction-id-params.dto';
 import { RejectProofDto } from './dto/reject-proof.dto';
 import { ReviewedProofDto } from './dto/reviewed-proof.dto';
@@ -24,6 +25,7 @@ export class StaffProofReviewController {
     return this.service.getMediaAccess(params.auctionId);
   }
 
+  @StaffAudited({ action: 'proof.approve', targetType: 'auction', targetParam: 'auctionId' })
   @Post(':auctionId/approve')
   @HttpCode(204)
   approve(
@@ -40,6 +42,7 @@ export class StaffProofReviewController {
     });
   }
 
+  @StaffAudited({ action: 'proof.reject', targetType: 'auction', targetParam: 'auctionId', bodyFields: ['reason'] })
   @Post(':auctionId/reject')
   @HttpCode(204)
   reject(

@@ -20,10 +20,13 @@ export type OwnResultRecord = {
 
 export type PendingResultRecord = {
   raceResultId: RaceResultId;
+  athleteId: AthleteId;
   athleteName: string;
   raceName: string;
   raceDate: Date;
   division: RaceDivisionCode;
+  bibNumber: string | null;
+  bibVerificationStatus: VerificationStatus;
   finishTimeSeconds: Seconds;
   hasProofUrl: boolean;
   submittedAt: Date;
@@ -31,10 +34,13 @@ export type PendingResultRecord = {
 
 export type StaffResultRecord = {
   raceResultId: RaceResultId;
+  athleteId: AthleteId;
   athleteName: string;
   raceName: string;
   raceDate: Date;
   division: RaceDivisionCode;
+  bibNumber: string | null;
+  bibVerificationStatus: VerificationStatus;
   finishTimeSeconds: Seconds;
   proofUrl: string | null;
   proofPhotoKey: ResultProofKey;
@@ -101,7 +107,9 @@ export class RaceResultDb {
           select: {
             division: true,
             raceDate: true,
-            athlete: { select: { name: true } },
+            bibNumber: true,
+            verificationStatus: true,
+            athlete: { select: { id: true, name: true } },
             race: { select: { name: true } },
           },
         },
@@ -110,14 +118,21 @@ export class RaceResultDb {
 
     return results.map((result) => ({
       raceResultId: result.id as RaceResultId,
+      athleteId: result.raceEntry.athlete.id as AthleteId,
       athleteName: result.raceEntry.athlete.name,
       raceName: result.raceEntry.race.name,
       raceDate: result.raceEntry.raceDate,
       division: result.raceEntry.division,
+      bibNumber: result.raceEntry.bibNumber,
+      bibVerificationStatus: result.raceEntry.verificationStatus,
       finishTimeSeconds: seconds(result.finishTimeSeconds),
       hasProofUrl: result.proofUrl != null,
       submittedAt: result.submittedAt,
     }));
+  }
+
+  countPending(): Promise<number> {
+    return this.prisma.raceResult.count({ where: { status: 'PENDING' } });
   }
 
   async findForStaff(id: RaceResultId): Promise<StaffResultRecord | null> {
@@ -133,7 +148,9 @@ export class RaceResultDb {
           select: {
             division: true,
             raceDate: true,
-            athlete: { select: { name: true } },
+            bibNumber: true,
+            verificationStatus: true,
+            athlete: { select: { id: true, name: true } },
             race: { select: { name: true } },
           },
         },
@@ -146,10 +163,13 @@ export class RaceResultDb {
 
     return {
       raceResultId: result.id as RaceResultId,
+      athleteId: result.raceEntry.athlete.id as AthleteId,
       athleteName: result.raceEntry.athlete.name,
       raceName: result.raceEntry.race.name,
       raceDate: result.raceEntry.raceDate,
       division: result.raceEntry.division,
+      bibNumber: result.raceEntry.bibNumber,
+      bibVerificationStatus: result.raceEntry.verificationStatus,
       finishTimeSeconds: seconds(result.finishTimeSeconds),
       proofUrl: result.proofUrl,
       proofPhotoKey: resultProofKey(result.proofPhotoKey),

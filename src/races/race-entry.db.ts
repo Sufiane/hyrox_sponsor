@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { RaceEntry } from '@prisma/client';
+import { Prisma, RaceEntry } from '@prisma/client';
 import { documentKey, type DocumentKey } from '../common/document-key';
 import type { AthleteId, RaceEntryId, RaceId } from '../common/ids';
 import { PrismaService } from '../prisma/prisma.service';
+import type { RaceDivisionCode } from './race-division';
 
 export type RaceEntryRecord = Omit<RaceEntry, 'id' | 'athleteId' | 'verificationDocumentKey'> & {
   id: RaceEntryId;
@@ -17,9 +18,16 @@ export type AwaitingReviewRecord = {
   raceId: RaceId;
   raceName: string;
   raceDate: Date;
+  division: RaceDivisionCode;
   bibNumber: string | null;
   documentKey: DocumentKey;
   submittedAt: Date;
+};
+
+const AWAITING_REVIEW_WHERE: Prisma.RaceEntryWhereInput = {
+  verificationStatus: 'PENDING',
+  verificationDocumentKey: { not: null },
+  verificationSubmittedAt: { not: null },
 };
 
 @Injectable()
@@ -63,11 +71,7 @@ export class RaceEntryDb {
 
   async listAwaitingReview(limit: number): Promise<AwaitingReviewRecord[]> {
     const entries = await this.prisma.raceEntry.findMany({
-      where: {
-        verificationStatus: 'PENDING',
-        verificationDocumentKey: { not: null },
-        verificationSubmittedAt: { not: null },
-      },
+      where: AWAITING_REVIEW_WHERE,
       orderBy: { verificationSubmittedAt: 'asc' },
       take: limit,
       include: {
@@ -83,10 +87,15 @@ export class RaceEntryDb {
       raceId: entry.race.id as RaceId,
       raceName: entry.race.name,
       raceDate: entry.raceDate,
+      division: entry.division,
       bibNumber: entry.bibNumber,
       documentKey: documentKey(this.required(entry.verificationDocumentKey)),
       submittedAt: this.required(entry.verificationSubmittedAt),
     }));
+  }
+
+  countAwaitingReview(): Promise<number> {
+    return this.prisma.raceEntry.count({ where: AWAITING_REVIEW_WHERE });
   }
 
   private required<T>(value: T | null): T {

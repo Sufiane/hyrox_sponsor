@@ -2,10 +2,11 @@ import { Body, Controller, Get, Header, HttpCode, Param, Post, UseGuards } from 
 import type { StaffId } from '../common/ids';
 import { CurrentStaffId } from '../staff-auth/current-staff-id.decorator';
 import { StaffGuard } from '../staff-auth/staff.guard';
+import { StaffAudited } from '../staff-audit/staff-audited.decorator';
 import { ApproveVerificationDto } from './dto/approve-verification.dto';
 import { RaceEntryParamsDto } from './dto/race-entry-params.dto';
 import { RejectVerificationDto } from './dto/reject-verification.dto';
-import { RaceEntryService, type AwaitingReviewItem, type DocumentAccess } from './race-entry.service';
+import { RaceEntryService, type AwaitingReviewList, type DocumentAccess } from './race-entry.service';
 
 @Controller('staff/race-entries')
 @UseGuards(StaffGuard)
@@ -13,16 +14,19 @@ export class StaffRaceEntryReviewController {
   constructor(private readonly service: RaceEntryService) {}
 
   @Get('awaiting-review')
-  listAwaitingReview(): Promise<AwaitingReviewItem[]> {
+  @Header('Cache-Control', 'no-store')
+  listAwaitingReview(): Promise<AwaitingReviewList> {
     return this.service.listAwaitingReview();
   }
 
+  @StaffAudited({ action: 'bib.document_view', targetType: 'race_entry', targetParam: 'raceEntryId' })
   @Get(':raceEntryId/verification-document-url')
   @Header('Cache-Control', 'no-store')
   getDocumentUrl(@Param() params: RaceEntryParamsDto): Promise<DocumentAccess> {
     return this.service.getDocumentAccess(params.raceEntryId);
   }
 
+  @StaffAudited({ action: 'bib.approve', targetType: 'race_entry', targetParam: 'raceEntryId' })
   @Post(':raceEntryId/verification/approve')
   @HttpCode(204)
   approve(
@@ -39,6 +43,12 @@ export class StaffRaceEntryReviewController {
     });
   }
 
+  @StaffAudited({
+    action: 'bib.reject',
+    targetType: 'race_entry',
+    targetParam: 'raceEntryId',
+    bodyFields: ['reason'],
+  })
   @Post(':raceEntryId/verification/reject')
   @HttpCode(204)
   reject(

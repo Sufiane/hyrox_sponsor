@@ -8,7 +8,9 @@ const submittedAt = new Date('2026-10-02T09:00:00Z');
 const nested = {
   division: 'SINGLE_OPEN_MEN',
   raceDate: new Date('2026-09-01T00:00:00Z'),
-  athlete: { name: 'Jane Doe' },
+  bibNumber: '4821',
+  verificationStatus: 'VERIFIED',
+  athlete: { id: 'athlete-1', name: 'Jane Doe' },
   race: { name: 'Hyrox Chicago' },
 };
 
@@ -80,15 +82,27 @@ describe('RaceResultDb', () => {
       expect(items).toEqual([
         {
           raceResultId: 'r1',
+          athleteId: 'athlete-1',
           athleteName: 'Jane Doe',
           raceName: 'Hyrox Chicago',
           raceDate: nested.raceDate,
           division: 'SINGLE_OPEN_MEN',
+          bibNumber: '4821',
+          bibVerificationStatus: 'VERIFIED',
           finishTimeSeconds: 4_000,
           hasProofUrl: true,
           submittedAt,
         },
       ]);
+    });
+  });
+
+  describe('countPending', () => {
+    it('counts results with PENDING status', async () => {
+      prisma.raceResult.count.mockResolvedValue(9);
+
+      expect(await db.countPending()).toBe(9);
+      expect(prisma.raceResult.count).toHaveBeenCalledWith({ where: { status: 'PENDING' } });
     });
   });
 
@@ -114,7 +128,14 @@ describe('RaceResultDb', () => {
 
         const record = await db.findForStaff('r1' as RaceResultId);
 
-        expect(record).toMatchObject({ raceResultId: 'r1', proofPhotoKey: photoKey, proofUrl: null });
+        expect(record).toMatchObject({
+          raceResultId: 'r1',
+          athleteId: 'athlete-1',
+          bibNumber: '4821',
+          bibVerificationStatus: 'VERIFIED',
+          proofPhotoKey: photoKey,
+          proofUrl: null,
+        });
       });
     });
   });

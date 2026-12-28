@@ -6,7 +6,7 @@ import { StaffGuard } from '../staff-auth/staff.guard';
 import type { ApproveVerificationDto } from './dto/approve-verification.dto';
 import type { RaceEntryParamsDto } from './dto/race-entry-params.dto';
 import type { RejectVerificationDto } from './dto/reject-verification.dto';
-import { RaceEntryService, type AwaitingReviewItem, type DocumentAccess } from './race-entry.service';
+import { RaceEntryService, type AwaitingReviewList, type DocumentAccess } from './race-entry.service';
 import { StaffRaceEntryReviewController } from './staff-race-entry-review.controller';
 
 describe('StaffRaceEntryReviewController', () => {
@@ -48,10 +48,22 @@ describe('StaffRaceEntryReviewController', () => {
 
   describe('listAwaitingReview', () => {
     it('returns the service result', async () => {
-      const items = [{ raceEntryId }] as unknown as AwaitingReviewItem[];
-      service.listAwaitingReview.mockResolvedValue(items);
+      const list = { items: [{ raceEntryId }], pendingTotal: 1 } as unknown as AwaitingReviewList;
+      service.listAwaitingReview.mockResolvedValue(list);
 
-      await expect(controller.listAwaitingReview()).resolves.toBe(items);
+      await expect(controller.listAwaitingReview()).resolves.toBe(list);
+    });
+
+    it('sets Cache-Control no-store', () => {
+      const headers = Reflect.getMetadata(
+        '__headers__',
+        StaffRaceEntryReviewController.prototype.listAwaitingReview,
+      ) as {
+        name: string;
+        value: string;
+      }[];
+
+      expect(headers).toContainEqual({ name: 'Cache-Control', value: 'no-store' });
     });
   });
 
