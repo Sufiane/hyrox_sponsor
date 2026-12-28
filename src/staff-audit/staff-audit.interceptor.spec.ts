@@ -1,4 +1,4 @@
-import type { CallHandler, ExecutionContext } from '@nestjs/common';
+import { Logger, type CallHandler, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { lastValueFrom, of, throwError } from 'rxjs';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
@@ -22,6 +22,7 @@ describe('StaffAuditInterceptor', () => {
   let interceptor: StaffAuditInterceptor;
   let request: FakeRequest;
   let context: ExecutionContext;
+  let errorSpy: ReturnType<typeof vi.spyOn>;
 
   function handlerReturning(value: unknown): CallHandler {
     return { handle: () => of(value) };
@@ -39,6 +40,11 @@ describe('StaffAuditInterceptor', () => {
     context = mockDeep<ExecutionContext>();
     vi.mocked(context.switchToHttp).mockReturnValue({ getRequest: () => request } as never);
     service.record.mockResolvedValue(undefined);
+    errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    errorSpy.mockRestore();
   });
 
   describe('when the route has no metadata', () => {
@@ -121,24 +127,48 @@ describe('StaffAuditInterceptor', () => {
       });
     });
 
-    describe('when recording fails', () => {
-      it('leaves the response unaffected', async () => {
-        service.record.mockRejectedValue(new Error('unexpected'));
-
-        const result = await lastValueFrom(interceptor.intercept(context, handlerReturning('ok')));
-
-        expect(result).toBe('ok');
-      });
-    });
-
     describe('when the request carries no staff id', () => {
-      it('skips recording', async () => {
+      beforeEach(() => {
         request.staffId = undefined;
+      });
 
+      it('skips recording', async () => {
         const result = await lastValueFrom(interceptor.intercept(context, handlerReturning('ok')));
 
         expect(result).toBe('ok');
         expect(service.record).not.toHaveBeenCalled();
+      });
+
+      it('logs an error', async () => {
+        await lastValueFrom(interceptor.intercept(context, handlerReturning('ok')));
+
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('staff_audit_staff_id_missing'));
+      });
+    });
+
+    describe('when the target id param resolves to empty', () => {
+      beforeEach(() => {
+        request.params = {};
+      });
+
+      it('logs an error', async () => {
+        await lastValueFrom(interceptor.intercept(context, handlerReturning('ok')));
+
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('staff_audit_target_id_empty'));
+      });
+
+      it('still records the entry with an empty target id', async () => {
+        await lastValueFrom(interceptor.intercept(context, handlerReturning('ok')));
+
+        expect(service.record.mock.calls[0]?.[0].targetId).toBe('');
+      });
+    });
+
+    describe('when the target id param is present', () => {
+      it('does not log an error', async () => {
+        await lastValueFrom(interceptor.intercept(context, handlerReturning('ok')));
+
+        expect(errorSpy).not.toHaveBeenCalled();
       });
     });
   });

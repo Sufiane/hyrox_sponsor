@@ -1,4 +1,4 @@
-import { Injectable, type CallHandler, type ExecutionContext, type NestInterceptor } from '@nestjs/common';
+import { Injectable, Logger, type CallHandler, type ExecutionContext, type NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { mergeMap, type Observable } from 'rxjs';
 import type { StaffAuthenticatedRequest } from '../staff-auth/staff.guard';
@@ -32,6 +32,8 @@ function targetIdOf(request: AuditedRequest, param: string): string {
 
 @Injectable()
 export class StaffAuditInterceptor implements NestInterceptor {
+  private readonly logger = new Logger(StaffAuditInterceptor.name);
+
   constructor(
     private readonly reflector: Reflector,
     private readonly service: StaffAuditService,
@@ -59,19 +61,25 @@ export class StaffAuditInterceptor implements NestInterceptor {
     const staffId = request.staffId;
 
     if (staffId === undefined) {
+      this.logger.error(`staff_audit_staff_id_missing action=${options.action}`);
+
       return;
     }
 
-    try {
-      await this.service.record({
-        staffId,
-        action: options.action,
-        targetType: options.targetType,
-        targetId: targetIdOf(request, options.targetParam),
-        detail: pickDetail(request.body, options.bodyFields ?? []),
-      });
-    } catch {
-      return;
+    const targetId = targetIdOf(request, options.targetParam);
+
+    if (targetId === '') {
+      this.logger.error(
+        `staff_audit_target_id_empty action=${options.action} staffId=${staffId} param=${options.targetParam}`,
+      );
     }
+
+    await this.service.record({
+      staffId,
+      action: options.action,
+      targetType: options.targetType,
+      targetId,
+      detail: pickDetail(request.body, options.bodyFields ?? []),
+    });
   }
 }
