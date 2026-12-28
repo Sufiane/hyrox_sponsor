@@ -310,13 +310,20 @@ describe('RaceEntryService', () => {
 
       beforeEach(() => {
         db.listAwaitingReview.mockResolvedValue(records as never);
+        db.countAwaitingReview.mockResolvedValue(73);
       });
 
       it('returns them using a limit of 50', async () => {
-        const items = await service.listAwaitingReview();
+        const list = await service.listAwaitingReview();
 
         expect(db.listAwaitingReview).toHaveBeenCalledWith(50);
-        expect(items).toBe(records);
+        expect(list.items).toBe(records);
+      });
+
+      it('returns the pending total from the count', async () => {
+        const list = await service.listAwaitingReview();
+
+        expect(list.pendingTotal).toBe(73);
       });
     });
   });

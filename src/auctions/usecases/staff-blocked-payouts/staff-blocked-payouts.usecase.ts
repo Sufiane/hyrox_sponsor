@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConflictError, NotFoundError } from '../../../common/domain-error';
 import type { NormalizedEmail } from '../../../common/email';
 import type { AthleteId, RaceEntryId, StaffId } from '../../../common/ids';
+import type { Cents } from '../../../common/money';
 import { connectStatus, type ConnectStatus } from '../../../connect/connect-status';
 import { BlockedPayoutsNotifier, type BlockedTarget } from '../notify-blocked-payouts/blocked-payouts-notifier';
 import {
@@ -24,6 +25,7 @@ export type BlockedPayoutItem = {
   waitingCount: number;
   oldestApprovedAt: Date;
   daysWaiting: number;
+  amountAtRiskCents: Cents;
   remindersSent: number;
   remindersExhausted: boolean;
   lastStaffNudgeAt: Date | null;
@@ -133,6 +135,7 @@ export class StaffBlockedPayoutsUsecase {
       waitingCount: row.approvedAt.length,
       oldestApprovedAt: oldest,
       daysWaiting: wholeDaysBetween(oldest, now),
+      amountAtRiskCents: row.amountAtRiskCents,
       remindersSent: row.remindersSent,
       remindersExhausted: row.remindersSent >= PAYOUT_REMINDER_SCHEDULE_MILLIS.length,
       lastStaffNudgeAt: row.lastNudgedAt,

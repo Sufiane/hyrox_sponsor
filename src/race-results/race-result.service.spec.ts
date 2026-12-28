@@ -106,12 +106,19 @@ describe('RaceResultService', () => {
   });
 
   describe('listAwaitingReview', () => {
-    it('caps the queue', async () => {
+    beforeEach(() => {
       db.listPending.mockResolvedValue([]);
+      db.countPending.mockResolvedValue(61);
+    });
 
+    it('caps the queue', async () => {
       await service.listAwaitingReview();
 
       expect(db.listPending).toHaveBeenCalledWith(AWAITING_REVIEW_LIMIT);
+    });
+
+    it('returns the items with the pending total', async () => {
+      await expect(service.listAwaitingReview()).resolves.toEqual({ items: [], pendingTotal: 61 });
     });
   });
 
@@ -119,10 +126,13 @@ describe('RaceResultService', () => {
     const id = 'result-1' as RaceResultId;
     const record: StaffResultRecord = {
       raceResultId: id,
+      athleteId: 'athlete-1' as AthleteId,
       athleteName: 'Jane Doe',
       raceName: 'Hyrox Chicago',
       raceDate: new Date('2026-09-01T00:00:00Z'),
       division: 'SINGLE_OPEN_MEN',
+      bibNumber: '4821',
+      bibVerificationStatus: 'PENDING',
       finishTimeSeconds: 4_000 as Seconds,
       proofUrl: null,
       proofPhotoKey: 'race-results/entry1/0b8f6f3e-6a8c-4a6e-9a43-2f3b1d0b9c11.jpg' as ResultProofKey,
@@ -147,6 +157,9 @@ describe('RaceResultService', () => {
 
         expect(storage.signedGetUrl).toHaveBeenCalledWith(record.proofPhotoKey, 300);
         expect(detail).toMatchObject({
+          athleteId: 'athlete-1',
+          bibNumber: '4821',
+          bibVerificationStatus: 'PENDING',
           photoUrl: 'https://signed.test/photo',
           photoUrlExpiresAt: new Date(now.getTime() + 300_000),
         });

@@ -21,6 +21,7 @@ import { PublicResultsModule } from './public-results/public-results.module';
 import { PublicAuctionsModule } from './public-auctions/public-auctions.module';
 import { AuthModule } from './auth/auth.module';
 import { StaffAuthModule } from './staff-auth/staff-auth.module';
+import { StaffAuditModule } from './staff-audit/staff-audit.module';
 import { StripeModule } from './stripe/stripe.module';
 import { ConnectModule } from './connect/connect.module';
 import { ReconcileReadinessModule } from './connect/usecases/reconcile-readiness/reconcile-readiness.module';
@@ -51,6 +52,7 @@ import { validateEnv } from './config/env.validation';
     TrustModule,
     AuthModule,
     StaffAuthModule,
+    StaffAuditModule,
     StripeModule,
     ConnectModule,
     ReconcileReadinessModule,

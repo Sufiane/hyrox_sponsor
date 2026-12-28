@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeEmail, type NormalizedEmail } from '../../../common/email';
 import { athleteId, raceEntryId, staffId, type AthleteId, type RaceEntryId, type StaffId } from '../../../common/ids';
+import { addCents, cents, type Cents } from '../../../common/money';
 import { stripeConnectAccountId, type StripeConnectAccountId } from '../../../common/stripe-ids';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
@@ -24,6 +25,7 @@ export type StaffBlockedRow = {
   };
   remindersSent: number;
   approvedAt: Date[];
+  amountAtRiskCents: Cents;
   lastNudgedAt: Date | null;
   lastNudgedBy: StaffId | null;
 };
@@ -48,7 +50,13 @@ const BLOCKED_SELECT = {
       stripeConnectPayoutsEnabled: true,
     },
   },
-  auctions: { where: blockedApproved(), select: { sponsorshipProof: { select: { reviewedAt: true } } } },
+  auctions: {
+    where: blockedApproved(),
+    select: {
+      sponsorshipProof: { select: { reviewedAt: true } },
+      bids: { where: { status: 'WON' }, select: { amountCents: true }, take: 1 },
+    },
+  },
 } as const;
 
 type BlockedEntry = {
@@ -67,8 +75,14 @@ type BlockedEntry = {
     stripeConnectDetailsSubmitted: boolean;
     stripeConnectPayoutsEnabled: boolean;
   };
-  auctions: { sponsorshipProof: { reviewedAt: Date | null } | null }[];
+  auctions: { sponsorshipProof: { reviewedAt: Date | null } | null; bids: { amountCents: number }[] }[];
 };
+
+function amountAtRisk(entry: BlockedEntry): Cents {
+  return entry.auctions
+    .flatMap((auction) => auction.bids)
+    .reduce((total, bid) => addCents(total, cents(bid.amountCents)), cents(0));
+}
 
 function toRow(entry: BlockedEntry): StaffBlockedRow {
   return {
@@ -89,6 +103,7 @@ function toRow(entry: BlockedEntry): StaffBlockedRow {
     },
     remindersSent: entry.payoutRemindersSent,
     approvedAt: entry.auctions.flatMap((auction) => auction.sponsorshipProof?.reviewedAt ?? []),
+    amountAtRiskCents: amountAtRisk(entry),
     lastNudgedAt: entry.payoutLastNudgedAt,
     lastNudgedBy: entry.payoutLastNudgedBy === null ? null : staffId(entry.payoutLastNudgedBy),
   };

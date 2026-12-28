@@ -2,12 +2,10 @@ import { Body, Controller, Get, Header, HttpCode, Param, Post, UseGuards } from 
 import type { StaffId } from '../common/ids';
 import { CurrentStaffId } from '../staff-auth/current-staff-id.decorator';
 import { StaffGuard } from '../staff-auth/staff.guard';
+import { StaffAudited } from '../staff-audit/staff-audited.decorator';
 import { RaceResultIdParamsDto } from './dto/race-result-id-params.dto';
 import { ApproveRaceResultDto, RejectRaceResultDto } from './dto/review-race-result.dto';
-import type { PendingResultRecord } from './race-result.db';
-import { RaceResultService, type StaffResultDetail } from './race-result.service';
-
-export type AwaitingReviewResponse = { items: PendingResultRecord[] };
+import { RaceResultService, type AwaitingReviewList, type StaffResultDetail } from './race-result.service';
 
 @Controller('staff/race-results')
 @UseGuards(StaffGuard)
@@ -15,10 +13,9 @@ export class StaffRaceResultReviewController {
   constructor(private readonly service: RaceResultService) {}
 
   @Get()
-  async listAwaitingReview(): Promise<AwaitingReviewResponse> {
-    const items = await this.service.listAwaitingReview();
-
-    return { items };
+  @Header('Cache-Control', 'no-store')
+  listAwaitingReview(): Promise<AwaitingReviewList> {
+    return this.service.listAwaitingReview();
   }
 
   @Get(':raceResultId')
@@ -27,6 +24,7 @@ export class StaffRaceResultReviewController {
     return this.service.getStaffDetail(params.raceResultId);
   }
 
+  @StaffAudited({ action: 'result.approve', targetType: 'race_result', targetParam: 'raceResultId' })
   @Post(':raceResultId/approve')
   @HttpCode(204)
   approve(
@@ -43,6 +41,12 @@ export class StaffRaceResultReviewController {
     });
   }
 
+  @StaffAudited({
+    action: 'result.reject',
+    targetType: 'race_result',
+    targetParam: 'raceResultId',
+    bodyFields: ['reason'],
+  })
   @Post(':raceResultId/reject')
   @HttpCode(204)
   reject(

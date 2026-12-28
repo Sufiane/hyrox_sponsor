@@ -25,10 +25,16 @@ describe('StaffRaceResultReviewController', () => {
   });
 
   describe('listAwaitingReview', () => {
-    it('wraps the queue in items', async () => {
-      service.listAwaitingReview.mockResolvedValue([]);
+    it('returns the service list with the pending total', async () => {
+      service.listAwaitingReview.mockResolvedValue({ items: [], pendingTotal: 3 });
 
-      await expect(controller.listAwaitingReview()).resolves.toEqual({ items: [] });
+      await expect(controller.listAwaitingReview()).resolves.toEqual({ items: [], pendingTotal: 3 });
+    });
+
+    it('is marked no-store', () => {
+      expect(Reflect.getMetadata(HEADERS_METADATA, controller.listAwaitingReview)).toEqual([
+        { name: 'Cache-Control', value: 'no-store' },
+      ]);
     });
   });
 

@@ -3,6 +3,7 @@ import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { ConflictError, NotFoundError } from '../../../common/domain-error';
 import { normalizeEmail } from '../../../common/email';
 import { athleteId, raceEntryId, staffId } from '../../../common/ids';
+import { cents } from '../../../common/money';
 import type { BlockedPayoutsNotifier } from '../notify-blocked-payouts/blocked-payouts-notifier';
 import {
   BLOCKED_LIST_LIMIT,
@@ -36,6 +37,7 @@ function row(
     },
     remindersSent: 1,
     approvedAt: [new Date(now.getTime() - 10 * DAY)],
+    amountAtRiskCents: cents(15_000),
     lastNudgedAt: null,
     lastNudgedBy: null,
     ...overrides,
@@ -148,6 +150,16 @@ describe('StaffBlockedPayoutsUsecase', () => {
 
         expect(items[0].lastStaffNudgeAt).toEqual(nudgedAt);
         expect(items[0].lastStaffNudgeBy).toBe('staff-1');
+      });
+    });
+
+    describe('when an entry has won bids at risk', () => {
+      it('exposes the gross amount in cents', async () => {
+        db.listBlocked.mockResolvedValue([row({ amountAtRiskCents: cents(42_500) })]);
+
+        const { items } = await usecase.list(now);
+
+        expect(items[0].amountAtRiskCents).toBe(42_500);
       });
     });
 

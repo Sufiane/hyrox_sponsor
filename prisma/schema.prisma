@@ -94,8 +94,25 @@ model StaffMember {
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   refreshTokens StaffRefreshToken[]
+  actionLogs    StaffActionLog[]
 
   @@map("staff_members")
+}
+
+model StaffActionLog {
+  id         String   @id @default(cuid())
+  staffId    String   @map("staff_id")
+  action     String
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  detail     Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  staff StaffMember @relation(fields: [staffId], references: [id])
+
+  @@index([staffId, createdAt])
+  @@index([targetType, targetId])
+  @@map("staff_action_logs")
 }
 
 model StaffRefreshToken {

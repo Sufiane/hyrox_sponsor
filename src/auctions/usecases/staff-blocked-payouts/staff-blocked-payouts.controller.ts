@@ -3,6 +3,7 @@ import type { StaffId } from '../../../common/ids';
 import { RaceEntryParamsDto } from '../../../races/dto/race-entry-params.dto';
 import { CurrentStaffId } from '../../../staff-auth/current-staff-id.decorator';
 import { StaffGuard } from '../../../staff-auth/staff.guard';
+import { StaffAudited } from '../../../staff-audit/staff-audited.decorator';
 import { StaffBlockedPayoutsUsecase, type BlockedPayoutList } from './staff-blocked-payouts.usecase';
 
 @Controller('staff/blocked-payouts')
@@ -16,6 +17,7 @@ export class StaffBlockedPayoutsController {
     return this.usecase.list(new Date());
   }
 
+  @StaffAudited({ action: 'payout.nudge', targetType: 'race_entry', targetParam: 'raceEntryId' })
   @Post(':raceEntryId/nudge')
   @HttpCode(204)
   nudge(@CurrentStaffId() staffId: StaffId, @Param() params: RaceEntryParamsDto): Promise<void> {

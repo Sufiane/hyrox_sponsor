@@ -34,12 +34,17 @@ export type OwnResultView = {
   bibVerificationStatus: VerificationStatus;
 };
 
+export type AwaitingReviewList = { items: PendingResultRecord[]; pendingTotal: number };
+
 export type StaffResultDetail = {
   raceResultId: RaceResultId;
+  athleteId: AthleteId;
   athleteName: string;
   raceName: string;
   raceDate: Date;
   division: RaceDivisionCode;
+  bibNumber: string | null;
+  bibVerificationStatus: VerificationStatus;
   finishTimeSeconds: Seconds;
   proofUrl: string | null;
   photoUrl: string;
@@ -95,8 +100,13 @@ export class RaceResultService {
     return this.db.listEntriesByAthlete(athleteId, OWN_ENTRIES_LIMIT);
   }
 
-  listAwaitingReview(): Promise<PendingResultRecord[]> {
-    return this.db.listPending(AWAITING_REVIEW_LIMIT);
+  async listAwaitingReview(): Promise<AwaitingReviewList> {
+    const [items, pendingTotal] = await Promise.all([
+      this.db.listPending(AWAITING_REVIEW_LIMIT),
+      this.db.countPending(),
+    ]);
+
+    return { items, pendingTotal };
   }
 
   async getStaffDetail(id: RaceResultId): Promise<StaffResultDetail> {
@@ -112,10 +122,13 @@ export class RaceResultService {
 
     return {
       raceResultId: record.raceResultId,
+      athleteId: record.athleteId,
       athleteName: record.athleteName,
       raceName: record.raceName,
       raceDate: record.raceDate,
       division: record.division,
+      bibNumber: record.bibNumber,
+      bibVerificationStatus: record.bibVerificationStatus,
       finishTimeSeconds: record.finishTimeSeconds,
       proofUrl: record.proofUrl,
       photoUrl,

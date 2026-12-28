@@ -1,0 +1,77 @@
+import { Injectable, type CallHandler, type ExecutionContext, type NestInterceptor } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { mergeMap, type Observable } from 'rxjs';
+import type { StaffAuthenticatedRequest } from '../staff-auth/staff.guard';
+import type { StaffAuditDetail } from './staff-audit-entry';
+import { STAFF_AUDITED_KEY, type StaffAuditedOptions } from './staff-audited.decorator';
+import { StaffAuditService } from './staff-audit.service';
+
+const DETAIL_MAX_LENGTH = 500;
+
+type AuditedRequest = StaffAuthenticatedRequest & { body?: Record<string, unknown> };
+
+function pickDetail(body: Record<string, unknown> | undefined, fields: readonly string[]): StaffAuditDetail | null {
+  const detail: StaffAuditDetail = {};
+
+  for (const field of fields) {
+    const value = body?.[field];
+
+    if (typeof value === 'string') {
+      detail[field] = value.slice(0, DETAIL_MAX_LENGTH);
+    }
+  }
+
+  return Object.keys(detail).length > 0 ? detail : null;
+}
+
+function targetIdOf(request: AuditedRequest, param: string): string {
+  const value = request.params[param];
+
+  return typeof value === 'string' ? value : '';
+}
+
+@Injectable()
+export class StaffAuditInterceptor implements NestInterceptor {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly service: StaffAuditService,
+  ) {}
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const options = this.reflector.get<StaffAuditedOptions | undefined>(STAFF_AUDITED_KEY, context.getHandler());
+
+    if (options === undefined) {
+      return next.handle();
+    }
+
+    const request = context.switchToHttp().getRequest<AuditedRequest>();
+
+    return next.handle().pipe(
+      mergeMap(async (value: unknown): Promise<unknown> => {
+        await this.record(request, options);
+
+        return value;
+      }),
+    );
+  }
+
+  private async record(request: AuditedRequest, options: StaffAuditedOptions): Promise<void> {
+    const staffId = request.staffId;
+
+    if (staffId === undefined) {
+      return;
+    }
+
+    try {
+      await this.service.record({
+        staffId,
+        action: options.action,
+        targetType: options.targetType,
+        targetId: targetIdOf(request, options.targetParam),
+        detail: pickDetail(request.body, options.bodyFields ?? []),
+      });
+    } catch {
+      return;
+    }
+  }
+}

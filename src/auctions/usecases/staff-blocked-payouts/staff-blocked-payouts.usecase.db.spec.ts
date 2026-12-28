@@ -35,7 +35,11 @@ function row(overrides: object = {}): object {
       stripeConnectDetailsSubmitted: true,
       stripeConnectPayoutsEnabled: false,
     },
-    auctions: [{ sponsorshipProof: { reviewedAt: approvedAt } }, { sponsorshipProof: null }],
+    auctions: [
+      { sponsorshipProof: { reviewedAt: approvedAt }, bids: [{ amountCents: 12_000 }] },
+      { sponsorshipProof: null, bids: [{ amountCents: 8_000 }] },
+      { sponsorshipProof: null, bids: [] },
+    ],
     ...overrides,
   };
 }
@@ -82,6 +86,7 @@ describe('StaffBlockedPayoutsUsecaseDb', () => {
           },
           remindersSent: 3,
           approvedAt: [approvedAt],
+          amountAtRiskCents: 20_000,
           lastNudgedAt: nudgedAt,
           lastNudgedBy: 'staff-1',
         },

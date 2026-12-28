@@ -39,6 +39,8 @@ export type LogRaceParams = {
 
 export type AwaitingReviewItem = AwaitingReviewRecord;
 
+export type AwaitingReviewList = { items: AwaitingReviewItem[]; pendingTotal: number };
+
 export type DocumentAccess = { url: string; expiresAt: Date; documentKey: DocumentKey };
 
 @Injectable()
@@ -127,8 +129,13 @@ export class RaceEntryService {
     };
   }
 
-  listAwaitingReview(): Promise<AwaitingReviewItem[]> {
-    return this.db.listAwaitingReview(AWAITING_REVIEW_LIMIT);
+  async listAwaitingReview(): Promise<AwaitingReviewList> {
+    const [items, pendingTotal] = await Promise.all([
+      this.db.listAwaitingReview(AWAITING_REVIEW_LIMIT),
+      this.db.countAwaitingReview(),
+    ]);
+
+    return { items, pendingTotal };
   }
 
   async getDocumentAccess(raceEntryId: RaceEntryId): Promise<DocumentAccess> {
