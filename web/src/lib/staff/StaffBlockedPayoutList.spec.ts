@@ -56,8 +56,19 @@ describe('StaffBlockedPayoutList', () => {
       expect(screen.getByText('Adaeze Obi')).toBeInTheDocument();
       expect(screen.getByText('adaeze@example.com')).toBeInTheDocument();
       expect(screen.getByText('Hyrox London')).toBeInTheDocument();
-      expect(screen.getByText('2 sponsorships waiting')).toBeInTheDocument();
+    });
+
+    it('labels each figure', () => {
+      expect(screen.getByText('Waiting sponsorships')).toBeInTheDocument();
+      expect(screen.getByText('2')).toBeInTheDocument();
+      expect(screen.getByText('Days waiting')).toBeInTheDocument();
       expect(screen.getByText('41 days')).toBeInTheDocument();
+      expect(screen.getByText('Reminders sent')).toBeInTheDocument();
+      expect(screen.getByText('Payout status')).toBeInTheDocument();
+    });
+
+    it('omits Held (gross) when the amount is absent', () => {
+      expect(screen.queryByText('Held (gross)')).not.toBeInTheDocument();
     });
 
     it('explains the connect status in plain language', () => {
@@ -81,12 +92,20 @@ describe('StaffBlockedPayoutList', () => {
     });
   });
 
-  describe('when there is a single sponsorship waiting for one day', () => {
+  describe('when one day has passed', () => {
     it('uses singular wording', () => {
       renderList([item({ waitingCount: 1, daysWaiting: 1 })]);
 
-      expect(screen.getByText('1 sponsorship waiting')).toBeInTheDocument();
       expect(screen.getByText('1 day')).toBeInTheDocument();
+    });
+  });
+
+  describe('when the held amount is present', () => {
+    it('shows Held (gross) formatted in dollars', () => {
+      renderList([item({ amountAtRiskCents: 15_000 })]);
+
+      expect(screen.getByText('Held (gross)')).toBeInTheDocument();
+      expect(screen.getByText('$150')).toBeInTheDocument();
     });
   });
 
@@ -94,7 +113,7 @@ describe('StaffBlockedPayoutList', () => {
     it('says so', () => {
       renderList([item({ remindersSent: 3, remindersExhausted: true })]);
 
-      expect(screen.getByText('Reminders exhausted (3/3)')).toBeInTheDocument();
+      expect(screen.getByText('Exhausted (3/3)')).toBeInTheDocument();
     });
   });
 

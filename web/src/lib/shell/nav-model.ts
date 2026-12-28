@@ -31,7 +31,11 @@ const ANON_LINKS: NavLink[] = [
 ];
 
 const STAFF_LINKS: NavLink[] = [
-  { href: '/staff/proofs', label: 'Proofs queue' },
+  { href: '/staff/proofs', label: 'Proofs' },
+  { href: '/staff/bibs', label: 'Bibs' },
+  { href: '/staff/results', label: 'Results' },
+  { href: '/staff/disputes', label: 'Disputes' },
+  { href: '/staff/strikes', label: 'Strikes' },
   { href: '/staff/blocked-payouts', label: 'Blocked payouts' },
 ];
 

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
-  import { SECONDARY_BUTTON_CLASS } from '../../../lib/auth/auth-classes.ts';
+  import { STAFF_PAGE_CLASS } from '../../../lib/ui/ui-classes.ts';
+  import StaffStateMessage from '../../../lib/staff/kit/StaffStateMessage.svelte';
   import StaffAuthGate from '../../../lib/staff/StaffAuthGate.svelte';
   import StaffBlockedPayoutList from '../../../lib/staff/StaffBlockedPayoutList.svelte';
   import { authedStaffBlockedPayoutApi } from '../../../lib/staff/authed-staff-blocked-payout-api.ts';
@@ -55,7 +56,7 @@
 </svelte:head>
 
 <StaffAuthGate session={staffSession} {goto}>
-  <div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
+  <div class={STAFF_PAGE_CLASS}>
     <PageHeader
       eyebrow="Staff"
       title="Blocked payouts"
@@ -63,10 +64,9 @@
     />
 
     {#if loadError != null}
-      <p role="alert" class="text-sm text-danger">{loadError}</p>
-      <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={() => void loadList()}>Retry</button>
+      <StaffStateMessage variant="error" message={loadError} onRetry={() => void loadList()} />
     {:else if loadStatus === 'loading'}
-      <p role="status" class="text-sm text-ink-soft">Loading blocked payouts...</p>
+      <StaffStateMessage variant="loading" message="Loading blocked payouts..." />
     {:else if items != null}
       <StaffBlockedPayoutList {items} {total} {api} onChanged={() => void loadList()} />
     {/if}

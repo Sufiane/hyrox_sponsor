@@ -15,6 +15,7 @@ export interface StaffBlockedPayoutItem {
   lastStaffNudgeAt: string | null;
   lastStaffNudgeBy: string | null;
   canNudge: boolean;
+  amountAtRiskCents?: number;
 }
 
 export interface BlockedPayoutListResult {

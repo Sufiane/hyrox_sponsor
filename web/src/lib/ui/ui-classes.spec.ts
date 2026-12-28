@@ -11,6 +11,13 @@ import {
   PRIMARY_BUTTON_CLASS,
   PRIMARY_BUTTON_ON_DARK_CLASS,
   SECONDARY_BUTTON_CLASS,
+  STAFF_DESTRUCTIVE_BUTTON_CLASS,
+  STAFF_PAGE_CLASS,
+  STAFF_PANEL_CLASS,
+  STAFF_ROW_CLASS,
+  STAFF_ROW_SELECTED_CLASS,
+  STAFF_STAT_LABEL_CLASS,
+  STAFF_STAT_VALUE_CLASS,
   STAT_TILE_CLASS,
 } from './ui-classes.ts';
 
@@ -61,6 +68,44 @@ describe('ui-classes tokens', () => {
 
     it('keeps eyebrow text AA on light surfaces', () => {
       expect(EYEBROW_DARK_CLASS).toContain('text-volt-dark');
+    });
+  });
+
+  describe('when staff tokens are defined', () => {
+    const staffTokens = {
+      STAFF_PAGE_CLASS,
+      STAFF_PANEL_CLASS,
+      STAFF_ROW_CLASS,
+      STAFF_ROW_SELECTED_CLASS,
+      STAFF_STAT_LABEL_CLASS,
+      STAFF_STAT_VALUE_CLASS,
+    };
+
+    it.each(Object.entries(staffTokens))('keeps %s calm with no hard shadow or volt fill', (_name, token) => {
+      expect(token).not.toContain('shadow-hard');
+      expect(token).not.toMatch(/(bg|text|border)-volt/);
+    });
+
+    it.each([
+      ['STAFF_ROW_CLASS', STAFF_ROW_CLASS],
+      ['STAFF_ROW_SELECTED_CLASS', STAFF_ROW_SELECTED_CLASS],
+    ])('gives %s the focus ring and a tap target', (_name, token) => {
+      expect(token).toContain('outline-volt-dark');
+      expect(token).toContain('min-h-11');
+    });
+
+    it('keeps the destructive button red with white text and the focus ring', () => {
+      expect(STAFF_DESTRUCTIVE_BUTTON_CLASS).toContain('bg-danger');
+      expect(STAFF_DESTRUCTIVE_BUTTON_CLASS).toContain('text-white');
+      expect(STAFF_DESTRUCTIVE_BUTTON_CLASS).toContain('outline-volt-dark');
+    });
+
+    it('widens the page past the default column', () => {
+      expect(STAFF_PAGE_CLASS).toContain('max-w-7xl');
+    });
+
+    it('marks the selected row with the strong ink border', () => {
+      expect(STAFF_ROW_SELECTED_CLASS).toContain('border-ink');
     });
   });
 });

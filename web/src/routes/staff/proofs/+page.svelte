@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { STAFF_PAGE_CLASS } from '../../../lib/ui/ui-classes.ts';
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { SECONDARY_BUTTON_CLASS } from '../../../lib/auth/auth-classes.ts';
@@ -81,7 +82,7 @@
 </svelte:head>
 
 <StaffAuthGate session={staffSession} {goto}>
-  <div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">
+  <div class={STAFF_PAGE_CLASS}>
     <PageHeader
       eyebrow="Staff"
       title="Proof review queue"
