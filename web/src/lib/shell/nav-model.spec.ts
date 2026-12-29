@@ -34,6 +34,17 @@ describe('resolveNavMode', () => {
     });
   });
 
+  describe('when the path is /pay/<token>', () => {
+    it.each(['authenticated', 'anonymous', 'loading'] as const)('shows the minimal bar for a %s session', (status) => {
+      expect(resolveNavMode('/pay/abc', status, 'anonymous')).toBe('minimal');
+    });
+
+    it('does not treat /payouts as a recovery route', () => {
+      expect(resolveNavMode('/payouts', 'anonymous', 'anonymous')).toBe('anon');
+      expect(resolveNavMode('/account/payouts', 'authenticated', 'anonymous')).toBe('athlete');
+    });
+  });
+
   it('does not treat /staffing as a staff route', () => {
     expect(resolveNavMode('/staffing', 'anonymous', 'authenticated')).toBe('anon');
   });

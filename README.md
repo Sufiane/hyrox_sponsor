@@ -433,3 +433,14 @@ The repo is an npm workspace: the backend stays at the root, with two packages b
 
 - Dormant until slice C issues links; no new env var.
 - Spec: `docs/specs/2026-12-05-hyr-70-sca-recovery-design.md`.
+
+## Payment recovery page (HYR-125)
+
+`/pay/<token>` is the page behind the recovery email link. It opens the session above and confirms the saved card with Stripe.js (3-D Secure runs in Stripe's own modal).
+
+- Browser-only (`ssr = false`): the session `POST` and the client secret never touch the web server. The token travels in the URL path, so do not capture access-log paths for `/pay/*` on the web host. If that is unavoidable, the exposure ends at the payment deadline (24 hours at most).
+- Web env: `VITE_API_BASE_URL`, `VITE_STRIPE_PUBLISHABLE_KEY`. The API's `CORS_ORIGINS` must include the web origin.
+- Switch recovery on by setting the API's `PAYMENT_RECOVERY_BASE_URL` to the web origin (no trailing slash) after the page is deployed. Unset means recovery off.
+- Responses under `/pay` carry `X-Robots-Tag: noindex, nofollow, noarchive`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store` (`web/src/hooks.server.ts`).
+- Retry is same-card only; the page cannot swap the payment method. A closed, paid or expired link shows one combined message.
+- Spec: `docs/specs/2026-12-29-hyr-125-pay-recovery-page-design.md`.
