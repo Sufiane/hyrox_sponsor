@@ -25,6 +25,7 @@ import { StaffAuditModule } from './staff-audit/staff-audit.module';
 import { StripeModule } from './stripe/stripe.module';
 import { ConnectModule } from './connect/connect.module';
 import { ReconcileReadinessModule } from './connect/usecases/reconcile-readiness/reconcile-readiness.module';
+import { HealthModule } from './health/health.module';
 import { JobHealthModule } from './job-health/job-health.module';
 import { TokenPurgeModule } from './token-purge/token-purge.module';
 import { DomainErrorFilter } from './common/domain-error.filter';
@@ -56,6 +57,7 @@ import { validateEnv } from './config/env.validation';
     StripeModule,
     ConnectModule,
     ReconcileReadinessModule,
+    HealthModule,
     JobHealthModule,
     TokenPurgeModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
