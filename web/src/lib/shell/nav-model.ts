@@ -1,3 +1,4 @@
+import { isRecoveryPath } from '../routing/recovery-headers.ts';
 import type { SessionStatus } from '../auth/session.svelte.ts';
 import type { StaffSessionStatus } from '../staff/staff-session.svelte.ts';
 
@@ -50,6 +51,10 @@ export function resolveNavMode(
 ): NavMode {
   if (isStaffPath(pathname)) {
     return pathname !== STAFF_LOGIN_PATH && staffStatus !== 'anonymous' ? 'staff' : 'minimal';
+  }
+
+  if (isRecoveryPath(pathname)) {
+    return 'minimal';
   }
 
   if (athleteStatus === 'authenticated') {

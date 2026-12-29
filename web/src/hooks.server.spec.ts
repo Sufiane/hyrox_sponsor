@@ -42,6 +42,38 @@ describe('handle', () => {
     });
   });
 
+  describe('when the path is a payment recovery path', () => {
+    beforeEach(() => {
+      flags.dev = false;
+    });
+
+    it.each([
+      ['/pay/abc', 200],
+      ['/pay', 200],
+      ['/pay/abc/x', 200],
+      ['/pay/abc', 404],
+    ])('sets the recovery headers on %s with status %i', async (pathname, status) => {
+      const response = await run(pathname, status);
+
+      expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+    });
+  });
+
+  describe('when the path is not a payment recovery path', () => {
+    beforeEach(() => {
+      flags.dev = false;
+    });
+
+    it.each(['/auctions', '/payments'])('leaves %s without recovery headers', async (pathname) => {
+      const response = await run(pathname, 200);
+
+      expect(response.headers.get('x-robots-tag')).toBeNull();
+      expect(response.headers.get('referrer-policy')).toBeNull();
+    });
+  });
+
   describe('when running in development', () => {
     it('lets dev routes render', async () => {
       flags.dev = true;

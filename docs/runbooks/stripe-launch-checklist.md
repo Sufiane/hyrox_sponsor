@@ -11,7 +11,7 @@ Legend: **[unverified]** not confirmed against current Stripe docs or a live das
 | A1 | Stripe approves the live platform (Connect live-mode review, platform profile, business description). Do not promise a date from code completion. | | |
 | A2 | Stripe confirms the business model is allowed: bidders pre-authorize and later pay for a sponsorship of an athlete, funds are held until proof is approved, then transferred minus 15% commission. Read Stripe's restricted businesses and Connect terms on holding and delaying transfers; ask Stripe support in writing if unclear. [unverified] | | |
 | A3 | Legal view on money-transmitter / escrow classification of holding funds from capture (day -5) until transfer (about race day + 2 to 10). Stripe-held vs platform-held funds in this charge model is the question. | | |
-| A4 | Decision on SCA recovery: launch with recovery off (`PAYMENT_RECOVERY_BASE_URL` unset; an `authentication_required` close charge fails the bid, runner-up gets it) or wait for HYR-70 slice F (web `/pay` page). | | |
+| A4 | Decision on SCA recovery: launch with recovery off (`PAYMENT_RECOVERY_BASE_URL` unset; an `authentication_required` close charge fails the bid, runner-up gets it) or wait for the `/pay` page (HYR-125). | | |
 | A5 | Code slices S1-S3 merged and deployed (mode guard, dispute handling, payout charge-state gate). | | Code done (S1-S3); deploy pending |
 | A6 | `npm run stripe:smoke` run against test mode (S6) and every FAIL triaged. | | Script done (S6); run pending |
 

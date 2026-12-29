@@ -33,7 +33,7 @@ Status legend: **done** = closed in code, **open** = operational step, **[unveri
 | `STRIPE_MODE`, `STRIPE_SECRET_KEY`, `STRIPE_PLATFORM_WEBHOOK_SECRET`, `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_CONNECT_RETURN_URL`, `STRIPE_CONNECT_REFRESH_URL` | See stripe-launch-checklist section C. Boot rejects key/mode mismatch and identical webhook secrets. Return/refresh URLs point at the web `/account/payouts` page over HTTPS | open |
 | `MAIL_PROVIDER` | `resend` (default `log` sends nothing: verification, settlement, payout nudge and recovery emails all vanish) | open |
 | `MAIL_FROM`, `MAIL_RESEND_API_KEY` | Required when `MAIL_PROVIDER=resend`; sending domain verified in Resend (SPF/DKIM) [unverified] | open |
-| `PAYMENT_RECOVERY_BASE_URL` | Unset unless the SCA recovery `/pay` page is deployed (stripe-launch-checklist A4, C7) | open |
+| `PAYMENT_RECOVERY_BASE_URL` | Set to the web origin (no trailing slash) once the `/pay` page is deployed and stripe-launch-checklist A4 chose recovery on; unset means recovery off. Do not capture access-log paths for `/pay/*` on the web host | open |
 | `EMAIL_VERIFICATION_TTL_SECONDS`, `BIDDER_RECOVERY_TTL_SECONDS` | Defaults (86400 / 900) | open |
 | `AUCTION_SCHEDULER_ENABLED`, `PAYMENT_RECONCILIATION_ENABLED`, `JOB_MONITOR_ENABLED`, `TOKEN_PURGE_ENABLED` | See section 5 | open |
 
