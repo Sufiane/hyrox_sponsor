@@ -76,19 +76,21 @@ All schedulers run in-process (`@nestjs/schedule`); there is no leader election.
 
 - [ ] Decide the instance count. With N API replicas every enabled job runs N times (duplicate alert lines, duplicate emails if per-tick claims are not atomic [unverified]). Safest first deploy: one replica, or enable the flags on exactly one instance and set them `false` on the rest.
 - [ ] Throttler store is in memory per instance: N replicas allow up to N x 10 auth attempts/min per IP.
-- [ ] Confirm `job_health` heartbeat appears in logs within 5 min of boot.
+- [ ] Confirm `job_health` heartbeat appears in logs within 5 min of boot. This is the log heartbeat, unrelated to the `/health` endpoint.
 
 ## 6. Network and ingress
 
 - [ ] Restrict public access to `/auth/*` (and staff auth routes) on the API so only the web BFF reaches login, signup and refresh. Required with `TRUST_PROXY_HOPS` >= 1: a direct caller can otherwise send a random `X-Forwarded-For` and get a fresh throttle bucket per request. Alternative (separate ticket): shared-secret `X-BFF-Auth` header.
 - [ ] `/stripe/webhooks/*` must stay publicly reachable and receive the raw body (`rawBody: true` is set in `main.ts`); do not put a body-rewriting proxy or WAF rule in front.
 - [ ] `helmet()` is on; CORS is allowlist-only. No further API config needed.
-- [ ] Health check: the API has no `/health` endpoint. Use TCP check on `PORT` on Railway, or add an endpoint as a follow-up.
+- [ ] Health checks: set the Railway healthcheck path to `/ready` on the API service (Settings, Deploy, Healthcheck Path). `/health` is the pure liveness endpoint (no DB) for external uptime monitors and manual checks. Railway has a single healthcheck that runs at deploy time and gates the cutover from the old to the new deployment; it is not continuous and does not restart a running service. So `/ready` is the deploy gate (no cutover to a build that cannot reach Postgres) and `/health` lets a monitor tell "process down" from "DB down" [unverified: confirm Railway healthcheck semantics in the dashboard at first deploy].
+- [ ] `/health` and `/ready` are intentionally public (outside the BFF-only restriction on `/auth/*`) and unthrottled. They return only `ok` or `db_unavailable`. `/ready` answers within 2 s; the Railway default healthcheck timeout is fine [unverified].
 - [ ] Graceful shutdown is enabled (`enableShutdownHooks`); set Railway's drain time to cover an in-flight scheduler tick [unverified].
 
 ## 7. Monitoring and alerts
 
 - [ ] Log platform with alert rules from `payment-job-alerts.md` section 4 (any `job_alert` error, any `stripe_dispute_opened`, missing `job_health` for 15 min). Delivery is infra; nothing in this repo pushes alerts.
+- [ ] External uptime monitor on `/health` (page) and `/ready` (alert). Delivery is infra; nothing in this repo.
 - [ ] Named on-call for payment alerts and chargeback deadlines.
 - [ ] Error tracking (Sentry or equivalent) for web and API: not integrated [unverified]; decide.
 - [ ] Staff accounts created with `npm run staff`. Staff need an access path to review race results (`staff/race-results` API/CLI; no staff web UI) or results stay unverified.
