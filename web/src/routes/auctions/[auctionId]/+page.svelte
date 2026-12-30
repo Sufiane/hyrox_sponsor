@@ -20,7 +20,7 @@
   import type { OwnBid } from '../../../lib/auctions/own-bid-memory.ts';
   import { browserPublicAuctionApi } from '../../../lib/auctions/public-auction-api.browser.ts';
   import Breadcrumbs from '../../../lib/shell/Breadcrumbs.svelte';
-  import { BANNER_DANGER_CLASS, EYEBROW_CLASS, HERO_CLASS } from '../../../lib/ui/ui-classes.ts';
+  import { BANNER_DANGER_CLASS, EYEBROW_CLASS, HERO_CLASS, LINK_CLASS } from '../../../lib/ui/ui-classes.ts';
 
   const CLOCK_TICK_MS = 1000;
 
@@ -43,6 +43,7 @@
   let poller: AuctionPoller | null = null;
   let browserReady = $state(false);
   let ownBid = $state<OwnBid | null>(null);
+  let hasSession = $state(false);
 
   const detail = $derived(live != null && live.id === data.id ? live : data);
   const offsetMs = $derived(polledOffsetMs ?? clockOffsetMs(data.serverNow, initialReceivedAtMs, 0));
@@ -55,6 +56,7 @@
 
   onMount(() => {
     browserReady = true;
+    hasSession = session.tokenStore.get() != null;
   });
 
   $effect(() => {
@@ -228,6 +230,11 @@
           onrefresh={handleRefresh}
           onreset={handleReset}
         />
+        {#if hasSession}
+          <a class="mt-2 inline-flex min-h-11 items-center text-sm font-medium {LINK_CLASS}" href="/bidder/bids">
+            View my bids
+          </a>
+        {/if}
       {:else}
         <section aria-labelledby="bid-heading" class="border-2 border-ink bg-surface p-4 shadow-hard">
           <h2 id="bid-heading" class="text-lg font-black tracking-tight uppercase">Place a bid</h2>

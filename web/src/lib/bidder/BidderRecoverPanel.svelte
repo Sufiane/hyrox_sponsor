@@ -58,7 +58,7 @@
 <section class="flex flex-col gap-4" aria-live="polite">
   {#if missingToken}
     <p class="text-sm text-danger-ink" role="alert">{bidderErrorMessage(INVALID_CODE)}</p>
-    <a class="self-start py-2 font-medium text-volt-dark underline" href="/dev/card">Request a new link</a>
+    <a class="self-start py-2 font-medium text-volt-dark underline" href="/bidder/bids">Request a new link</a>
   {:else if phase === 'ready' || phase === 'redeeming'}
     <p class="text-sm text-ink">Continue to sign in on this device with your emailed link.</p>
     <button
@@ -73,11 +73,14 @@
 
   {#if !missingToken && phase === 'signed_in'}
     <p class="text-sm text-success-ink" role="status">You are signed in on this device.</p>
+    <a class="inline-flex min-h-11 items-center self-start font-medium text-volt-dark underline" href="/bidder/bids">
+      View my bids
+    </a>
   {/if}
 
   {#if !missingToken && phase === 'invalid'}
     <p class="text-sm text-danger-ink" role="alert">{message}</p>
-    <a class="self-start py-2 font-medium text-volt-dark underline" href="/dev/card">Request a new link</a>
+    <a class="self-start py-2 font-medium text-volt-dark underline" href="/bidder/bids">Request a new link</a>
   {/if}
 
   {#if !missingToken && phase === 'retryable'}

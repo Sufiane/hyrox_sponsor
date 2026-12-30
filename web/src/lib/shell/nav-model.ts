@@ -16,6 +16,7 @@ const PUBLIC_LINKS: NavLink[] = [
   { href: '/results', label: 'Races', excludePrefixes: ['/results/submit'] },
   { href: '/auctions', label: 'Auctions' },
   { href: '/athletes', label: 'Athletes' },
+  { href: '/bidder/bids', label: 'My bids' },
 ];
 
 const ATHLETE_LINKS: NavLink[] = [

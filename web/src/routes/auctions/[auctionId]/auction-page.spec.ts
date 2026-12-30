@@ -366,4 +366,28 @@ describe('auction detail page', () => {
       expect(getMock).toHaveBeenCalledTimes(1);
     });
   });
+  describe('when the browser holds a bidder session', () => {
+    beforeEach(async () => {
+      sessionStorage.setItem('bidder-token', JSON.stringify({ token: 'a.b.c', expiresAtMs: Date.now() + 60_000 }));
+      render(AuctionPage, { data: detailFixture() });
+      await flush();
+    });
+
+    afterEach(() => {
+      sessionStorage.clear();
+    });
+
+    it('links to my bids', () => {
+      expect(screen.getByRole('link', { name: 'View my bids' })).toHaveAttribute('href', '/bidder/bids');
+    });
+  });
+
+  describe('when the browser holds no bidder session', () => {
+    it('shows no my bids link', async () => {
+      render(AuctionPage, { data: detailFixture() });
+      await flush();
+
+      expect(screen.queryByRole('link', { name: 'View my bids' })).not.toBeInTheDocument();
+    });
+  });
 });
