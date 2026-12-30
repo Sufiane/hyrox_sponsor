@@ -314,6 +314,15 @@ Platform webhook `setup_intent.succeeded` saves the bidder's card. Connect-chann
 - Throttle: 5 requests per minute per client IP, in-memory per instance.
 - Spec: `docs/specs/2026-12-12-hyr-62-bidder-token-recovery-design.md`.
 
+## Bidder portal (HYR-124)
+
+Token-scoped read endpoints for guest bidders. Both need the `X-Bidder-Token` header (same JWT as bidding and disputes), respond with `Cache-Control: no-store`, and fail with `401 bidder_token_required` for a missing, invalid, expired or stale token.
+
+- `GET /bidders/me/bids`: one row per auction the bidder bid on (withdrawn bids ignored), newest `closeAt` first, capped at 100 (`truncated: true` beyond that). Each row carries the standing (`leading | pending_result | outbid | won | lost | refunded | payment_failed`) derived from the bidder's highest bid, plus `proofState` and `disputeState` when the bidder won. Throttle: 30 requests per minute.
+- `GET /bidders/me/auctions/:auctionId`: result detail with the bidder's own bids (max 20), proof status (`none | pending | approved | rejected`), the latest dispute state and `canRaiseDispute`. Proof and dispute data appear only for the winner. `404 auction_not_found` when the bidder has no bid on the auction (also for unknown ids). `canRaiseDispute` is true only for the winner when the outcome is `PROOF_APPROVED`, the proof is approved and no dispute is open or in arbitration. This is stricter than `POST /auctions/:auctionId/disputes`, which also accepts `AWAITING_PROOF`. Throttle: 60 requests per minute.
+- Never exposed: rejection reasons, dispute reason text, resolution notes, media keys, payment or fee fields, other bidders. Shared JSON types: `shared/src/bidder-portal.ts`.
+- Spec: `docs/specs/2026-12-29-hyr-124-bidder-portal-design.md`.
+
 ## Stripe (HYR-1)
 
 Stripe Connect platform setup (Express connected accounts, US). Dashboard and webhook configuration: [`docs/runbooks/stripe-connect-setup.md`](docs/runbooks/stripe-connect-setup.md). Spec: `docs/specs/2026-10-31-hyr-1-stripe-connect-setup-design.md`.
