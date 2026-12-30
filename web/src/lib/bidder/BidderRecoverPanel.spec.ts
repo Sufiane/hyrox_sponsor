@@ -77,6 +77,7 @@ describe('BidderRecoverPanel', () => {
 
       it('confirms sign in', () => {
         expect(screen.getByRole('status')).toHaveTextContent('You are signed in on this device.');
+        expect(screen.getByRole('link', { name: 'View my bids' })).toHaveAttribute('href', '/bidder/bids');
       });
 
       it('removes the sign in button', () => {
@@ -121,7 +122,7 @@ describe('BidderRecoverPanel', () => {
       });
 
       it('links to request a new one', () => {
-        expect(screen.getByRole('link', { name: 'Request a new link' })).toHaveAttribute('href', '/dev/card');
+        expect(screen.getByRole('link', { name: 'Request a new link' })).toHaveAttribute('href', '/bidder/bids');
       });
 
       it('does not store a token', () => {

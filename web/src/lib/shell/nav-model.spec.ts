@@ -45,7 +45,7 @@ describe('navGroups', () => {
   }
 
   it('gives anonymous visitors public links plus login and signup', () => {
-    expect(hrefs('anon')).toEqual(['/results', '/auctions', '/athletes', '/login', '/signup']);
+    expect(hrefs('anon')).toEqual(['/results', '/auctions', '/athletes', '/bidder/bids', '/login', '/signup']);
   });
 
   it('gives athletes public links plus the account sections', () => {
@@ -53,6 +53,7 @@ describe('navGroups', () => {
       '/results',
       '/auctions',
       '/athletes',
+      '/bidder/bids',
       '/account/entries',
       '/account/payouts',
       '/account/proofs',
@@ -66,7 +67,11 @@ describe('navGroups', () => {
   });
 
   it('gives pending sessions only public links', () => {
-    expect(hrefs('pending')).toEqual(['/results', '/auctions', '/athletes']);
+    expect(hrefs('pending')).toEqual(['/results', '/auctions', '/athletes', '/bidder/bids']);
+  });
+
+  it('marks my bids active on the detail route', () => {
+    expect(isActive('/bidder/bids/auc_1', { href: '/bidder/bids', label: 'My bids' })).toBe(true);
   });
 
   it('gives the minimal bar no links', () => {
