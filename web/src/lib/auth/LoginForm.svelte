@@ -6,6 +6,7 @@
     PRIMARY_BUTTON_CLASS,
     SECONDARY_BUTTON_CLASS,
   } from './auth-classes.ts';
+  import { LINK_CLASS } from '../ui/ui-classes.ts';
   import { authErrorMessage } from './auth-errors.ts';
   import { AuthApiError } from './auth-types.ts';
   import type { Session } from './session.svelte.ts';
@@ -103,6 +104,7 @@
     {#if fieldErrors.password != null}
       <p id="login-password-error" class={ERROR_CLASS}>{fieldErrors.password}</p>
     {/if}
+    <a class="{LINK_CLASS} self-start text-sm" href="/forgot-password">Forgot password?</a>
   </div>
 
   <div role="alert">

@@ -1,3 +1,4 @@
+import type { PasswordResetRequestedResult } from '@hyrox-sponsor/shared/password-reset';
 import { errorCode } from '../auth/error-code.ts';
 import type { SessionAthlete, SignupInput, VerificationPendingResult } from '../auth/auth-types.ts';
 
@@ -18,6 +19,11 @@ export interface BackendAuth {
   signup(input: SignupInput, clientIp: string | null): Promise<BackendAuthResult<VerificationPendingResult>>;
   verifyEmail(token: string, clientIp: string | null): Promise<BackendAuthResult<void>>;
   resendVerification(email: string, clientIp: string | null): Promise<BackendAuthResult<VerificationPendingResult>>;
+  requestPasswordReset(
+    email: string,
+    clientIp: string | null,
+  ): Promise<BackendAuthResult<PasswordResetRequestedResult>>;
+  confirmPasswordReset(token: string, newPassword: string, clientIp: string | null): Promise<BackendAuthResult<void>>;
   refresh(refreshToken: string, clientIp: string | null): Promise<BackendAuthResult<BackendTokenPayload>>;
   logout(refreshToken: string, clientIp: string | null): Promise<void>;
 }
@@ -67,6 +73,9 @@ export function createBackendAuth(deps: BackendAuthDeps): BackendAuth {
     signup: (input, clientIp) => post(deps, '/auth/signup', input, 202, clientIp),
     verifyEmail: (token, clientIp) => post(deps, '/auth/verify-email', { token }, 204, clientIp),
     resendVerification: (email, clientIp) => post(deps, '/auth/verification-email/resend', { email }, 202, clientIp),
+    requestPasswordReset: (email, clientIp) => post(deps, '/auth/password-reset/request', { email }, 202, clientIp),
+    confirmPasswordReset: (token, newPassword, clientIp) =>
+      post(deps, '/auth/password-reset/confirm', { token, newPassword }, 204, clientIp),
     refresh: (refreshToken, clientIp) => post(deps, '/auth/refresh', { refreshToken }, 200, clientIp),
 
     async logout(refreshToken: string, clientIp: string | null): Promise<void> {

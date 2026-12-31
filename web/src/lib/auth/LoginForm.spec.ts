@@ -30,6 +30,12 @@ describe('LoginForm', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
   }
 
+  describe('when rendered', () => {
+    it('links to the forgot password page', () => {
+      expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/forgot-password');
+    });
+  });
+
   describe('when the credentials are accepted', () => {
     it('logs in with the trimmed email and calls onsuccess', async () => {
       await fillAndSubmit(' a@b.co ', 'secret');

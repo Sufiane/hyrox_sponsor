@@ -166,6 +166,75 @@ describe('createBackendAuth', () => {
     });
   });
 
+  describe('requestPasswordReset', () => {
+    describe('when the backend answers 202', () => {
+      it('posts the email and returns the requested status', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ status: 'password_reset_requested' }, 202));
+
+        const result = await backend().requestPasswordReset('a@b.co', '203.0.113.7');
+
+        expect(result).toEqual({ ok: true, value: { status: 'password_reset_requested' } });
+        expect(fetchImpl).toHaveBeenCalledWith(`${BASE_URL}/auth/password-reset/request`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.7' },
+          body: JSON.stringify({ email: 'a@b.co' }),
+        });
+      });
+    });
+
+    describe('when the backend answers 429', () => {
+      it('returns the status and code', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'ThrottlerException' }, 429));
+
+        await expect(backend().requestPasswordReset('a@b.co', null)).resolves.toMatchObject({
+          ok: false,
+          status: 429,
+        });
+      });
+    });
+  });
+
+  describe('confirmPasswordReset', () => {
+    describe('when the backend answers 204', () => {
+      it('posts token and new password and returns ok without a payload', async () => {
+        fetchImpl.mockResolvedValue(new Response(null, { status: 204 }));
+
+        const result = await backend().confirmPasswordReset('raw-token', 'new-password-1', null);
+
+        expect(result).toEqual({ ok: true, value: undefined });
+        expect(fetchImpl).toHaveBeenCalledWith(`${BASE_URL}/auth/password-reset/confirm`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: 'raw-token', newPassword: 'new-password-1' }),
+        });
+      });
+    });
+
+    describe('when the backend answers 400', () => {
+      it('returns the status and code', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'password_reset_token_invalid' }, 400));
+
+        await expect(backend().confirmPasswordReset('stale', 'new-password-1', null)).resolves.toEqual({
+          ok: false,
+          status: 400,
+          code: 'password_reset_token_invalid',
+        });
+      });
+    });
+
+    describe('when the network rejects', () => {
+      it('returns a 502 request_failed', async () => {
+        fetchImpl.mockRejectedValue(new Error('down'));
+
+        await expect(backend().confirmPasswordReset('t', 'new-password-1', null)).resolves.toEqual({
+          ok: false,
+          status: 502,
+          code: 'request_failed',
+        });
+      });
+    });
+  });
+
   describe('refresh', () => {
     it('posts the refresh token', async () => {
       fetchImpl.mockResolvedValue(jsonResponse(TOKENS, 200));
@@ -223,6 +292,10 @@ describe('createBackendAuth', () => {
           return api.verifyEmail('raw-token', clientIp);
         case 'resendVerification':
           return api.resendVerification('a@b.co', clientIp);
+        case 'requestPasswordReset':
+          return api.requestPasswordReset('a@b.co', clientIp);
+        case 'confirmPasswordReset':
+          return api.confirmPasswordReset('raw-token', 'new-password-1', clientIp);
         case 'refresh':
           return api.refresh('old', clientIp);
         default:
@@ -235,30 +308,42 @@ describe('createBackendAuth', () => {
     });
 
     describe('when a client IP is given', () => {
-      it.each(['login', 'signup', 'verifyEmail', 'resendVerification', 'refresh', 'logout'])(
-        'sends it on %s',
-        async (method) => {
-          await callWith(method, '203.0.113.7');
+      it.each([
+        'login',
+        'signup',
+        'verifyEmail',
+        'resendVerification',
+        'requestPasswordReset',
+        'confirmPasswordReset',
+        'refresh',
+        'logout',
+      ])('sends it on %s', async (method) => {
+        await callWith(method, '203.0.113.7');
 
-          expect(fetchImpl.mock.calls[0][1].headers).toEqual({
-            'Content-Type': 'application/json',
-            'X-Forwarded-For': '203.0.113.7',
-          });
-        },
-      );
+        expect(fetchImpl.mock.calls[0][1].headers).toEqual({
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '203.0.113.7',
+        });
+      });
     });
 
     describe('when the client IP is null', () => {
-      it.each(['login', 'signup', 'verifyEmail', 'resendVerification', 'refresh', 'logout'])(
-        'omits the header on %s',
-        async (method) => {
-          await callWith(method, null);
+      it.each([
+        'login',
+        'signup',
+        'verifyEmail',
+        'resendVerification',
+        'requestPasswordReset',
+        'confirmPasswordReset',
+        'refresh',
+        'logout',
+      ])('omits the header on %s', async (method) => {
+        await callWith(method, null);
 
-          expect(fetchImpl.mock.calls[0][1].headers).toEqual({
-            'Content-Type': 'application/json',
-          });
-        },
-      );
+        expect(fetchImpl.mock.calls[0][1].headers).toEqual({
+          'Content-Type': 'application/json',
+        });
+      });
     });
   });
 });

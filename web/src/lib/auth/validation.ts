@@ -10,6 +10,15 @@ export interface LoginFormInput {
   password: string;
 }
 
+export interface ForgotPasswordFormInput {
+  email: string;
+}
+
+export interface ResetPasswordFormInput {
+  password: string;
+  confirmPassword: string;
+}
+
 export interface SignupFormInput {
   name: string;
   email: string;
@@ -51,6 +60,17 @@ function collect(entries: [string, string | null][]): FieldErrors {
   }
 
   return errors;
+}
+
+export function validateForgotPassword(input: ForgotPasswordFormInput): FieldErrors {
+  return collect([['email', emailError(input.email)]]);
+}
+
+export function validateResetPassword(input: ResetPasswordFormInput): FieldErrors {
+  return collect([
+    ['password', passwordError(input.password)],
+    ['confirmPassword', input.confirmPassword === input.password ? null : 'Passwords do not match.'],
+  ]);
 }
 
 export function validateLogin(input: LoginFormInput): FieldErrors {

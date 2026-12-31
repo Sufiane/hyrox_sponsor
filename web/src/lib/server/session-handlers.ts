@@ -13,6 +13,8 @@ export interface SessionHandlers {
   signup(request: Request, jar: CookieJar, clientIp: string | null): Promise<Response>;
   verifyEmail(request: Request, clientIp: string | null): Promise<Response>;
   resendVerification(request: Request, clientIp: string | null): Promise<Response>;
+  requestPasswordReset(request: Request, clientIp: string | null): Promise<Response>;
+  confirmPasswordReset(request: Request, clientIp: string | null): Promise<Response>;
   refresh(jar: CookieJar, clientIp: string | null): Promise<Response>;
   logout(jar: CookieJar, clientIp: string | null): Promise<Response>;
 }
@@ -65,6 +67,14 @@ function parseToken(body: Record<string, unknown> | null): string | null {
   }
 
   return body.token;
+}
+
+function parsePasswordReset(body: Record<string, unknown> | null): [string, string] | null {
+  if (typeof body?.token !== 'string' || typeof body.newPassword !== 'string') {
+    return null;
+  }
+
+  return [body.token, body.newPassword];
 }
 
 function parseEmail(body: Record<string, unknown> | null): string | null {
@@ -154,6 +164,41 @@ export function createSessionHandlers(deps: SessionHandlersDeps): SessionHandler
       }
 
       return pendingResponse(await deps.backend.resendVerification(email, clientIp), 202);
+    },
+
+    async requestPasswordReset(request, clientIp): Promise<Response> {
+      const email = parseEmail(await readBody(request));
+
+      if (email == null) {
+        return failure(400, 'validation_failed');
+      }
+
+      const result = await deps.backend.requestPasswordReset(email, clientIp);
+
+      if (!result.ok) {
+        return failure(result.status, result.code);
+      }
+
+      return Response.json(result.value, { status: 202 });
+    },
+
+    async confirmPasswordReset(request, clientIp): Promise<Response> {
+      const input = parsePasswordReset(await readBody(request));
+
+      if (input == null) {
+        return failure(400, 'validation_failed');
+      }
+
+      const result = await deps.backend.confirmPasswordReset(...input, clientIp);
+
+      if (!result.ok) {
+        return failure(result.status, result.code);
+      }
+
+      return new Response(null, {
+        status: 204,
+        headers: { 'Cache-Control': 'no-store' },
+      });
     },
 
     async refresh(jar, clientIp): Promise<Response> {
