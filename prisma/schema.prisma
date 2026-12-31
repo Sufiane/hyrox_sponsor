@@ -46,12 +46,12 @@ model Athlete {
   createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  zoneFloorPrices         ZoneFloorPrice[]
-  raceEntries             RaceEntry[]
-  strikes                 Strike[]
-  refreshTokens           RefreshToken[]
+  zoneFloorPrices  ZoneFloorPrice[]
+  raceEntries      RaceEntry[]
+  strikes          Strike[]
+  refreshTokens    RefreshToken[]
   emailVerificationTokens EmailVerificationToken[]
-  passwordResetTokens     PasswordResetToken[]
+  passwordResetTokens PasswordResetToken[]
 
   @@map("athletes")
 }
@@ -381,14 +381,14 @@ enum BidStatus {
 }
 
 model Bid {
-  id                         String    @id @default(cuid())
-  auctionId                  String    @map("auction_id")
-  bidderId                   String    @map("bidder_id")
-  amountCents                Int       @map("amount_cents")
-  placedAt                   DateTime  @default(now()) @map("placed_at") @db.Timestamptz(3)
-  status                     BidStatus @default(LEADING)
-  fallbackConsentVersion     String?   @map("fallback_consent_version")
-  closeChargePaymentMethodId String?   @map("close_charge_payment_method_id")
+  id                     String    @id @default(cuid())
+  auctionId              String    @map("auction_id")
+  bidderId               String    @map("bidder_id")
+  amountCents            Int       @map("amount_cents")
+  placedAt               DateTime  @default(now()) @map("placed_at") @db.Timestamptz(3)
+  status                 BidStatus @default(LEADING)
+  fallbackConsentVersion String?   @map("fallback_consent_version")
+  closeChargePaymentMethodId String? @map("close_charge_payment_method_id")
 
   auction            Auction             @relation("AuctionBids", fields: [auctionId], references: [id])
   bidder             Bidder              @relation(fields: [bidderId], references: [id])

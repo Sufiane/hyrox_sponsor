@@ -15,12 +15,12 @@
 | PR | Branch | Layer / actor | Scope | Tasks | Est. lines | Depends on |
 |----|--------|---------------|-------|-------|-----------|-----------|
 | P0 | docs | docs | spec + plan | - | ~700 (docs only) | - |
-| P1 | `hyr-97` | schema + contract | shared contract, env, 2 tables + migration, brand, token helper, min-duration helper, notification kinds, README env | T1-T4 | ~350 | P0 |
+| P1 | `hyr-97` | schema + contract | shared contract, env, athlete table + migration (as merged, athlete only), brand, token helper, min-duration helper, athlete notification kind, README env | T1-T4 | ~350 | P0 |
 | P2 | `hyr-97-athlete-api` | backend / athlete | token db, messages, DTOs, service, controller, module | T5-T9 | ~700 | P1 |
-| P3 | `hyr-97-staff-api` | backend / staff | same for staff | T10-T13 | ~600 | P1 (parallel with P2) |
+| P3 | `hyr-128` | backend / staff | same for staff, plus the staff token table + migration (`20261231110000_add_staff_password_reset_tokens`), `staff_password_reset` notification kind, `StaffAuthConfig` fields (P1 shipped athlete only) | T10-T13 | ~600 | P1 (parallel with P2) |
 | P4 | `hyr-97-web-plumbing` | web / athlete | BFF handlers + routes, api client, validation, error copy | T14 | ~350 | P1 contract; merge after P2 |
 | P5 | `hyr-97-web-pages` | web / athlete | generic forms, `/forgot-password`, `/reset-password`, login link | T15-T16 | ~500 | P4 (can be built in parallel against fakes) |
-| P6 | `hyr-97-web-staff` | web / staff | staff BFF, api, pages, staff login link | T17 | ~350 | P3, P5 |
+| P6 | `hyr-128` | web / staff | staff BFF, api, pages, staff login link | T17 | ~350 | P3, P5 |
 
 Total about 2_900 lines. P2 is the biggest; if it passes 800 move the `*.int.spec.ts` into a follow-up commit PR. Branch names follow `hyr-97` convention from CLAUDE.md (key plus number; the ticket is HYR-97 so `hyr-97`, suffix only to distinguish PRs of one ticket; decide the exact names when cutting branches, rename before push, never after a PR exists).
 
@@ -685,6 +685,8 @@ In `AuthModule.providers` add `PasswordResetService` and `PasswordResetTokenDb`.
 Staff twin of P2. Differences only: table `staffPasswordResetToken`, owner `StaffMember` (`isActive` instead of verified/banned), session revoke sets `tokensValidAfter` and revokes `StaffRefreshToken`, link `/staff/reset-password`, own config, no `emailVerifiedAt`.
 
 ### Task 10: `StaffPasswordResetTokenDb`
+
+**Prerequisite (landed in P3, not P1):** `StaffPasswordResetToken` model with `StaffMember.passwordResetTokens` back-relation and its own migration, `staff_password_reset` kind in `src/notifications/notifier.ts`, and `webBaseUrl` / `passwordResetTtlSeconds` on `StaffAuthConfig` (config literals in specs need the two fields).
 
 **Files:** Create `src/staff-auth/staff-password-reset-token.db.ts` + `.spec.ts` + `.int.spec.ts`.
 
