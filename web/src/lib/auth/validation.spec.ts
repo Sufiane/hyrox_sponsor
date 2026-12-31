@@ -1,4 +1,4 @@
-import { validateLogin, validateSignup } from './validation.ts';
+import { validateForgotPassword, validateLogin, validateResetPassword, validateSignup } from './validation.ts';
 
 const VALID_SIGNUP = {
   name: 'Ada',
@@ -90,6 +90,54 @@ describe('validateSignup', () => {
     describe('when checked', () => {
       it('has no tosAccepted error', () => {
         expect(validateSignup(VALID_SIGNUP)).not.toHaveProperty('tosAccepted');
+      });
+    });
+  });
+});
+
+describe('validateForgotPassword', () => {
+  describe('when the email is valid', () => {
+    it('returns no errors', () => {
+      expect(validateForgotPassword({ email: 'a@b.co' })).toEqual({});
+    });
+  });
+
+  describe.each(['', 'nope'])('when the email is %j', (email) => {
+    it('flags the email', () => {
+      expect(validateForgotPassword({ email })).toEqual({ email: 'Enter a valid email address.' });
+    });
+  });
+});
+
+describe('validateResetPassword', () => {
+  describe('when both fields match and are long enough', () => {
+    it('returns no errors', () => {
+      expect(validateResetPassword({ password: 'long-enough-1', confirmPassword: 'long-enough-1' })).toEqual({});
+    });
+  });
+
+  describe('when the password is too short', () => {
+    it('flags the password', () => {
+      expect(validateResetPassword({ password: 'short', confirmPassword: 'short' })).toEqual({
+        password: 'Password must be at least 10 characters.',
+      });
+    });
+  });
+
+  describe('when the password is too long', () => {
+    it('flags the password', () => {
+      const long = 'a'.repeat(129);
+
+      expect(validateResetPassword({ password: long, confirmPassword: long })).toEqual({
+        password: 'Password must be 128 characters or fewer.',
+      });
+    });
+  });
+
+  describe('when the confirmation differs', () => {
+    it('flags the confirmation', () => {
+      expect(validateResetPassword({ password: 'long-enough-1', confirmPassword: 'long-enough-2' })).toEqual({
+        confirmPassword: 'Passwords do not match.',
       });
     });
   });

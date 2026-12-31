@@ -120,6 +120,57 @@ describe('createAuthApi', () => {
     });
   });
 
+  describe('requestPasswordReset', () => {
+    describe('when the BFF answers 202', () => {
+      it('posts the email and returns the requested status', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ status: 'password_reset_requested' }, 202));
+
+        await expect(api.requestPasswordReset('a@b.co')).resolves.toEqual({ status: 'password_reset_requested' });
+        expect(fetchImpl).toHaveBeenCalledWith('/session/password-reset/request', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'a@b.co' }),
+        });
+      });
+    });
+
+    describe('when the BFF answers 429', () => {
+      it('throws an AuthApiError with the status', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'ThrottlerException' }, 429));
+
+        await expect(api.requestPasswordReset('a@b.co')).rejects.toMatchObject({ status: 429 });
+      });
+    });
+  });
+
+  describe('confirmPasswordReset', () => {
+    describe('when the BFF answers 204', () => {
+      it('posts token and new password and resolves undefined', async () => {
+        fetchImpl.mockResolvedValue(new Response(null, { status: 204 }));
+
+        await expect(api.confirmPasswordReset('raw-token', 'new-password-1')).resolves.toBeUndefined();
+        expect(fetchImpl).toHaveBeenCalledWith('/session/password-reset/confirm', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: 'raw-token', newPassword: 'new-password-1' }),
+        });
+      });
+    });
+
+    describe('when the BFF answers 400', () => {
+      it('throws password_reset_token_invalid', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'password_reset_token_invalid' }, 400));
+
+        await expect(api.confirmPasswordReset('stale', 'new-password-1')).rejects.toMatchObject({
+          status: 400,
+          code: 'password_reset_token_invalid',
+        });
+      });
+    });
+  });
+
   describe('refresh', () => {
     describe('when the BFF answers 200', () => {
       it('posts without a body and returns the access grant', async () => {

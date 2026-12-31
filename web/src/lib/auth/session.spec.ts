@@ -14,6 +14,8 @@ function createAuthApiFake(): { [Key in keyof AuthApi]: ReturnType<typeof vi.fn>
     signup: vi.fn(),
     verifyEmail: vi.fn(),
     resendVerification: vi.fn(),
+    requestPasswordReset: vi.fn(),
+    confirmPasswordReset: vi.fn(),
     refresh: vi.fn(),
     logout: vi.fn(),
   };

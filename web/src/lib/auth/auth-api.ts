@@ -1,3 +1,4 @@
+import type { PasswordResetRequestedResult } from '@hyrox-sponsor/shared/password-reset';
 import { AuthApiError } from './auth-types.ts';
 import type { AccessGrant, AuthGrant, SignupInput, VerificationPendingResult } from './auth-types.ts';
 import { errorCode } from './error-code.ts';
@@ -7,6 +8,8 @@ export interface AuthApi {
   signup(input: SignupInput): Promise<VerificationPendingResult>;
   verifyEmail(token: string): Promise<void>;
   resendVerification(email: string): Promise<VerificationPendingResult>;
+  requestPasswordReset(email: string): Promise<PasswordResetRequestedResult>;
+  confirmPasswordReset(token: string, newPassword: string): Promise<void>;
   refresh(): Promise<AccessGrant>;
   logout(): Promise<void>;
 }
@@ -51,6 +54,9 @@ export function createAuthApi(options: AuthApiOptions = {}): AuthApi {
     signup: (input) => send(options, '/session/signup', input),
     verifyEmail: (token) => send(options, '/session/verify-email', { token }),
     resendVerification: (email) => send(options, '/session/resend-verification', { email }),
+    requestPasswordReset: (email) => send(options, '/session/password-reset/request', { email }),
+    confirmPasswordReset: (token, newPassword) =>
+      send(options, '/session/password-reset/confirm', { token, newPassword }),
     refresh: () => send(options, '/session/refresh'),
 
     async logout(): Promise<void> {

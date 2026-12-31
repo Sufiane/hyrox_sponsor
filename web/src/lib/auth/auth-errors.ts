@@ -7,6 +7,7 @@ const MESSAGES: Record<string, string> = {
   adult_attestation_required: 'You must confirm you are 18 or older.',
   tos_acceptance_required: 'You must agree to the Terms of Service.',
   tos_version_mismatch: 'The Terms of Service were updated. Reload the page and agree again.',
+  password_reset_token_invalid: 'This reset link is invalid or has expired. Request a new one.',
   validation_failed: 'Check the highlighted fields and try again.',
 };
 
