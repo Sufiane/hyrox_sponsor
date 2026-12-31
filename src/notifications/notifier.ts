@@ -11,6 +11,7 @@ export type NotificationKind =
   | 'bidder_recovery_link'
   | 'athlete_email_verification'
   | 'athlete_password_reset'
+  | 'staff_password_reset'
   | 'athlete_signup_duplicate_notice'
   | 'payout_sent_athlete'
   | 'proof_deadline_reminder_athlete'

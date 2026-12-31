@@ -46,12 +46,12 @@ model Athlete {
   createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  zoneFloorPrices  ZoneFloorPrice[]
-  raceEntries      RaceEntry[]
-  strikes          Strike[]
-  refreshTokens    RefreshToken[]
+  zoneFloorPrices         ZoneFloorPrice[]
+  raceEntries             RaceEntry[]
+  strikes                 Strike[]
+  refreshTokens           RefreshToken[]
   emailVerificationTokens EmailVerificationToken[]
-  passwordResetTokens PasswordResetToken[]
+  passwordResetTokens     PasswordResetToken[]
 
   @@map("athletes")
 }
@@ -84,6 +84,20 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 }
 
+model StaffPasswordResetToken {
+  id        String    @id @default(cuid())
+  staffId   String    @map("staff_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  staff StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+  @@map("staff_password_reset_tokens")
+}
+
 model RefreshToken {
   id        String    @id @default(cuid())
   athleteId String    @map("athlete_id")
@@ -108,8 +122,9 @@ model StaffMember {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  refreshTokens StaffRefreshToken[]
-  actionLogs    StaffActionLog[]
+  refreshTokens       StaffRefreshToken[]
+  actionLogs          StaffActionLog[]
+  passwordResetTokens StaffPasswordResetToken[]
 
   @@map("staff_members")
 }
@@ -366,14 +381,14 @@ enum BidStatus {
 }
 
 model Bid {
-  id                     String    @id @default(cuid())
-  auctionId              String    @map("auction_id")
-  bidderId               String    @map("bidder_id")
-  amountCents            Int       @map("amount_cents")
-  placedAt               DateTime  @default(now()) @map("placed_at") @db.Timestamptz(3)
-  status                 BidStatus @default(LEADING)
-  fallbackConsentVersion String?   @map("fallback_consent_version")
-  closeChargePaymentMethodId String? @map("close_charge_payment_method_id")
+  id                         String    @id @default(cuid())
+  auctionId                  String    @map("auction_id")
+  bidderId                   String    @map("bidder_id")
+  amountCents                Int       @map("amount_cents")
+  placedAt                   DateTime  @default(now()) @map("placed_at") @db.Timestamptz(3)
+  status                     BidStatus @default(LEADING)
+  fallbackConsentVersion     String?   @map("fallback_consent_version")
+  closeChargePaymentMethodId String?   @map("close_charge_payment_method_id")
 
   auction            Auction             @relation("AuctionBids", fields: [auctionId], references: [id])
   bidder             Bidder              @relation(fields: [bidderId], references: [id])

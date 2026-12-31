@@ -1,3 +1,4 @@
+import type { PasswordResetRequestedResult } from '@hyrox-sponsor/shared/password-reset';
 import { errorCode } from '../auth/error-code.ts';
 import type { SessionStaff } from '../staff/staff-auth-types.ts';
 
@@ -19,6 +20,15 @@ export interface BackendStaffAuth {
     password: string,
     clientIp: string | null,
   ): Promise<BackendStaffAuthResult<BackendStaffAuthPayload>>;
+  requestPasswordReset(
+    email: string,
+    clientIp: string | null,
+  ): Promise<BackendStaffAuthResult<PasswordResetRequestedResult>>;
+  confirmPasswordReset(
+    token: string,
+    newPassword: string,
+    clientIp: string | null,
+  ): Promise<BackendStaffAuthResult<void>>;
   refresh(refreshToken: string, clientIp: string | null): Promise<BackendStaffAuthResult<BackendStaffTokenPayload>>;
   logout(refreshToken: string, clientIp: string | null): Promise<void>;
 }
@@ -60,6 +70,10 @@ async function post<T>(
 export function createBackendStaffAuth(deps: BackendStaffAuthDeps): BackendStaffAuth {
   return {
     login: (email, password, clientIp) => post(deps, '/staff/auth/login', { email, password }, 200, clientIp),
+    requestPasswordReset: (email, clientIp) =>
+      post(deps, '/staff/auth/password-reset/request', { email }, 202, clientIp),
+    confirmPasswordReset: (token, newPassword, clientIp) =>
+      post(deps, '/staff/auth/password-reset/confirm', { token, newPassword }, 204, clientIp),
     refresh: (refreshToken, clientIp) => post(deps, '/staff/auth/refresh', { refreshToken }, 200, clientIp),
     async logout(refreshToken: string, clientIp: string | null): Promise<void> {
       await post(deps, '/staff/auth/logout', { refreshToken }, 204, clientIp);

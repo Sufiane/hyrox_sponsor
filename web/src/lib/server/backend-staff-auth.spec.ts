@@ -153,4 +153,61 @@ describe('createBackendStaffAuth', () => {
       });
     });
   });
+
+  describe('requestPasswordReset', () => {
+    describe('when the backend answers 202', () => {
+      it('posts the email to the staff path and forwards the client IP', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ status: 'password_reset_requested' }, 202));
+
+        const result = await backend().requestPasswordReset('s@b.co', '203.0.113.7');
+
+        expect(result).toEqual({ ok: true, value: { status: 'password_reset_requested' } });
+        expect(fetchImpl).toHaveBeenCalledWith(`${BASE_URL}/staff/auth/password-reset/request`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.7' },
+          body: JSON.stringify({ email: 's@b.co' }),
+        });
+      });
+    });
+
+    describe('when the backend answers 429', () => {
+      it('returns the status and code', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'ThrottlerException' }, 429));
+
+        await expect(backend().requestPasswordReset('s@b.co', null)).resolves.toMatchObject({
+          ok: false,
+          status: 429,
+        });
+      });
+    });
+  });
+
+  describe('confirmPasswordReset', () => {
+    describe('when the backend answers 204', () => {
+      it('posts token and new password and returns ok without a payload', async () => {
+        fetchImpl.mockResolvedValue(new Response(null, { status: 204 }));
+
+        const result = await backend().confirmPasswordReset('raw-token', 'new-password-1', null);
+
+        expect(result).toEqual({ ok: true, value: undefined });
+        expect(fetchImpl).toHaveBeenCalledWith(`${BASE_URL}/staff/auth/password-reset/confirm`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: 'raw-token', newPassword: 'new-password-1' }),
+        });
+      });
+    });
+
+    describe('when the backend answers 400', () => {
+      it('returns the status and code', async () => {
+        fetchImpl.mockResolvedValue(jsonResponse({ message: 'password_reset_token_invalid' }, 400));
+
+        await expect(backend().confirmPasswordReset('stale', 'new-password-1', null)).resolves.toEqual({
+          ok: false,
+          status: 400,
+          code: 'password_reset_token_invalid',
+        });
+      });
+    });
+  });
 });

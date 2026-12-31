@@ -35,7 +35,12 @@ describe('token isolation between athlete and staff guards', () => {
     passwordResetTtlSeconds: 3_600,
   };
   const staffSecret = 'b'.repeat(32);
-  const staffConfig: StaffAuthConfig = { accessTtlSeconds: 900, refreshTtlSeconds: 3600 };
+  const staffConfig: StaffAuthConfig = {
+    accessTtlSeconds: 900,
+    refreshTtlSeconds: 3600,
+    webBaseUrl: 'http://localhost:5173',
+    passwordResetTtlSeconds: 3_600,
+  };
   let athleteTokens: TokenService;
   let staffTokens: StaffTokenService;
   let jwtAuthGuard: JwtAuthGuard;
