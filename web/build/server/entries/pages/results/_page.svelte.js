@@ -1,4 +1,4 @@
-import { a as ensure_array_like, d as attr, h as escape_html, o as head } from "../../../chunks/server2.js";
+import { a as ensure_array_like, f as attr, g as escape_html, o as head } from "../../../chunks/server2.js";
 import { t as formatRaceDate } from "../../../chunks/format-race-date.js";
 import { t as PageHeader } from "../../../chunks/PageHeader.js";
 //#region src/lib/results/RaceList.svelte

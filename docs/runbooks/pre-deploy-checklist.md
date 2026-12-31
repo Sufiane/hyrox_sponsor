@@ -1,6 +1,6 @@
 # Pre-deploy checklist: web + API production config (HYR-32)
 
-Stripe-specific go/no-go items live in `docs/runbooks/stripe-launch-checklist.md`; alert rules in `docs/runbooks/payment-job-alerts.md`. This file covers everything else needed for the first deploy. Targets: web and API both on Railway.
+Stripe-specific go/no-go items live in `docs/runbooks/stripe-launch-checklist.md`; alert rules in `docs/runbooks/payment-job-alerts.md`. This file covers everything else needed for the first deploy. Targets: web and API both on Railway. Automated deploys, setup and rollback: `docs/runbooks/railway-deploy.md` (HYR-104).
 
 Status legend: **done** = closed in code, **open** = operational step, **[unverified]** = not confirmed in a real environment.
 
@@ -119,6 +119,10 @@ On a deployed HTTPS environment:
 - [ ] Signup, email verification link (uses `WEB_BASE_URL`), login, Connect onboarding return URL, bib/proof upload to the production bucket.
 - [ ] First live auction end to end (stripe-launch-checklist D4).
 
-## 10. Local testing setup (reference)
+## 10. Rollback
+
+See `docs/runbooks/railway-deploy.md` (Rollback). Short form: redeploy the previous Railway deployment per service (API first); migrations are forward-only, so ship backward-compatible migrations and fix schema problems with a new forward migration or a backup restore.
+
+## 11. Local testing setup (reference)
 
 `docker compose up` (Postgres on 5435, MinIO on 9005), `npx prisma migrate deploy`, run Nest on 3000, copy `web/.env.example` to `web/.env`, `CORS_ORIGINS` includes `http://localhost:5173`, `npm run -w web dev`. `/session/*` calls are server-to-server and need no CORS; authed browser calls do.

@@ -1,4 +1,4 @@
-import { a as ensure_array_like, h as escape_html, i as derived, o as head } from "../../../../chunks/server2.js";
+import { a as ensure_array_like, g as escape_html, i as derived, o as head } from "../../../../chunks/server2.js";
 import "../../../../chunks/index-server.js";
 import { t as session } from "../../../../chunks/session.svelte.js";
 import { n as goto, r as replaceState } from "../../../../chunks/navigation.js";

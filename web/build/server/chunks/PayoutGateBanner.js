@@ -1,4 +1,4 @@
-import { h as escape_html, i as derived, t as attr_class } from "./server2.js";
+import { g as escape_html, i as derived, t as attr_class } from "./server2.js";
 import "./index-server.js";
 import { c as BANNER_WARN_CLASS } from "./ui-classes.js";
 import { t as PayoutCtaLink } from "./PayoutCtaLink.js";

@@ -1,4 +1,4 @@
-import { c as stringify, h as escape_html, t as attr_class } from "./server2.js";
+import { g as escape_html, l as stringify, t as attr_class } from "./server2.js";
 import { T as PRIMARY_BUTTON_CLASS } from "./ui-classes.js";
 //#region src/lib/connect/payout-gate-copy.ts
 var MESSAGES = {

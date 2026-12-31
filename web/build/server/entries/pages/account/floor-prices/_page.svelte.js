@@ -1,11 +1,13 @@
 import { t as errorCode } from "../../../../chunks/error-code.js";
-import { d as attr, f as clsx, h as escape_html, i as derived, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { f as attr, g as escape_html, i as derived, o as head, p as clsx, t as attr_class } from "../../../../chunks/server2.js";
 import { t as session } from "../../../../chunks/session.svelte.js";
 import { n as goto } from "../../../../chunks/navigation.js";
+import { n as page } from "../../../../chunks/state.js";
 import { T as PRIMARY_BUTTON_CLASS, v as INPUT_CLASS } from "../../../../chunks/ui-classes.js";
 import { t as createAuthedFetch } from "../../../../chunks/authed-fetch.js";
 import { t as AuthGate } from "../../../../chunks/AuthGate.js";
 import { t as PageHeader } from "../../../../chunks/PageHeader.js";
+import { t as authedResultSubmitApi } from "../../../../chunks/authed-results-api.js";
 import { t as BODY_ZONE_LABELS } from "../../../../chunks/body-zone-labels.js";
 import { t as BodyZoneSpotlight } from "../../../../chunks/BodyZoneSpotlight.js";
 //#region src/lib/floor-price/floor-price-api.ts
@@ -117,6 +119,8 @@ function _page($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		let selected = null;
 		let prices = [];
+		derived(() => page.url.searchParams.get("entry"));
+		authedResultSubmitApi();
 		const api = createFloorPriceApi({
 			baseUrl: "http://localhost:3000",
 			fetchImpl: createAuthedFetch({ session })
@@ -143,7 +147,9 @@ function _page($$renderer, $$props) {
 						title: "Floor prices",
 						subtitle: "Set the minimum bid for each body zone. Floors apply to new auctions only; auctions already scheduled keep their price."
 					});
-					$$renderer.push(`<!----> <div class="flex flex-col gap-8 md:flex-row md:items-start"><section class="flex-1" aria-label="Choose a zone">`);
+					$$renderer.push(`<!----> `);
+					$$renderer.push("<!--[-1-->");
+					$$renderer.push(`<!--]--> <div class="flex flex-col gap-8 md:flex-row md:items-start"><section class="flex-1" aria-label="Choose a zone">`);
 					BodyZoneSpotlight($$renderer, {
 						get selected() {
 							return selected;

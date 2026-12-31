@@ -1,10 +1,8 @@
-import * as server from '../entries/pages/athletes/_athleteId_/_page.server.ts.js';
+
 
 export const index = 10;
 let component_cache;
-export const component = async () => component_cache ??= (await import('../entries/pages/athletes/_athleteId_/_page.svelte.js')).default;
-export { server };
-export const server_id = "src/routes/athletes/[athleteId]/+page.server.ts";
-export const imports = ["_app/immutable/nodes/10.QIC_oNYH.js","_app/immutable/chunks/Busi6G1T.js","_app/immutable/chunks/CSrPYmIn.js","_app/immutable/entry/payload.DSmR2FwN.js","_app/immutable/chunks/DYrviY11.js","_app/immutable/chunks/C2IhtV0p.js","_app/immutable/chunks/BhydReTo.js","_app/immutable/chunks/4EWoqrIr.js","_app/immutable/chunks/C12oCEEH.js","_app/immutable/chunks/DFxShK0x.js","_app/immutable/chunks/avYh876d.js","_app/immutable/chunks/C7tenKQE.js","_app/immutable/chunks/D0L3HjBB.js","_app/immutable/chunks/DQfWXtKo.js","_app/immutable/chunks/C7vpMOk_.js","_app/immutable/chunks/BaNbYf_w.js","_app/immutable/chunks/tDAd1vIX.js","_app/immutable/chunks/L1uHfHnh.js"];
-export const stylesheets = ["_app/immutable/assets/TrustBadge.9sqjsicj.css"];
+export const component = async () => component_cache ??= (await import('../entries/pages/account/proofs/_page.svelte.js')).default;
+export const imports = ["_app/immutable/nodes/10.V1e7t7QP.js","_app/immutable/chunks/Cq5Wk0nm.js","_app/immutable/chunks/D8Lwx6c5.js","_app/immutable/chunks/Wjf3Ne7h.js","_app/immutable/chunks/2I7RzDez.js","_app/immutable/chunks/DH90cbTx.js","_app/immutable/entry/payload.DSmR2FwN.js","_app/immutable/chunks/DCIg95qC.js","_app/immutable/chunks/DYrviY11.js","_app/immutable/chunks/BEyXFIaj.js","_app/immutable/chunks/DSCHSRFn.js","_app/immutable/chunks/DTeMyStI.js","_app/immutable/chunks/B2HB5Fx7.js","_app/immutable/chunks/5N5n-Pmx.js","_app/immutable/chunks/4eKA4kOF.js","_app/immutable/chunks/D1NCOTmX.js","_app/immutable/chunks/4EWoqrIr.js","_app/immutable/chunks/BtxFDZth.js","_app/immutable/chunks/DYOEsdFW.js","_app/immutable/chunks/DQfWXtKo.js"];
+export const stylesheets = [];
 export const fonts = [];

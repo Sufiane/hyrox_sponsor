@@ -40,6 +40,10 @@ npm run verify
 
 Run the same commands locally to reproduce a CI failure. Mark `verify` as a required status check in branch protection for `main`.
 
+## Deploy (HYR-104)
+
+Pushes to `main` that pass `ci` deploy to Railway staging automatically, then to production after a GitHub environment approval (`.github/workflows/deploy.yml`). `prisma migrate deploy` runs as the API's Railway pre-deploy command (`railway.api.json`). Setup, variables and rollback: [`docs/runbooks/railway-deploy.md`](docs/runbooks/railway-deploy.md).
+
 ## Auth
 
 Athlete email + password (argon2id), short-lived access JWT, rotating hashed refresh token. Spec: `docs/specs/2026-10-01-athlete-auth-design.md`.

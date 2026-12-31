@@ -1,13 +1,15 @@
-import { a as ensure_array_like, d as attr, f as clsx, h as escape_html, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { a as ensure_array_like, f as attr, g as escape_html, o as head, p as clsx, t as attr_class } from "../../../../chunks/server2.js";
 import "../../../../chunks/index-server.js";
 import { n as goto } from "../../../../chunks/navigation.js";
 import { t as staffSession } from "../../../../chunks/staff-session.svelte.js";
-import { D as SECONDARY_BUTTON_CLASS, T as PRIMARY_BUTTON_CLASS } from "../../../../chunks/ui-classes.js";
+import { A as STAFF_PAGE_CLASS, P as STAFF_STAT_LABEL_CLASS, T as PRIMARY_BUTTON_CLASS, j as STAFF_PANEL_CLASS } from "../../../../chunks/ui-classes.js";
 import "../../../../chunks/auth-classes.js";
 import { t as createAuthedFetch } from "../../../../chunks/authed-fetch.js";
 import { n as sendJson, r as sendNoContent } from "../../../../chunks/api-result.js";
 import { t as formatRaceDate } from "../../../../chunks/format-race-date.js";
 import { t as PageHeader } from "../../../../chunks/PageHeader.js";
+import { t as formatDollars } from "../../../../chunks/format-dollars.js";
+import { n as StaffStat, t as StaffStateMessage } from "../../../../chunks/StaffStateMessage.js";
 import { t as StaffAuthGate } from "../../../../chunks/StaffAuthGate.js";
 //#region src/lib/staff/staff-blocked-payout-api.ts
 function createStaffBlockedPayoutApi(baseUrl, authedFetch) {
@@ -54,11 +56,11 @@ function StaffBlockedPayoutList($$renderer, $$props) {
 			READY: "Payout account is ready."
 		};
 		let nudgingId = null;
-		function plural(count, noun) {
-			return `${count} ${noun}${count === 1 ? "" : "s"}`;
+		function daysLabel(days) {
+			return `${days} day${days === 1 ? "" : "s"}`;
 		}
 		function reminderLabel(item) {
-			if (item.remindersExhausted) return `Reminders exhausted (${item.remindersSent}/${REMINDER_CAP})`;
+			if (item.remindersExhausted) return `Exhausted (${item.remindersSent}/${REMINDER_CAP})`;
 			return `${item.remindersSent}/${REMINDER_CAP} sent`;
 		}
 		function disabledReason(item) {
@@ -70,8 +72,13 @@ function StaffBlockedPayoutList($$renderer, $$props) {
 		$$renderer.push(`<!--]--> `);
 		$$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]--> `);
-		if (items.length === 0) $$renderer.push(`<!--[0--><p class="max-w-md text-sm text-ink-soft">No blocked payouts.</p>`);
-		else {
+		if (items.length === 0) {
+			$$renderer.push("<!--[0-->");
+			StaffStateMessage($$renderer, {
+				variant: "empty",
+				message: "No blocked payouts."
+			});
+		} else {
 			$$renderer.push("<!--[-1-->");
 			if (total > items.length) $$renderer.push(`<!--[0--><p class="max-w-md text-sm text-ink-soft">Showing ${escape_html(items.length)} of ${escape_html(total)}</p>`);
 			else $$renderer.push("<!--[-1-->");
@@ -80,13 +87,41 @@ function StaffBlockedPayoutList($$renderer, $$props) {
 			for (let $$index = 0, $$length = each_array.length; $$index < $$length; $$index++) {
 				let item = each_array[$$index];
 				const reason = disabledReason(item);
-				$$renderer.push(`<li class="flex flex-col gap-3 rounded border border-line bg-surface p-3 text-ink sm:flex-row sm:justify-between"><div class="flex min-w-0 flex-col gap-1"><span class="flex flex-wrap items-center gap-2"><span class="font-medium">${escape_html(item.athlete.name)}</span> `);
+				$$renderer.push(`<li${attr_class(`${STAFF_PANEL_CLASS} flex flex-col gap-3 sm:flex-row sm:justify-between`)}><div class="flex min-w-0 flex-col gap-2"><span class="flex flex-wrap items-center gap-2"><span class="font-medium">${escape_html(item.athlete.name)}</span> `);
 				if (item.isBanned) $$renderer.push(`<!--[0--><span class="rounded bg-danger-bg px-1.5 py-0.5 text-xs font-medium text-danger-ink">Banned</span>`);
 				else $$renderer.push("<!--[-1-->");
 				$$renderer.push(`<!--]--> `);
 				if (!item.emailVerified) $$renderer.push(`<!--[0--><span class="rounded bg-alert-bg px-1.5 py-0.5 text-xs font-medium text-alert-ink">Email unverified</span>`);
 				else $$renderer.push("<!--[-1-->");
-				$$renderer.push(`<!--]--></span> <span class="text-sm break-all text-ink-soft">${escape_html(item.athlete.email)}</span> <span class="text-sm text-ink-soft">${escape_html(item.raceName)}</span> <span class="text-sm text-ink">${escape_html(STATUS_COPY[item.connectStatus])}</span> <span class="text-sm text-ink-soft">${escape_html(plural(item.waitingCount, "sponsorship"))} waiting</span> <span class="text-sm text-ink-soft">${escape_html(plural(item.daysWaiting, "day"))}</span> <span class="text-sm text-ink-soft">${escape_html(reminderLabel(item))}</span> <span class="text-sm text-ink-soft">${escape_html(item.lastStaffNudgeAt == null ? "Never nudged" : `Nudged ${formatRaceDate(item.lastStaffNudgeAt, "UTC")}`)}</span></div> <div class="flex flex-col items-start gap-1 sm:items-end"><button type="button"${attr_class(clsx(PRIMARY_BUTTON_CLASS))}${attr("disabled", !item.canNudge || false, true)}${attr("aria-describedby", reason == null ? void 0 : `nudge-reason-${item.raceEntryId}`)}${attr("aria-label", `Nudge ${item.athlete.name}`)}>${escape_html(nudgingId === item.raceEntryId ? "Sending..." : "Nudge")}</button> `);
+				$$renderer.push(`<!--]--></span> <span class="text-sm break-all text-ink-soft">${escape_html(item.athlete.email)}</span> <span class="text-sm text-ink-soft">${escape_html(item.raceName)}</span> <dl class="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">`);
+				StaffStat($$renderer, {
+					label: "Payout status",
+					value: STATUS_COPY[item.connectStatus]
+				});
+				$$renderer.push(`<!----> `);
+				StaffStat($$renderer, {
+					label: "Waiting sponsorships",
+					value: String(item.waitingCount)
+				});
+				$$renderer.push(`<!----> `);
+				StaffStat($$renderer, {
+					label: "Days waiting",
+					value: daysLabel(item.daysWaiting)
+				});
+				$$renderer.push(`<!----> `);
+				StaffStat($$renderer, {
+					label: "Reminders sent",
+					value: reminderLabel(item)
+				});
+				$$renderer.push(`<!----> `);
+				if (item.amountAtRiskCents != null) {
+					$$renderer.push("<!--[0-->");
+					StaffStat($$renderer, {
+						label: "Held (gross)",
+						value: formatDollars(item.amountAtRiskCents)
+					});
+				} else $$renderer.push("<!--[-1-->");
+				$$renderer.push(`<!--]--></dl> <span${attr_class(clsx(STAFF_STAT_LABEL_CLASS))}>${escape_html(item.lastStaffNudgeAt == null ? "Never nudged" : `Nudged ${formatRaceDate(item.lastStaffNudgeAt, "UTC")}`)}</span></div> <div class="flex flex-col items-start gap-1 sm:items-end"><button type="button"${attr_class(clsx(PRIMARY_BUTTON_CLASS))}${attr("disabled", !item.canNudge || false, true)}${attr("aria-describedby", reason == null ? void 0 : `nudge-reason-${item.raceEntryId}`)}${attr("aria-label", `Nudge ${item.athlete.name}`)}>${escape_html(nudgingId === item.raceEntryId ? "Sending..." : "Nudge")}</button> `);
 				if (reason != null) $$renderer.push(`<!--[0--><span${attr("id", `nudge-reason-${item.raceEntryId}`)} class="max-w-48 text-xs text-ink-soft sm:text-right">${escape_html(reason)}</span>`);
 				else $$renderer.push("<!--[-1-->");
 				$$renderer.push(`<!--]--></div></li>`);
@@ -132,16 +167,27 @@ function _page($$renderer, $$props) {
 			session: staffSession,
 			goto,
 			children: ($$renderer) => {
-				$$renderer.push(`<div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">`);
+				$$renderer.push(`<div${attr_class(clsx(STAFF_PAGE_CLASS))}>`);
 				PageHeader($$renderer, {
 					eyebrow: "Staff",
 					title: "Blocked payouts",
 					subtitle: "Approved sponsorships that cannot be paid out yet, oldest first."
 				});
 				$$renderer.push(`<!----> `);
-				if (loadError != null) $$renderer.push(`<!--[0--><p role="alert" class="text-sm text-danger">${escape_html(loadError)}</p> <button type="button"${attr_class(clsx(SECONDARY_BUTTON_CLASS))}>Retry</button>`);
-				else if (loadStatus === "loading") $$renderer.push(`<!--[1--><p role="status" class="text-sm text-ink-soft">Loading blocked payouts...</p>`);
-				else if (items != null) {
+				if (loadError != null) {
+					$$renderer.push("<!--[0-->");
+					StaffStateMessage($$renderer, {
+						variant: "error",
+						message: loadError,
+						onRetry: () => void loadList()
+					});
+				} else if (loadStatus === "loading") {
+					$$renderer.push("<!--[1-->");
+					StaffStateMessage($$renderer, {
+						variant: "loading",
+						message: "Loading blocked payouts..."
+					});
+				} else if (items != null) {
 					$$renderer.push("<!--[2-->");
 					StaffBlockedPayoutList($$renderer, {
 						items,

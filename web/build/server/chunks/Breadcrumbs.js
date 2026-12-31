@@ -1,4 +1,4 @@
-import { a as ensure_array_like, c as stringify, d as attr, h as escape_html, t as attr_class } from "./server2.js";
+import { a as ensure_array_like, f as attr, g as escape_html, l as stringify, t as attr_class } from "./server2.js";
 import { b as LINK_CLASS } from "./ui-classes.js";
 //#region src/lib/shell/Breadcrumbs.svelte
 function Breadcrumbs($$renderer, $$props) {

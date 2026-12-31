@@ -1,4 +1,4 @@
-import { a as ensure_array_like, f as clsx, h as escape_html, o as head, t as attr_class } from "../../../chunks/server2.js";
+import { a as ensure_array_like, g as escape_html, o as head, p as clsx, t as attr_class } from "../../../chunks/server2.js";
 import { b as LINK_CLASS, c as BANNER_WARN_CLASS } from "../../../chunks/ui-classes.js";
 import { t as PageHeader } from "../../../chunks/PageHeader.js";
 //#region src/lib/legal/privacy.ts

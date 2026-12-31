@@ -1,11 +1,11 @@
-import { A as ENDPOINT_METHODS, N as PAGE_METHODS, O as with_request_store, P as REROUTED_URL_HEADER, T as merge_tracing, b as invalid_export_location, c as disable_search, d as relative_pathname, f as resolve, j as IN_WEBCONTAINER, k as BODY_DEPENDENT_METHODS, l as make_trackable, n as isRedirect, r as text, s as decode_pathname, u as normalize_path, y as invalid_export } from "./exports.js";
+import { A as BODY_DEPENDENT_METHODS, E as merge_tracing, F as REROUTED_URL_HEADER, M as IN_WEBCONTAINER, P as PAGE_METHODS, b as invalid_export, c as decode_pathname, d as normalize_path, f as relative_pathname, i as text, j as ENDPOINT_METHODS, k as with_request_store, l as disable_search, n as isRedirect, p as resolve, u as make_trackable, x as invalid_export_location } from "./exports.js";
 import { B as get_status, C as has_prerendered_path, Ct as stream_text, D as throw_devalue_error, E as serialize_uses, Et as assets, G as fetch_cache_url, H as INVALIDATED_PARAM, O as with_version_header, Q as init_transport, S as get_node_type, St as base64_encode, T as redirect_response, Tt as app_dir, U as TRAILING_SLASH_PARAM, V as normalize_error, X as encoders, Z as has_custom_transporters, _ as handle_action_request, _t as add_resolution_suffix, a as set_hooks, b as uneval_action_response, bt as strip_data_suffix, d as get_remote_action, dt as get_hooks, f as get_remote_id, ft as options, g as handle_action_json_request, gt as add_data_suffix, h as action_json_redirect, ht as record_span, i as read_implementation, k as handle_error_and_jsonify, m as handle_remote_form_post, mt as otel, n as hooks, nt as is_form_content_type, p as handle_remote_call, pt as find_route, r as manifest, rt as negotiate, tt as uneval, u as collect_remote_data, ut as stringify, v as is_action_json_request, vt as has_data_suffix, w as method_not_allowed, wt as text_encoder, xt as strip_resolution_suffix, y as is_action_request, yt as has_resolution_suffix } from "./internal.js";
 import { a as SvelteKitError, i as Redirect } from "./shared.js";
 import { C as prerender_endpoint_methods, E as prerender_template_nonce, K as set_headers_after_response, S as prerender_actions, T as prerender_nonce, Z as capture_error, _ as load_fetch_cors, b as load_promise_not_serializable, c as client_address_unsupported, d as cookies_set_after_response, f as csp_report_only_missing_report, g as header_already_set, p as endpoint_invalid_response, q as set_headers_cookie, u as cookies_serialize_before_route, w as prerender_endpoint_not_prerenderable, x as load_response_header_not_serialized } from "./server-errors.js";
 import { t as uneval$1 } from "./uneval.js";
 import { n as noop, r as once } from "./functions.js";
 import { i as set_env, n as explicit_public_env, r as rendered_env } from "./config.js";
-import { h as escape_html$1, i as derived, s as render } from "./server2.js";
+import { c as render, g as escape_html$1, i as derived } from "./server2.js";
 import { t as afterNavigate } from "./navigation.js";
 import { parseCookie, parseSetCookie, stringifySetCookie } from "cookie";
 //#region ../node_modules/@sveltejs/kit/src/runtime/server/endpoint.js
@@ -208,7 +208,7 @@ function server_data_serializer(event, state) {
 	let promise_id = 1;
 	let max_nodes = -1;
 	const iterator = create_async_iterator();
-	const global = "__sveltekit_18mdnqy";
+	const global = "__sveltekit_1d5hnuc";
 	/** @param {number} index */
 	function get_replacer(index) {
 		/** @param {any} thing */
@@ -1446,7 +1446,7 @@ async function render_response({ branch, fetched, page_config, status, error = n
 			"crossorigin"
 		]);
 	}
-	const global = "__sveltekit_18mdnqy";
+	const global = "__sveltekit_1d5hnuc";
 	const { data, chunks } = data_serializer.get_data(csp);
 	if (page_config.ssr && page_config.csr) body += `\n\t\t\t${fetched.map((item) => serialize_data(item, resolve_opts.filterSerializedResponseHeaders, !!(state.prerendering || state.prerender_default === true))).join("\n			")}`;
 	if (page_config.csr && client) {
@@ -1470,7 +1470,7 @@ async function render_response({ branch, fetched, page_config, status, error = n
 			}
 		}
 		const blocks = [];
-		const properties = [`base: ${base_expression}`, `version: ${s("1798395357170")}`];
+		const properties = [`base: ${base_expression}`, `version: ${s("1798705520517")}`];
 		if (assets) properties.push(`assets: ${s(assets)}`);
 		if (client.uses_env_dynamic_public) properties.push(`env: ${load_env_eagerly ? "null" : uneval$1(rendered_env)}`);
 		if (chunks) {

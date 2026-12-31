@@ -1,9 +1,10 @@
-import { a as ensure_array_like, c as stringify, d as attr, f as clsx, h as escape_html, i as derived, t as attr_class } from "../../chunks/server2.js";
+import { a as ensure_array_like, f as attr, g as escape_html, i as derived, l as stringify, p as clsx, t as attr_class } from "../../chunks/server2.js";
 import "../../chunks/index-server.js";
 import { t as session } from "../../chunks/session.svelte.js";
 import { n as goto } from "../../chunks/navigation.js";
 import { n as page } from "../../chunks/state.js";
 import { t as staffSession } from "../../chunks/staff-session.svelte.js";
+import { n as isRecoveryPath } from "../../chunks/recovery-headers.js";
 import { D as SECONDARY_BUTTON_CLASS, S as NAV_LINK_CLASS, b as LINK_CLASS, h as FOCUS_RING_ON_DARK_CLASS, x as NAV_CTA_CLASS } from "../../chunks/ui-classes.js";
 import "../../chunks/auth-classes.js";
 //#region src/lib/shell/nav-model.ts
@@ -20,6 +21,10 @@ var PUBLIC_LINKS = [
 	{
 		href: "/athletes",
 		label: "Athletes"
+	},
+	{
+		href: "/bidder/bids",
+		label: "My bids"
 	}
 ];
 var ATHLETE_LINKS = [
@@ -53,19 +58,31 @@ var ANON_LINKS = [{
 	label: "Sign up",
 	emphasis: true
 }];
-var STAFF_LINKS = [{
-	href: "/staff/proofs",
-	label: "Proofs queue"
-}, {
-	href: "/staff/blocked-payouts",
-	label: "Blocked payouts"
-}];
+var STAFF_LINKS = [
+	{
+		href: "/staff/proofs",
+		label: "Proofs"
+	},
+	{
+		href: "/staff/bibs",
+		label: "Bibs"
+	},
+	{
+		href: "/staff/results",
+		label: "Results"
+	},
+	{
+		href: "/staff/blocked-payouts",
+		label: "Blocked payouts"
+	}
+];
 var STAFF_LOGIN_PATH = "/staff/login";
 function isStaffPath(pathname) {
 	return pathname === "/staff" || pathname.startsWith("/staff/");
 }
 function resolveNavMode(pathname, athleteStatus, staffStatus) {
 	if (isStaffPath(pathname)) return pathname !== STAFF_LOGIN_PATH && staffStatus !== "anonymous" ? "staff" : "minimal";
+	if (isRecoveryPath(pathname)) return "minimal";
 	if (athleteStatus === "authenticated") return "athlete";
 	return athleteStatus === "anonymous" ? "anon" : "pending";
 }

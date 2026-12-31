@@ -1,0 +1,1 @@
+{"version":3,"file":"_page.ts.js","names":[],"sources":["../../../../../../src/routes/pay/[token]/+page.ts"],"sourcesContent":["import type { PageLoad } from './$types';\n\nexport const ssr = false;\n\nexport const load: PageLoad = ({ params }) => ({ token: params.token });\n"],"mappings":";AAEA,IAAa,MAAM;AAEnB,IAAa,QAAkB,EAAE,cAAc,EAAE,OAAO,OAAO,MAAM"}

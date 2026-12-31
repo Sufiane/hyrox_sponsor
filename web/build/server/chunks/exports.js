@@ -466,6 +466,22 @@ function isRedirect(e) {
 	return e instanceof Redirect;
 }
 /**
+* Create a JSON `Response` object from the supplied data.
+* @param {any} data The value that will be serialized as JSON.
+* @param {ResponseInit} [init] Options such as `status` and `headers` that will be added to the response. `Content-Type: application/json` and `Content-Length` headers will be added automatically.
+* @deprecated use `Response.json`
+*/
+function json(data, init) {
+	const body = JSON.stringify(data);
+	const headers = new Headers(init?.headers);
+	if (!headers.has("content-length")) headers.set("content-length", text_encoder.encode(body).byteLength.toString());
+	if (!headers.has("content-type")) headers.set("content-type", "application/json");
+	return new Response(body, {
+		...init,
+		headers
+	});
+}
+/**
 * Create a `Response` object from the supplied body.
 * @param {string} body The value that will be used as-is.
 * @param {ResponseInit} [init] Options such as `status` and `headers` that will be added to the response. A `Content-Length` header will be added automatically.
@@ -487,6 +503,6 @@ function text(body, init) {
 	});
 }
 //#endregion
-export { ENDPOINT_METHODS as A, param_matcher_result_invalid as C, try_get_request_store as D, get_request_store as E, SVELTE_KIT_ASSETS as F, bold as I, enable_verbose_errors as L, MUTATIVE_METHODS as M, PAGE_METHODS as N, with_request_store as O, REROUTED_URL_HEADER as P, normal as R, param_matcher_async as S, merge_tracing as T, form_field_unbound as _, form_fields_enumerated as a, invalid_export_location as b, disable_search as c, relative_pathname as d, resolve as f, form_field_invalid_name as g, form_field_forbidden_key as h, depends_special_scheme as i, IN_WEBCONTAINER as j, BODY_DEPENDENT_METHODS as k, make_trackable as l, form_field_duplicate as m, isRedirect as n, SCHEME as o, form_field_array_conflict as p, text as r, decode_pathname as s, error as t, normalize_path as u, form_input_missing_value as v, remote_argument_unsupported as w, load_invalid_response as x, invalid_export as y };
+export { BODY_DEPENDENT_METHODS as A, param_matcher_async as C, get_request_store as D, merge_tracing as E, REROUTED_URL_HEADER as F, SVELTE_KIT_ASSETS as I, bold as L, IN_WEBCONTAINER as M, MUTATIVE_METHODS as N, try_get_request_store as O, PAGE_METHODS as P, enable_verbose_errors as R, load_invalid_response as S, remote_argument_unsupported as T, form_field_invalid_name as _, depends_special_scheme as a, invalid_export as b, decode_pathname as c, normalize_path as d, relative_pathname as f, form_field_forbidden_key as g, form_field_duplicate as h, text as i, ENDPOINT_METHODS as j, with_request_store as k, disable_search as l, form_field_array_conflict as m, isRedirect as n, form_fields_enumerated as o, resolve as p, json as r, SCHEME as s, error as t, make_trackable as u, form_field_unbound as v, param_matcher_result_invalid as w, invalid_export_location as x, form_input_missing_value as y, normal as z };
 
 //# sourceMappingURL=exports.js.map

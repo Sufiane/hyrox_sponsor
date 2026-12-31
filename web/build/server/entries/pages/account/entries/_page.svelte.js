@@ -1,8 +1,8 @@
-import { h as escape_html, i as derived, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { g as escape_html, i as derived, l as stringify, o as head, t as attr_class } from "../../../../chunks/server2.js";
 import "../../../../chunks/index-server.js";
 import { t as session } from "../../../../chunks/session.svelte.js";
 import { n as goto } from "../../../../chunks/navigation.js";
-import { c as BANNER_WARN_CLASS } from "../../../../chunks/ui-classes.js";
+import { T as PRIMARY_BUTTON_CLASS, c as BANNER_WARN_CLASS } from "../../../../chunks/ui-classes.js";
 import { t as authedConnectApi } from "../../../../chunks/authed-connect-api.js";
 import { t as PayoutCtaLink } from "../../../../chunks/PayoutCtaLink.js";
 import "../../../../chunks/format-race-date.js";
@@ -49,10 +49,13 @@ function _page($$renderer, $$props) {
 					eyebrow: "Your account",
 					title: "My race entries",
 					children: ($$renderer) => {
+						$$renderer.push(`<!--[0--><a${attr_class(`${stringify(PRIMARY_BUTTON_CLASS)} inline-flex min-h-11 w-fit items-center no-underline`)} href="/account/entries/new">Add race</a>`);
+						$$renderer.push(`<!--]--> `);
 						PayoutHoldsList($$renderer, {
 							api: connectApi,
 							onloaded: recordHolds
 						});
+						$$renderer.push(`<!---->`);
 					},
 					$$slots: { default: true }
 				});

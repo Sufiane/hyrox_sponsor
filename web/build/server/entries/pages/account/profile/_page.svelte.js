@@ -1,4 +1,4 @@
-import { d as attr, h as escape_html, i as derived, o as head } from "../../../../chunks/server2.js";
+import { f as attr, g as escape_html, i as derived, o as head } from "../../../../chunks/server2.js";
 import "../../../../chunks/index-server.js";
 import { t as session } from "../../../../chunks/session.svelte.js";
 import { n as goto } from "../../../../chunks/navigation.js";

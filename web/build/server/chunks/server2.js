@@ -1415,6 +1415,16 @@ function once(get_value) {
 	};
 }
 /**
+* Create an unique ID
+* @param {Renderer} renderer
+* @returns {string}
+*/
+function props_id(renderer) {
+	const uid = renderer.global.uid();
+	renderer.push("<!--$" + uid + "-->");
+	return uid;
+}
+/**
 * @template T
 * @param {()=>T} fn
 * @returns {(new_value?: T) => (T | void)}
@@ -1430,6 +1440,6 @@ function derived(fn) {
 	};
 }
 //#endregion
-export { ensure_array_like as a, stringify as c, attr as d, clsx as f, escape_html as h, derived as i, getContext as l, run as m, attr_style as n, head as o, noop as p, bind_props as r, render as s, attr_class as t, ssr_context as u };
+export { ensure_array_like as a, render as c, ssr_context as d, attr as f, escape_html as g, run as h, derived as i, stringify as l, noop as m, attr_style as n, head as o, clsx as p, bind_props as r, props_id as s, attr_class as t, getContext as u };
 
 //# sourceMappingURL=server2.js.map
