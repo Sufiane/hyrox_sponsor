@@ -5,6 +5,7 @@ describe('staffAuthErrorMessage', () => {
     ['invalid_credentials', 'Email or password is incorrect.'],
     ['invalid_token', 'Your session has expired. Sign in again.'],
     ['invalid_refresh_token', 'Your session has expired. Sign in again.'],
+    ['password_reset_token_invalid', 'This reset link is invalid or has expired. Request a new one.'],
     ['validation_failed', 'Check the highlighted fields and try again.'],
     ['something_else', 'Something went wrong. Try again.'],
   ])('maps %s', (code, message) => {

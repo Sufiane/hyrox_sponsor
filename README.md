@@ -84,6 +84,8 @@ npm run staff -- deactivate --email jane@example.com
 | `POST /staff/auth/login` | none (5/min/IP) | 200 `{ staff, accessToken, refreshToken, expiresIn }` |
 | `POST /staff/auth/refresh` | refresh token in body (10/min/IP) | 200 `{ accessToken, refreshToken, expiresIn }` (rotates, reuse revokes all) |
 | `POST /staff/auth/logout` | refresh token in body | 204 |
+| `POST /staff/auth/password-reset/request` | body `{ email }` (3/min/IP) | 202 `{ status: 'password_reset_requested' }` always (no enumeration; mail sent only to an active staff member, 60 s cooldown per account) |
+| `POST /staff/auth/password-reset/confirm` | body `{ token, newPassword }` (5/min/IP) | 204 `no-store`; sets the password, invalidates earlier access tokens, revokes refresh tokens; 400 `password_reset_token_invalid` for an unknown, used, expired or inactive-staff token |
 | `GET /staff/auth/me` | `Authorization: Bearer <staff access jwt>` | 200 `{ id, name, email }` |
 | `POST /staff/settlements/:auctionId/fail-payment` | staff access jwt | 204 (fails a bid stuck on an unadoptable earlier charge) |
 | `POST /staff/settlements/:auctionId/adopt-charge` | staff access jwt, body `{ paymentIntentId }` | 204 (adopts a verified earlier charge) |

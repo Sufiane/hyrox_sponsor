@@ -11,6 +11,8 @@ const SECRET = 's'.repeat(32);
 const config: StaffAuthConfig = {
   accessTtlSeconds: 900,
   refreshTtlSeconds: 604_800,
+  webBaseUrl: 'http://localhost:5173',
+  passwordResetTtlSeconds: 3_600,
 };
 const staffId = 'staff-1' as StaffId;
 

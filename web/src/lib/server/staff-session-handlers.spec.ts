@@ -21,6 +21,8 @@ function jsonRequest(body: unknown): Request {
 function createBackend(): { [Key in keyof BackendStaffAuth]: ReturnType<typeof vi.fn> } {
   return {
     login: vi.fn(),
+    requestPasswordReset: vi.fn(),
+    confirmPasswordReset: vi.fn(),
     refresh: vi.fn(),
     logout: vi.fn(),
   };
@@ -197,6 +199,90 @@ describe('createStaffSessionHandlers', () => {
 
         expect(backend.logout).toHaveBeenCalledWith('old', CLIENT_IP);
       });
+    });
+  });
+
+  describe('requestPasswordReset', () => {
+    describe('when the backend accepts the request', () => {
+      it('answers 202 without touching the refresh cookie', async () => {
+        backend.requestPasswordReset.mockResolvedValue({ ok: true, value: { status: 'password_reset_requested' } });
+
+        const response = await handlers.requestPasswordReset(jsonRequest({ email: 's@b.co' }), '203.0.113.7');
+
+        expect(response.status).toBe(202);
+        expect(await response.json()).toEqual({ status: 'password_reset_requested' });
+        expect(backend.requestPasswordReset).toHaveBeenCalledWith('s@b.co', '203.0.113.7');
+      });
+    });
+
+    describe('when the backend rejects the request', () => {
+      it('passes status and code through', async () => {
+        backend.requestPasswordReset.mockResolvedValue({ ok: false, status: 429, code: 'rate_limited' });
+
+        const response = await handlers.requestPasswordReset(jsonRequest({ email: 's@b.co' }), null);
+
+        expect(response.status).toBe(429);
+        expect(await response.json()).toMatchObject({ message: 'rate_limited' });
+      });
+    });
+
+    describe('when the email is not a string', () => {
+      it('answers 400 validation_failed without calling the backend', async () => {
+        const response = await handlers.requestPasswordReset(jsonRequest({ email: 1 }), null);
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ message: 'validation_failed' });
+        expect(backend.requestPasswordReset).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('confirmPasswordReset', () => {
+    describe('when the backend accepts the reset', () => {
+      it('answers 204 with no-store and forwards the client IP', async () => {
+        backend.confirmPasswordReset.mockResolvedValue({ ok: true, value: undefined });
+
+        const response = await handlers.confirmPasswordReset(
+          jsonRequest({ token: 'raw-token', newPassword: 'new-password-1' }),
+          '203.0.113.7',
+        );
+
+        expect(response.status).toBe(204);
+        expect(response.headers.get('Cache-Control')).toBe('no-store');
+        expect(await response.text()).toBe('');
+        expect(backend.confirmPasswordReset).toHaveBeenCalledWith('raw-token', 'new-password-1', '203.0.113.7');
+      });
+    });
+
+    describe('when the backend rejects the token', () => {
+      it('passes status and code through', async () => {
+        backend.confirmPasswordReset.mockResolvedValue({
+          ok: false,
+          status: 400,
+          code: 'password_reset_token_invalid',
+        });
+
+        const response = await handlers.confirmPasswordReset(
+          jsonRequest({ token: 'stale', newPassword: 'new-password-1' }),
+          null,
+        );
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ message: 'password_reset_token_invalid' });
+      });
+    });
+
+    describe('when a field is missing or not a string', () => {
+      it.each([{ token: 'raw-token' }, { newPassword: 'new-password-1' }, { token: 1, newPassword: 'x' }])(
+        'answers 400 validation_failed without calling the backend',
+        async (body) => {
+          const response = await handlers.confirmPasswordReset(jsonRequest(body), null);
+
+          expect(response.status).toBe(400);
+          expect(await response.json()).toMatchObject({ message: 'validation_failed' });
+          expect(backend.confirmPasswordReset).not.toHaveBeenCalled();
+        },
+      );
     });
   });
 });

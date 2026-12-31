@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ERROR_CLASS, INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS } from '../auth/auth-classes.ts';
+  import { LINK_CLASS } from '../ui/ui-classes.ts';
   import { validateLogin } from '../auth/validation.ts';
   import type { FieldErrors } from '../auth/validation.ts';
   import { staffAuthErrorMessage } from './staff-auth-errors.ts';
@@ -75,6 +76,7 @@
     {#if fieldErrors.password != null}
       <p id="staff-login-password-error" class={ERROR_CLASS}>{fieldErrors.password}</p>
     {/if}
+    <a class="{LINK_CLASS} self-start text-sm" href="/staff/forgot-password">Forgot password?</a>
   </div>
 
   <div role="alert">
