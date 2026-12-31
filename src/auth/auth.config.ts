@@ -9,6 +9,7 @@ export class AuthConfig {
   readonly refreshTtlSeconds: number;
   readonly webBaseUrl: string;
   readonly emailVerificationTtlSeconds: number;
+  readonly passwordResetTtlSeconds: number;
 
   constructor(config: ConfigService<EnvironmentVariables, true>) {
     this.jwtSecret = config.get('JWT_SECRET', { infer: true });
@@ -16,5 +17,6 @@ export class AuthConfig {
     this.refreshTtlSeconds = config.get('REFRESH_TOKEN_TTL_SECONDS', { infer: true });
     this.webBaseUrl = config.get('WEB_BASE_URL', { infer: true });
     this.emailVerificationTtlSeconds = config.get('EMAIL_VERIFICATION_TTL_SECONDS', { infer: true });
+    this.passwordResetTtlSeconds = config.get('PASSWORD_RESET_TTL_SECONDS', { infer: true });
   }
 }

@@ -89,6 +89,7 @@ describe('StaffTokenService', () => {
           refreshTtlSeconds: 3600,
           webBaseUrl: 'http://localhost:5173',
           emailVerificationTtlSeconds: 86_400,
+          passwordResetTtlSeconds: 3_600,
         };
         const athleteTokens = new TokenService(new JwtService({ secret: athleteConfig.jwtSecret }), athleteConfig);
         const token = await athleteTokens.signAccessToken('athlete-1' as AthleteId);
@@ -158,6 +159,7 @@ describe('StaffTokenService', () => {
         refreshTtlSeconds: 3600,
         webBaseUrl: 'http://localhost:5173',
         emailVerificationTtlSeconds: 86_400,
+        passwordResetTtlSeconds: 3_600,
       };
       const athleteTokens = new TokenService(new JwtService({ secret: athleteConfig.jwtSecret }), athleteConfig);
       const token = await service.signAccessToken(staffId);

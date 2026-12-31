@@ -583,6 +583,34 @@ describe('validateEnv EMAIL_VERIFICATION_TTL_SECONDS', () => {
   });
 });
 
+describe('validateEnv PASSWORD_RESET_TTL_SECONDS', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('when it is not set', () => {
+    it('defaults to 3_600', () => {
+      expect(validateEnv(validEnv).PASSWORD_RESET_TTL_SECONDS).toBe(3_600);
+    });
+  });
+
+  describe('when it is a string integer of at least 60', () => {
+    it('parses it as a number', () => {
+      expect(validateEnv({ ...validEnv, PASSWORD_RESET_TTL_SECONDS: '900' }).PASSWORD_RESET_TTL_SECONDS).toBe(900);
+    });
+  });
+
+  describe.each(['59', '0', '-1', 'abc', '1.5'])('when it is %s', (value) => {
+    it('rejects the env', () => {
+      expect(() => validateEnv({ ...validEnv, PASSWORD_RESET_TTL_SECONDS: value })).toThrow('env_invalid');
+    });
+  });
+});
+
 describe('validateEnv BIDDER_RECOVERY_TTL_SECONDS', () => {
   beforeEach(() => {
     vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
