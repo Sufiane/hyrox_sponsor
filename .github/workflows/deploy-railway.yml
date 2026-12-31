@@ -1,0 +1,54 @@
+name: deploy-railway
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      ref:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      RAILWAY_CLI: "@railway/cli@5.91.2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Deploy api (migrate deploy runs as the Railway pre-deploy command)
+        run: npx --yes "$RAILWAY_CLI" up --ci --service api
+      - name: Wait for api readiness
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error "${{ vars.API_URL }}/ready"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "api /ready did not become healthy" >&2
+          exit 1
+      - name: Deploy web
+        run: npx --yes "$RAILWAY_CLI" up --ci --service web
+      - name: Wait for web health
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error "${{ vars.WEB_URL }}/health"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "web /health did not become healthy" >&2
+          exit 1

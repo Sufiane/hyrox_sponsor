@@ -1,4 +1,4 @@
-import { c as stringify, d as attr, f as clsx, h as escape_html, i as derived, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { f as attr, g as escape_html, i as derived, l as stringify, o as head, p as clsx, t as attr_class } from "../../../../chunks/server2.js";
 import { n as page } from "../../../../chunks/state.js";
 import { T as PRIMARY_BUTTON_CLASS, f as EYEBROW_CLASS, g as HERO_CLASS } from "../../../../chunks/ui-classes.js";
 import { n as createBidderApi, t as createBidderTokenStore } from "../../../../chunks/bidder-token-store.js";
@@ -26,7 +26,7 @@ function BidderRecoverPanel($$renderer, $$props) {
 		let { api, tokenStore, token } = $$props;
 		const missingToken = derived(() => token == null || token === "");
 		$$renderer.push(`<section class="flex flex-col gap-4" aria-live="polite">`);
-		if (missingToken()) $$renderer.push(`<!--[0--><p class="text-sm text-danger-ink" role="alert">${escape_html(bidderErrorMessage(INVALID_CODE))}</p> <a class="self-start py-2 font-medium text-volt-dark underline" href="/dev/card">Request a new link</a>`);
+		if (missingToken()) $$renderer.push(`<!--[0--><p class="text-sm text-danger-ink" role="alert">${escape_html(bidderErrorMessage(INVALID_CODE))}</p> <a class="self-start py-2 font-medium text-volt-dark underline" href="/bidder/bids">Request a new link</a>`);
 		else $$renderer.push(`<!--[1--><p class="text-sm text-ink">Continue to sign in on this device with your emailed link.</p> <button${attr_class(`min-h-11 ${PRIMARY_BUTTON_CLASS}`)} type="button"${attr("disabled", false, true)}>${escape_html("Sign in on this device")}</button>`);
 		$$renderer.push(`<!--]--> `);
 		if (!missingToken() && false);

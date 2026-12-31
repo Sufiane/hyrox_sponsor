@@ -1,1 +1,0 @@
-var e=1800,t=21600,n=10485760,r=[`image/jpeg`,`image/png`,`image/webp`];export{r as i,n,e as r,t};

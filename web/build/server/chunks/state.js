@@ -1,5 +1,5 @@
 import "./server-errors.js";
-import { l as getContext } from "./server2.js";
+import { u as getContext } from "./server2.js";
 import "./index-server.js";
 //#region ../node_modules/@sveltejs/kit/src/runtime/app/state/server.js
 function context() {

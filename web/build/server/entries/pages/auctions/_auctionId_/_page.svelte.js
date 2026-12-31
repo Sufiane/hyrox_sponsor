@@ -1,40 +1,16 @@
-import { a as ensure_array_like, c as stringify, d as attr, f as clsx, h as escape_html, i as derived, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { a as ensure_array_like, f as attr, g as escape_html, i as derived, l as stringify, o as head, p as clsx, t as attr_class } from "../../../../chunks/server2.js";
 import "../../../../chunks/index-server.js";
 import { _ as HINT_CLASS, a as BADGE_WARN_CLASS, b as LINK_CLASS, c as BANNER_WARN_CLASS, f as EYEBROW_CLASS, g as HERO_CLASS, i as BADGE_SUCCESS_CLASS, r as BADGE_NEUTRAL_CLASS, s as BANNER_SUCCESS_CLASS, t as BADGE_BASE_CLASS, u as CARD_CLASS } from "../../../../chunks/ui-classes.js";
 import "../../../../chunks/api-result.js";
 import { t as formatRaceDate } from "../../../../chunks/format-race-date.js";
 import { t as divisionLabel } from "../../../../chunks/division-label.js";
-import { t as BODY_ZONE_LABELS } from "../../../../chunks/body-zone-labels.js";
 import { t as Breadcrumbs } from "../../../../chunks/Breadcrumbs.js";
-import { a as formatAuctionTime, i as auctionStatusLabel, r as auctionStatusBadgeClass, t as formatCents } from "../../../../chunks/format-cents.js";
-import { n as createBrowserBidderSession } from "../../../../chunks/GuestCardCapture.js";
-//#region src/lib/auctions/auction-clock.ts
-var SECOND_MS = 1e3;
-var MINUTE_S = 60;
-var HOUR_S = 3600;
-var DAY_S = 86400;
-function clockOffsetMs(serverNowIso, receivedAtMs, roundTripMs) {
-	return Date.parse(serverNowIso) - (receivedAtMs - roundTripMs / 2);
-}
-function remainingMs(targetIso, nowMs, offsetMs) {
-	return Date.parse(targetIso) - (nowMs + offsetMs);
-}
-function pad(value) {
-	return String(value).padStart(2, "0");
-}
-function countdownText(ms) {
-	if (ms <= 0) return "Closing";
-	const totalSeconds = Math.ceil(ms / SECOND_MS);
-	const days = Math.floor(totalSeconds / DAY_S);
-	const hours = Math.floor(totalSeconds % DAY_S / HOUR_S);
-	const minutes = Math.floor(totalSeconds % HOUR_S / MINUTE_S);
-	const seconds = totalSeconds % MINUTE_S;
-	if (days > 0) return `${days}d ${pad(hours)}h`;
-	if (hours > 0) return `${pad(hours)}h ${pad(minutes)}m`;
-	if (minutes > 0) return `${pad(minutes)}m ${pad(seconds)}s`;
-	return `00:${pad(seconds)}`;
-}
-//#endregion
+import { t as BODY_ZONE_LABELS } from "../../../../chunks/body-zone-labels.js";
+import { n as auctionStatusLabel, r as formatAuctionTime, t as auctionStatusBadgeClass } from "../../../../chunks/auction-status.js";
+import { t as formatCents } from "../../../../chunks/format-cents.js";
+import { t as createBrowserBidderSession } from "../../../../chunks/bidder-session.js";
+import { n as clockOffsetMs, r as remainingMs, t as Countdown } from "../../../../chunks/Countdown.js";
+import "../../../../chunks/GuestCardCapture.js";
 //#region src/lib/auctions/auction-phase.ts
 function derivePhase(status, remainingToCloseMs) {
 	if (status === "CLOSED") return "closed";
@@ -120,18 +96,6 @@ function BidHistory($$renderer, $$props) {
 		if (truncated) $$renderer.push(`<!--[0--><p${attr_class(clsx(HINT_CLASS))}>Showing the ${escape_html(bids.length)} most recent bids.</p>`);
 		else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]--></section>`);
-	});
-}
-//#endregion
-//#region src/lib/auctions/Countdown.svelte
-function Countdown($$renderer, $$props) {
-	$$renderer.component(($$renderer) => {
-		let { targetIso, offsetMs, label, now = Date.now } = $$props;
-		let announcement = "";
-		const remaining = derived(() => {
-			return remainingMs(targetIso, now(), offsetMs);
-		});
-		$$renderer.push(`<div class="flex flex-col gap-1"><span class="text-xs font-bold tracking-wide uppercase">${escape_html(label)}</span> <span aria-hidden="true" class="text-4xl leading-none font-black tabular-nums sm:text-5xl">${escape_html(countdownText(remaining()))}</span> <span role="timer" aria-live="polite" class="sr-only">${escape_html(label)}: ${escape_html(announcement)}</span></div>`);
 	});
 }
 function deriveBidStanding(detail, own) {

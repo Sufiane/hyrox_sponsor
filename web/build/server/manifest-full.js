@@ -9,7 +9,7 @@ return {
 	app_path: "_app",
 	assets: new Set([".gitkeep","models/LICENSE.md","models/athlete-body.glb"]),
 	mime_types: {".md":"text/markdown",".glb":"model/gltf-binary"},
-	client: {start:"_app/immutable/entry/start.CMiZ7q2w.js",app:"_app/immutable/entry/app.CFeGBKVo.js",imports:["_app/immutable/entry/start.CMiZ7q2w.js","_app/immutable/entry/payload.DSmR2FwN.js","_app/immutable/chunks/BaNbYf_w.js","_app/immutable/chunks/CbCKXCiC.js","_app/immutable/chunks/vvriUTJh.js","_app/immutable/chunks/Busi6G1T.js","_app/immutable/chunks/CSrPYmIn.js","_app/immutable/chunks/DYrviY11.js","_app/immutable/entry/app.CFeGBKVo.js"],stylesheets:[],fonts:[],uses_env_dynamic_public:false},
+	client: {start:"_app/immutable/entry/start.Cq2_CecX.js",app:"_app/immutable/entry/app.BX5ne3LY.js",imports:["_app/immutable/entry/start.Cq2_CecX.js","_app/immutable/entry/payload.DSmR2FwN.js","_app/immutable/chunks/BaNbYf_w.js","_app/immutable/chunks/B1PZhSYs.js","_app/immutable/chunks/DH90cbTx.js","_app/immutable/chunks/Cq5Wk0nm.js","_app/immutable/chunks/DCIg95qC.js","_app/immutable/chunks/DYrviY11.js","_app/immutable/entry/app.BX5ne3LY.js"],stylesheets:[],fonts:[],uses_env_dynamic_public:false},
 	
 	nodes: [
 		__memo(() => import('./nodes/0.js')),
@@ -38,7 +38,14 @@ return {
 		__memo(() => import('./nodes/23.js')),
 		__memo(() => import('./nodes/24.js')),
 		__memo(() => import('./nodes/25.js')),
-		__memo(() => import('./nodes/26.js'))
+		__memo(() => import('./nodes/26.js')),
+		__memo(() => import('./nodes/27.js')),
+		__memo(() => import('./nodes/28.js')),
+		__memo(() => import('./nodes/29.js')),
+		__memo(() => import('./nodes/30.js')),
+		__memo(() => import('./nodes/31.js')),
+		__memo(() => import('./nodes/32.js')),
+		__memo(() => import('./nodes/33.js'))
 	],
 	remotes: {
 		
@@ -59,115 +66,157 @@ return {
 			endpoint: null
 		},
 		{
+			id: "/account/entries/new",
+			pattern: /^\/account\/entries\/new\/?$/,
+			params: [],
+			page: { layouts: [0,], errors: [1,], leaf: 6 },
+			endpoint: null
+		},
+		{
+			id: "/account/entries/[raceEntryId]",
+			pattern: /^\/account\/entries\/([^/]+?)\/?$/,
+			params: [{"name":"raceEntryId","optional":false,"rest":false,"chained":false}],
+			page: { layouts: [0,], errors: [1,], leaf: 5 },
+			endpoint: null
+		},
+		{
 			id: "/account/floor-prices",
 			pattern: /^\/account\/floor-prices\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 5 },
+			page: { layouts: [0,], errors: [1,], leaf: 7 },
 			endpoint: null
 		},
 		{
 			id: "/account/payouts",
 			pattern: /^\/account\/payouts\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 6 },
+			page: { layouts: [0,], errors: [1,], leaf: 8 },
 			endpoint: null
 		},
 		{
 			id: "/account/profile",
 			pattern: /^\/account\/profile\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 7 },
+			page: { layouts: [0,], errors: [1,], leaf: 9 },
 			endpoint: null
 		},
 		{
 			id: "/account/proofs",
 			pattern: /^\/account\/proofs\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 8 },
+			page: { layouts: [0,], errors: [1,], leaf: 10 },
 			endpoint: null
 		},
 		{
 			id: "/athletes",
 			pattern: /^\/athletes\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 9 },
+			page: { layouts: [0,], errors: [1,], leaf: 11 },
 			endpoint: null
 		},
 		{
 			id: "/athletes/[athleteId]",
 			pattern: /^\/athletes\/([^/]+?)\/?$/,
 			params: [{"name":"athleteId","optional":false,"rest":false,"chained":false}],
-			page: { layouts: [0,], errors: [1,], leaf: 10 },
+			page: { layouts: [0,], errors: [1,], leaf: 12 },
 			endpoint: null
 		},
 		{
 			id: "/auctions",
 			pattern: /^\/auctions\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 11 },
+			page: { layouts: [0,], errors: [1,], leaf: 13 },
 			endpoint: null
 		},
 		{
 			id: "/auctions/[auctionId]",
 			pattern: /^\/auctions\/([^/]+?)\/?$/,
 			params: [{"name":"auctionId","optional":false,"rest":false,"chained":false}],
-			page: { layouts: [0,], errors: [1,], leaf: 12 },
+			page: { layouts: [0,], errors: [1,], leaf: 14 },
+			endpoint: null
+		},
+		{
+			id: "/bidder/bids",
+			pattern: /^\/bidder\/bids\/?$/,
+			params: [],
+			page: { layouts: [0,], errors: [1,], leaf: 15 },
+			endpoint: null
+		},
+		{
+			id: "/bidder/bids/[auctionId]",
+			pattern: /^\/bidder\/bids\/([^/]+?)\/?$/,
+			params: [{"name":"auctionId","optional":false,"rest":false,"chained":false}],
+			page: { layouts: [0,], errors: [1,], leaf: 16 },
 			endpoint: null
 		},
 		{
 			id: "/bidder/recover",
 			pattern: /^\/bidder\/recover\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 13 },
+			page: { layouts: [0,], errors: [1,], leaf: 17 },
 			endpoint: null
 		},
 		{
 			id: "/dev/body-zones",
 			pattern: /^\/dev\/body-zones\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 14 },
+			page: { layouts: [0,], errors: [1,], leaf: 18 },
 			endpoint: null
 		},
 		{
 			id: "/dev/card",
 			pattern: /^\/dev\/card\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 15 },
+			page: { layouts: [0,], errors: [1,], leaf: 19 },
 			endpoint: null
+		},
+		{
+			id: "/health",
+			pattern: /^\/health\/?$/,
+			params: [],
+			page: null,
+			endpoint: __memo(() => import('./entries/endpoints/health/_server.ts.js'))
 		},
 		{
 			id: "/login",
 			pattern: /^\/login\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 16 },
+			page: { layouts: [0,], errors: [1,], leaf: 20 },
+			endpoint: null
+		},
+		{
+			id: "/pay/[token]",
+			pattern: /^\/pay\/([^/]+?)\/?$/,
+			params: [{"name":"token","optional":false,"rest":false,"chained":false}],
+			page: { layouts: [0,], errors: [1,], leaf: 21 },
 			endpoint: null
 		},
 		{
 			id: "/privacy",
 			pattern: /^\/privacy\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 17 },
+			page: { layouts: [0,], errors: [1,], leaf: 22 },
 			endpoint: null
 		},
 		{
 			id: "/results",
 			pattern: /^\/results\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 18 },
+			page: { layouts: [0,], errors: [1,], leaf: 23 },
 			endpoint: null
 		},
 		{
 			id: "/results/submit/[raceEntryId]",
 			pattern: /^\/results\/submit\/([^/]+?)\/?$/,
 			params: [{"name":"raceEntryId","optional":false,"rest":false,"chained":false}],
-			page: { layouts: [0,], errors: [1,], leaf: 20 },
+			page: { layouts: [0,], errors: [1,], leaf: 25 },
 			endpoint: null
 		},
 		{
 			id: "/results/[raceId]",
 			pattern: /^\/results\/([^/]+?)\/?$/,
 			params: [{"name":"raceId","optional":false,"rest":false,"chained":false}],
-			page: { layouts: [0,], errors: [1,], leaf: 19 },
+			page: { layouts: [0,], errors: [1,], leaf: 24 },
 			endpoint: null
 		},
 		{
@@ -216,28 +265,42 @@ return {
 			id: "/signup",
 			pattern: /^\/signup\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 21 },
+			page: { layouts: [0,], errors: [1,], leaf: 26 },
+			endpoint: null
+		},
+		{
+			id: "/staff/bibs",
+			pattern: /^\/staff\/bibs\/?$/,
+			params: [],
+			page: { layouts: [0,2,], errors: [1,,], leaf: 27 },
 			endpoint: null
 		},
 		{
 			id: "/staff/blocked-payouts",
 			pattern: /^\/staff\/blocked-payouts\/?$/,
 			params: [],
-			page: { layouts: [0,2,], errors: [1,,], leaf: 22 },
+			page: { layouts: [0,2,], errors: [1,,], leaf: 28 },
 			endpoint: null
 		},
 		{
 			id: "/staff/login",
 			pattern: /^\/staff\/login\/?$/,
 			params: [],
-			page: { layouts: [0,2,], errors: [1,,], leaf: 23 },
+			page: { layouts: [0,2,], errors: [1,,], leaf: 29 },
 			endpoint: null
 		},
 		{
 			id: "/staff/proofs",
 			pattern: /^\/staff\/proofs\/?$/,
 			params: [],
-			page: { layouts: [0,2,], errors: [1,,], leaf: 24 },
+			page: { layouts: [0,2,], errors: [1,,], leaf: 30 },
+			endpoint: null
+		},
+		{
+			id: "/staff/results",
+			pattern: /^\/staff\/results\/?$/,
+			params: [],
+			page: { layouts: [0,2,], errors: [1,,], leaf: 31 },
 			endpoint: null
 		},
 		{
@@ -265,14 +328,14 @@ return {
 			id: "/terms",
 			pattern: /^\/terms\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 25 },
+			page: { layouts: [0,], errors: [1,], leaf: 32 },
 			endpoint: null
 		},
 		{
 			id: "/verify-email",
 			pattern: /^\/verify-email\/?$/,
 			params: [],
-			page: { layouts: [0,], errors: [1,], leaf: 26 },
+			page: { layouts: [0,], errors: [1,], leaf: 33 },
 			endpoint: null
 		}
 	],

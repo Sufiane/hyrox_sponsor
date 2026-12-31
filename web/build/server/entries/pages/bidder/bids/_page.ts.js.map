@@ -1,0 +1,1 @@
+{"version":3,"file":"_page.ts.js","names":[],"sources":["../../../../../../src/routes/bidder/bids/+page.ts"],"sourcesContent":["export const ssr = false;\n"],"mappings":";AAAA,IAAa,MAAM"}

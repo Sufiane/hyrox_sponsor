@@ -1,4 +1,4 @@
-import { A as ENDPOINT_METHODS, C as param_matcher_result_invalid, O as with_request_store, S as param_matcher_async, T as merge_tracing, _ as form_field_unbound, g as form_field_invalid_name, h as form_field_forbidden_key, i as depends_special_scheme, m as form_field_duplicate, p as form_field_array_conflict, r as text, t as error, w as remote_argument_unsupported, x as load_invalid_response } from "./exports.js";
+import { C as param_matcher_async, E as merge_tracing, S as load_invalid_response, T as remote_argument_unsupported, _ as form_field_invalid_name, a as depends_special_scheme, g as form_field_forbidden_key, h as form_field_duplicate, i as text, j as ENDPOINT_METHODS, k as with_request_store, m as form_field_array_conflict, t as error, v as form_field_unbound, w as param_matcher_result_invalid } from "./exports.js";
 import { a as SvelteKitError, i as Redirect, n as HandledHttpError, o as ValidationError, r as HttpError, t as ActionFailure } from "./shared.js";
 import { Z as capture_error, h as handle_error_hook_failed, i as action_response_not_serializable, n as action_default_with_named, r as action_name_reserved, s as action_throw_fail, t as action_data_not_serializable, v as load_not_plain_object, y as load_not_serializable } from "./server-errors.js";
 import { a as is_buffer, c as is_valid_array_len, d as valid_array_indices, f as MAX_ARRAY_INDEX, i as get_type, l as stringify_key, n as DevalueError, o as is_plain_object$1, r as enumerable_symbols, s as is_valid_array_index, t as uneval$1, u as stringify_string } from "./uneval.js";
@@ -2030,7 +2030,7 @@ function redirect_response(status, location) {
 * @param {Response} response
 */
 function with_version_header(response) {
-	response.headers.set("x-sveltekit-version", "1798395357170");
+	response.headers.set("x-sveltekit-version", "1798705520517");
 	return response;
 }
 /**

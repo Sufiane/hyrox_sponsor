@@ -1,0 +1,29 @@
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    uses: ./.github/workflows/deploy-railway.yml
+    with:
+      environment: staging
+      ref: ${{ github.event.workflow_run.head_sha }}
+
+  production:
+    needs: staging
+    uses: ./.github/workflows/deploy-railway.yml
+    with:
+      environment: production
+      ref: ${{ github.event.workflow_run.head_sha }}

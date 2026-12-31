@@ -1,5 +1,5 @@
 import { t as error } from "./exports.js";
-import { t as MAX_RESULTS_OFFSET } from "./results-types.js";
+import { n as MAX_RESULTS_OFFSET } from "./results-types.js";
 //#region src/lib/results/results-loaders.ts
 var MAX_PAGE = Math.floor(MAX_RESULTS_OFFSET / 50) + 1;
 var WHOLE_NUMBER = /^\d{1,6}$/;

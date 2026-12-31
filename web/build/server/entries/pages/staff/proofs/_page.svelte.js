@@ -1,8 +1,8 @@
-import { a as ensure_array_like, d as attr, f as clsx, h as escape_html, i as derived, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { a as ensure_array_like, f as attr, g as escape_html, i as derived, o as head, p as clsx, t as attr_class } from "../../../../chunks/server2.js";
 import "../../../../chunks/index-server.js";
 import { n as goto } from "../../../../chunks/navigation.js";
 import { t as staffSession } from "../../../../chunks/staff-session.svelte.js";
-import { D as SECONDARY_BUTTON_CLASS, T as PRIMARY_BUTTON_CLASS, d as ERROR_CLASS, v as INPUT_CLASS, y as LABEL_CLASS } from "../../../../chunks/ui-classes.js";
+import { A as STAFF_PAGE_CLASS, D as SECONDARY_BUTTON_CLASS, M as STAFF_ROW_CLASS, N as STAFF_ROW_SELECTED_CLASS, T as PRIMARY_BUTTON_CLASS, d as ERROR_CLASS, v as INPUT_CLASS, y as LABEL_CLASS } from "../../../../chunks/ui-classes.js";
 import "../../../../chunks/auth-classes.js";
 import { t as createAuthedFetch } from "../../../../chunks/authed-fetch.js";
 import { n as sendJson, r as sendNoContent } from "../../../../chunks/api-result.js";
@@ -65,7 +65,7 @@ function StaffProofQueue($$renderer, $$props) {
 			for (let $$index = 0, $$length = each_array.length; $$index < $$length; $$index++) {
 				let item = each_array[$$index];
 				const isSelected = item.auctionId === selectedAuctionId;
-				$$renderer.push(`<li><button type="button"${attr("aria-current", isSelected ? "true" : void 0)}${attr_class(`flex w-full flex-col gap-1 rounded border p-3 text-left text-ink ${isSelected ? "border-ink bg-surface-muted" : "border-line bg-surface"}`)}><span class="font-medium">${escape_html(item.athleteName)}</span> <span class="text-sm text-ink-soft">${escape_html(BODY_ZONE_LABELS[item.zone])}, ${escape_html(item.raceName)}, ${escape_html(formatRaceDate(item.raceDate, "UTC"))}</span> <span class="text-sm text-ink-soft">Bib ${escape_html(item.bibNumber ?? "no bib")}</span> <span class="text-sm text-ink-soft">${escape_html(item.mediaKind)} · ${escape_html(sizeLabel(item.sizeBytes))} · ${escape_html(waitingLabel(item.submittedAt))}</span> <span class="text-sm text-ink-soft">Deadline ${escape_html(formatRaceDate(item.proofDeadlineAt, "UTC"))}</span></button></li>`);
+				$$renderer.push(`<li><button type="button"${attr("aria-current", isSelected ? "true" : void 0)}${attr_class(clsx(isSelected ? STAFF_ROW_SELECTED_CLASS : STAFF_ROW_CLASS))}><span class="font-medium">${escape_html(item.athleteName)}</span> <span class="text-sm text-ink-soft">${escape_html(BODY_ZONE_LABELS[item.zone])}, ${escape_html(item.raceName)}, ${escape_html(formatRaceDate(item.raceDate, "UTC"))}</span> <span class="text-sm text-ink-soft">Bib ${escape_html(item.bibNumber ?? "no bib")}</span> <span class="text-sm text-ink-soft">${escape_html(item.mediaKind)} · ${escape_html(sizeLabel(item.sizeBytes))} · ${escape_html(waitingLabel(item.submittedAt))}</span> <span class="text-sm text-ink-soft">Deadline ${escape_html(formatRaceDate(item.proofDeadlineAt, "UTC"))}</span></button></li>`);
 			}
 			$$renderer.push(`<!--]--></ul>`);
 		}
@@ -186,7 +186,7 @@ function _page($$renderer, $$props) {
 			session: staffSession,
 			goto,
 			children: ($$renderer) => {
-				$$renderer.push(`<div class="mx-auto flex max-w-4xl flex-col gap-6 p-6 text-ink">`);
+				$$renderer.push(`<div${attr_class(clsx(STAFF_PAGE_CLASS))}>`);
 				PageHeader($$renderer, {
 					eyebrow: "Staff",
 					title: "Proof review queue",

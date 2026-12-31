@@ -1,6 +1,7 @@
-import { c as stringify, f as clsx, o as head, t as attr_class } from "../../../../chunks/server2.js";
+import { l as stringify, o as head, p as clsx, t as attr_class } from "../../../../chunks/server2.js";
 import { f as EYEBROW_CLASS, g as HERO_CLASS } from "../../../../chunks/ui-classes.js";
-import { n as createBrowserBidderSession, t as GuestCardCapture } from "../../../../chunks/GuestCardCapture.js";
+import { t as createBrowserBidderSession } from "../../../../chunks/bidder-session.js";
+import { t as GuestCardCapture } from "../../../../chunks/GuestCardCapture.js";
 //#region src/routes/dev/card/+page.svelte
 function _page($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {

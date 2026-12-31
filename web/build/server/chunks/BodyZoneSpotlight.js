@@ -1,4 +1,4 @@
-import { a as ensure_array_like, d as attr, h as escape_html, i as derived, r as bind_props, t as attr_class } from "./server2.js";
+import { a as ensure_array_like, f as attr, g as escape_html, i as derived, r as bind_props, t as attr_class } from "./server2.js";
 import { t as BODY_ZONES } from "./body-zone.js";
 import { t as BODY_ZONE_LABELS } from "./body-zone-labels.js";
 //#region ../shared/src/body-map-geometry.ts
