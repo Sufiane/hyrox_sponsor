@@ -49,6 +49,8 @@ Athlete email + password (argon2id), short-lived access JWT, rotating hashed ref
 | `POST /auth/signup` | none | 202 `{ status: 'verification_pending' }` (requires `adultAttested: true`; non-enumerating: same response for new and existing emails) |
 | `POST /auth/verify-email` | none | 204 (uses `Cache-Control: no-store`) |
 | `POST /auth/verification-email/resend` | none | 202 `{ status: 'verification_pending' }` (non-enumerating, 60 second resend cooldown) |
+| `POST /auth/password-reset/request` | none (3/min/IP) | body `{ email }`; 202 `{ status: 'password_reset_requested' }` (non-enumerating, fixed 400 ms minimum latency, 60 second per-athlete cooldown, only verified non-banned athletes get a mail) |
+| `POST /auth/password-reset/confirm` | none (10/min/IP) | body `{ token, newPassword }` (10 to 128 chars); 204 with `Cache-Control: no-store`; 400 `password_reset_token_invalid` (unknown, used, expired or banned owner); 400 `validation_failed`; 429 when throttled. Sets the password and revokes all refresh tokens |
 | `POST /auth/login` | none | 200 `{ athlete, accessToken, refreshToken, expiresIn }` (403 `email_not_verified` until the email is verified) |
 | `POST /auth/refresh` | refresh token in body | 200 `{ accessToken, refreshToken, expiresIn }` (rotates; 403 `email_not_verified` when unverified) |
 | `POST /auth/logout` | refresh token in body | 204 |
@@ -376,6 +378,7 @@ Outbound mail goes through the `Notifier` port (`src/notifications/`). `MAIL_PRO
 | `PAYMENT_RECOVERY_BASE_URL` | Optional URL (trailing slash stripped); base of the `/pay/<token>` payment confirmation link. Unset means payment recovery is off |
 | `EMAIL_VERIFICATION_TTL_SECONDS` | Integer, minimum 60, default `86400` (24 h) |
 | `BIDDER_RECOVERY_TTL_SECONDS` | Integer, minimum 60, default `900` (15 min); lifetime of a bidder recovery link |
+| `PASSWORD_RESET_TTL_SECONDS` | Integer, minimum 60, default `3600` (1 h); lifetime of a password reset link |
 
 `NotificationKind` includes `settlement_action_required_bidder`, `athlete_email_verification`, `athlete_signup_duplicate_notice` and `payout_sent_athlete` in addition to the settlement kinds.
 

@@ -10,6 +10,8 @@ import { AuthService } from './auth.service';
 import { EmailVerificationTokenDb } from './email-verification-token.db';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { PasswordHasher } from './password-hasher';
+import { PasswordResetService } from './password-reset.service';
+import { PasswordResetTokenDb } from './password-reset-token.db';
 import { RefreshTokenDb } from './refresh-token.db';
 import { TokenService } from './token.service';
 
@@ -32,6 +34,8 @@ import { TokenService } from './token.service';
     PasswordHasher,
     RefreshTokenDb,
     EmailVerificationTokenDb,
+    PasswordResetService,
+    PasswordResetTokenDb,
     JwtAuthGuard,
   ],
   exports: [JwtAuthGuard, TokenService, PasswordHasher, RefreshTokenDb],

@@ -42,6 +42,7 @@ function buildAuthConfig(): AuthConfig {
     refreshTtlSeconds: 3600,
     webBaseUrl: WEB_BASE_URL,
     emailVerificationTtlSeconds: 86_400,
+    passwordResetTtlSeconds: 3_600,
   } as AuthConfig;
 }
 

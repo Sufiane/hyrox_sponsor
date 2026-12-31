@@ -11,6 +11,7 @@ const config: AuthConfig = {
   refreshTtlSeconds: 3600,
   webBaseUrl: 'http://localhost:5173',
   emailVerificationTtlSeconds: 86_400,
+  passwordResetTtlSeconds: 3_600,
 };
 const athleteId = 'athlete-1' as AthleteId;
 

@@ -35,6 +35,7 @@ describe('token isolation between athlete, staff and bidder tokens', () => {
     refreshTtlSeconds: 3600,
     webBaseUrl: 'http://localhost:5173',
     emailVerificationTtlSeconds: 86_400,
+    passwordResetTtlSeconds: 3_600,
   };
   const staffConfig: StaffAuthConfig = { accessTtlSeconds: 900, refreshTtlSeconds: 3600 };
   const bidderConfig: BidderTokenConfig = { ttlSeconds: 900 };

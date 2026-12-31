@@ -29,6 +29,8 @@ const DEFAULT_EMAIL_VERIFICATION_TTL_SECONDS = 86_400;
 const MIN_EMAIL_VERIFICATION_TTL_SECONDS = 60;
 const DEFAULT_BIDDER_RECOVERY_TTL_SECONDS = 900;
 const MIN_BIDDER_RECOVERY_TTL_SECONDS = 60;
+const DEFAULT_PASSWORD_RESET_TTL_SECONDS = 3_600;
+const MIN_PASSWORD_RESET_TTL_SECONDS = 60;
 
 function toBoolean({ value }: { value: unknown }): unknown {
   if (value === 'true') {
@@ -215,6 +217,11 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(MIN_BIDDER_RECOVERY_TTL_SECONDS)
   BIDDER_RECOVERY_TTL_SECONDS: number = DEFAULT_BIDDER_RECOVERY_TTL_SECONDS;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(MIN_PASSWORD_RESET_TTL_SECONDS)
+  PASSWORD_RESET_TTL_SECONDS: number = DEFAULT_PASSWORD_RESET_TTL_SECONDS;
 }
 
 export function validateEnv(raw: Record<string, unknown>): EnvironmentVariables {
