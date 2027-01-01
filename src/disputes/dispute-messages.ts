@@ -89,7 +89,9 @@ export function disputeResolvedMessages(context: DisputeResolvedContext, decisio
   const paragraphs = [
     refunded
       ? `Your dispute for the ${zone} spot at ${context.raceName} was upheld in your favour.${
-          context.amountCents === null ? '' : ` ${formatAmount(context.amountCents)} is being refunded to your original payment method.`
+          context.amountCents === null
+            ? ''
+            : ` ${formatAmount(context.amountCents)} is being refunded to your original payment method.`
         }`
       : `Your dispute for the ${zone} spot at ${context.raceName} was reviewed and not upheld. No refund will be issued.`,
   ];
