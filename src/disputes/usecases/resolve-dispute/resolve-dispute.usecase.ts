@@ -2,10 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { normalizeEmail } from '../../../common/email';
 import { ConflictError, InvalidValueError, NotFoundError } from '../../../common/domain-error';
 import type { DisputeId } from '../../../common/ids';
+import type { Cents } from '../../../common/money';
 import { Notifier } from '../../../notifications/notifier';
 import { athleteBanMessage } from '../../../trust/athlete-ban-message';
 import type { NewBan } from '../../../trust/new-ban';
 import { StripeGateway } from '../../../stripe/stripe-gateway';
+import { DisputeNotifier } from '../../dispute-notifier';
 import type { ResolveDisputeInput } from './resolve-dispute-input';
 import { ResolveDisputeUsecaseDb, type ResolveContext } from './resolve-dispute.usecase.db';
 
@@ -17,6 +19,7 @@ export class ResolveDisputeUsecase {
     private readonly db: ResolveDisputeUsecaseDb,
     private readonly stripe: StripeGateway,
     private readonly notifier: Notifier,
+    private readonly disputeNotifier: DisputeNotifier,
   ) {}
 
   async execute(input: ResolveDisputeInput): Promise<void> {
@@ -106,6 +109,8 @@ export class ResolveDisputeUsecase {
         await this.notifyBan(context, outcome.ban);
       }
 
+      await this.notifyResolved(disputeId, context, resolutionNotes, 'REFUND', context.captured.amountCents);
+
       return;
     }
 
@@ -146,6 +151,8 @@ export class ResolveDisputeUsecase {
     if (result.resolved) {
       this.logger.log(`Dispute ${disputeId} upheld on auction ${context.auctionId}, auction restored to ${outcome}`);
 
+      await this.notifyResolved(disputeId, context, resolutionNotes, 'UPHELD', context.wonBid?.amountCents ?? null);
+
       return;
     }
 
@@ -156,6 +163,35 @@ export class ResolveDisputeUsecase {
     }
 
     await this.throwForMiss(disputeId);
+  }
+
+  private async notifyResolved(
+    disputeId: DisputeId,
+    context: ResolveContext,
+    resolutionNotes: string | null,
+    decision: 'REFUND' | 'UPHELD',
+    amountCents: Cents | null,
+  ): Promise<void> {
+    try {
+      await this.disputeNotifier.resolved(
+        {
+          disputeId,
+          auctionId: context.auctionId,
+          zone: context.zone,
+          raceName: context.raceName,
+          bidderEmail: context.bidderEmail,
+          athleteEmail: normalizeEmail(context.athleteEmail),
+          athleteName: context.athleteName,
+          amountCents,
+          resolutionNotes,
+        },
+        decision,
+      );
+    } catch (error) {
+      const errorClass = error instanceof Error ? error.constructor.name : typeof error;
+
+      this.logger.warn(`Dispute ${disputeId} notification skipped: ${errorClass}`);
+    }
   }
 
   private async notifyBan(context: ResolveContext, ban: NewBan): Promise<void> {

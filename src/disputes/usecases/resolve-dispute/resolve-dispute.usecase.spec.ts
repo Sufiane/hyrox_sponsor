@@ -6,7 +6,9 @@ import { ConflictError, InvalidValueError, NotFoundError } from '../../../common
 import { athleteId, bidderId, type AuctionId, type BidId, type DisputeId } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
 import { stripePaymentIntentId, stripeTransferId } from '../../../common/stripe-ids';
+import { normalizeEmail } from '../../../common/email';
 import { Notifier } from '../../../notifications/notifier';
+import { DisputeNotifier } from '../../dispute-notifier';
 import { StripeGateway } from '../../../stripe/stripe-gateway';
 import type { ResolveDisputeInput } from './resolve-dispute-input';
 import { ResolveDisputeUsecase } from './resolve-dispute.usecase';
@@ -29,6 +31,9 @@ function context(overrides: Partial<ResolveContext> = {}): ResolveContext {
     raisedBy: raisedByValue,
     athleteName: 'Alex Runner',
     athleteEmail: 'alex@example.com',
+    zone: 'LEFT_PEC',
+    raceName: 'Hyrox London',
+    bidderEmail: normalizeEmail('bidder@example.com'),
     outcome: 'DISPUTED',
     transferId: null,
     wonBid: { bidId: bidIdValue, amountCents: capturedAmount },
@@ -43,6 +48,7 @@ describe('ResolveDisputeUsecase', () => {
   let db: DeepMockProxy<ResolveDisputeUsecaseDb>;
   let stripe: DeepMockProxy<StripeGateway>;
   let notifier: DeepMockProxy<Notifier>;
+  let disputeNotifier: DeepMockProxy<DisputeNotifier>;
   let usecase: ResolveDisputeUsecase;
   let warn: MockInstance;
   let error: MockInstance;
@@ -54,12 +60,15 @@ describe('ResolveDisputeUsecase', () => {
     stripe = mockDeep<StripeGateway>();
     notifier = mockDeep<Notifier>();
     notifier.send.mockResolvedValue(undefined);
+    disputeNotifier = mockDeep<DisputeNotifier>();
+    disputeNotifier.resolved.mockResolvedValue(undefined);
     const moduleRef = await Test.createTestingModule({
       providers: [
         ResolveDisputeUsecase,
         { provide: ResolveDisputeUsecaseDb, useValue: db },
         { provide: StripeGateway, useValue: stripe },
         { provide: Notifier, useValue: notifier },
+        { provide: DisputeNotifier, useValue: disputeNotifier },
       ],
     }).compile();
     usecase = moduleRef.get(ResolveDisputeUsecase);
@@ -241,6 +250,58 @@ describe('ResolveDisputeUsecase', () => {
           .mockResolvedValueOnce(context({ status: 'RESOLVED_REFUND' }));
 
         await expect(usecase.execute(base)).rejects.toThrow(new ConflictError('dispute_already_resolved'));
+      });
+    });
+  });
+
+  describe('when the dispute is resolved', () => {
+    describe('when resolved by refund', () => {
+      it('notifies both parties with the refund decision and amount', async () => {
+        await usecase.execute(base);
+
+        expect(disputeNotifier.resolved).toHaveBeenCalledWith(
+          expect.objectContaining({
+            disputeId: disputeIdValue,
+            bidderEmail: 'bidder@example.com',
+            athleteEmail: 'alex@example.com',
+            amountCents: 15_000,
+          }),
+          'REFUND',
+        );
+      });
+    });
+
+    describe('when upheld', () => {
+      it('notifies both parties with the upheld decision and the notes', async () => {
+        await usecase.execute({ disputeId: disputeIdValue, decision: 'UPHOLD', resolutionNotes: 'valid' });
+
+        expect(disputeNotifier.resolved).toHaveBeenCalledWith(
+          expect.objectContaining({ resolutionNotes: 'valid' }),
+          'UPHELD',
+        );
+      });
+    });
+
+    describe('when the resolve misses', () => {
+      it('notifies nobody', async () => {
+        db.refund.mockResolvedValue({ resolved: false });
+        db.findResolveContext
+          .mockResolvedValueOnce(context())
+          .mockResolvedValueOnce(context({ status: 'RESOLVED_REFUND' }));
+
+        await expect(usecase.execute(base)).rejects.toThrow(ConflictError);
+
+        expect(disputeNotifier.resolved).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the dispute is already resolved', () => {
+      it('notifies nobody', async () => {
+        db.findResolveContext.mockResolvedValue(context({ status: 'RESOLVED_UPHELD' }));
+
+        await expect(usecase.execute(base)).rejects.toThrow(ConflictError);
+
+        expect(disputeNotifier.resolved).not.toHaveBeenCalled();
       });
     });
   });

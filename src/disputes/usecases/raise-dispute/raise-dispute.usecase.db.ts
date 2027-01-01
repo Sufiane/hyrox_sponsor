@@ -36,6 +36,13 @@ export type RaiseContext = {
   openDispute: OpenDispute | null;
 };
 
+export type RaiseNotifyContext = {
+  zone: string;
+  raceName: string;
+  athleteName: string;
+  athleteEmail: NormalizedEmail;
+};
+
 export type RaiseInput = {
   auctionId: AuctionId;
   bidderId: BidderId;
@@ -112,6 +119,29 @@ export class RaiseDisputeUsecaseDb {
               amountCents: cents(capturedRow.amountCents),
             },
       openDispute: openDispute === undefined ? null : { id: disputeId(openDispute.id), status: openDispute.status },
+    };
+  }
+
+  async findNotifyContext(auctionId: AuctionId): Promise<RaiseNotifyContext | null> {
+    const auction = await this.prisma.auction.findUnique({
+      where: { id: auctionId },
+      select: {
+        zone: true,
+        raceEntry: {
+          select: { race: { select: { name: true } }, athlete: { select: { name: true, email: true } } },
+        },
+      },
+    });
+
+    if (!auction) {
+      return null;
+    }
+
+    return {
+      zone: auction.zone,
+      raceName: auction.raceEntry.race.name,
+      athleteName: auction.raceEntry.athlete.name,
+      athleteEmail: normalizeEmail(auction.raceEntry.athlete.email),
     };
   }
 

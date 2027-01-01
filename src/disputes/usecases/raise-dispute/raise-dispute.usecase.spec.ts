@@ -8,6 +8,7 @@ import type { NormalizedEmail } from '../../../common/email';
 import type { AuctionId, BidderId, BidId, DisputeId } from '../../../common/ids';
 import { cents } from '../../../common/money';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
+import { DisputeNotifier } from '../../dispute-notifier';
 import type { RaiseDisputeInput } from './raise-dispute-input';
 import { RaiseDisputeUsecase } from './raise-dispute.usecase';
 import { RaiseDisputeUsecaseDb, type RaiseContext, type RaisingBidder } from './raise-dispute.usecase.db';
@@ -37,6 +38,7 @@ function context(overrides: Partial<RaiseContext> = {}): RaiseContext {
 describe('RaiseDisputeUsecase', () => {
   let db: DeepMockProxy<RaiseDisputeUsecaseDb>;
   let tokens: DeepMockProxy<BidderTokenService>;
+  let disputeNotifier: DeepMockProxy<DisputeNotifier>;
   let usecase: RaiseDisputeUsecase;
   let warn: MockInstance;
 
@@ -44,11 +46,14 @@ describe('RaiseDisputeUsecase', () => {
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     db = mockDeep<RaiseDisputeUsecaseDb>();
     tokens = mockDeep<BidderTokenService>();
+    disputeNotifier = mockDeep<DisputeNotifier>();
+    disputeNotifier.raised.mockResolvedValue(undefined);
     const moduleRef = await Test.createTestingModule({
       providers: [
         RaiseDisputeUsecase,
         { provide: RaiseDisputeUsecaseDb, useValue: db },
         { provide: BidderTokenService, useValue: tokens },
+        { provide: DisputeNotifier, useValue: disputeNotifier },
       ],
     }).compile();
     usecase = moduleRef.get(RaiseDisputeUsecase);
@@ -57,6 +62,12 @@ describe('RaiseDisputeUsecase', () => {
     db.findBidder.mockResolvedValue(bidder());
     db.findRaiseContext.mockResolvedValue(context());
     db.raise.mockResolvedValue({ created: true, disputeId: disputeIdValue });
+    db.findNotifyContext.mockResolvedValue({
+      zone: 'LEFT_PEC',
+      raceName: 'Hyrox London',
+      athleteName: 'Alex Runner',
+      athleteEmail: 'alex@example.com' as NormalizedEmail,
+    });
   });
 
   afterEach(() => {
@@ -185,6 +196,50 @@ describe('RaiseDisputeUsecase', () => {
       const result = await usecase.execute(base);
 
       expect(result).toEqual({ disputeId: disputeIdValue, auctionId, status: 'OPEN' });
+    });
+  });
+
+  describe('when the dispute is raised', () => {
+    it('notifies the bidder and the athlete without the reason', async () => {
+      await usecase.execute(base);
+
+      expect(disputeNotifier.raised).toHaveBeenCalledWith(
+        expect.objectContaining({
+          disputeId: disputeIdValue,
+          bidderEmail: 'bidder@example.com',
+          athleteEmail: 'alex@example.com',
+          amountCents: capturedAmount,
+        }),
+      );
+      expect(JSON.stringify(disputeNotifier.raised.mock.calls)).not.toContain('no sponsorship');
+    });
+
+    describe('when the notify context is missing', () => {
+      it('still succeeds and sends nothing', async () => {
+        db.findNotifyContext.mockResolvedValue(null);
+
+        await expect(usecase.execute(base)).resolves.toEqual({ disputeId: disputeIdValue, auctionId, status: 'OPEN' });
+        expect(disputeNotifier.raised).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the notify context read throws', () => {
+      it('still succeeds', async () => {
+        db.findNotifyContext.mockRejectedValue(new Error('db down'));
+
+        await expect(usecase.execute(base)).resolves.toEqual({ disputeId: disputeIdValue, auctionId, status: 'OPEN' });
+      });
+    });
+  });
+
+  describe('when raising fails', () => {
+    it('notifies nobody', async () => {
+      db.raise.mockResolvedValue({ created: false });
+      db.findRaiseContext.mockResolvedValueOnce(context()).mockResolvedValueOnce(context({ outcome: 'DISPUTED' }));
+
+      await expect(usecase.execute(base)).rejects.toThrow(ConflictError);
+
+      expect(disputeNotifier.raised).not.toHaveBeenCalled();
     });
   });
 

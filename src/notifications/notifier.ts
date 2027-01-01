@@ -24,7 +24,11 @@ export type NotificationKind =
   | 'proof_approved_athlete'
   | 'proof_approved_bidder'
   | 'proof_rejected_athlete'
-  | 'bid_outbid_bidder';
+  | 'bid_outbid_bidder'
+  | 'dispute_raised_bidder'
+  | 'dispute_raised_athlete'
+  | 'dispute_resolved_bidder'
+  | 'dispute_resolved_athlete';
 
 export type OutboundMessage = {
   kind: NotificationKind;

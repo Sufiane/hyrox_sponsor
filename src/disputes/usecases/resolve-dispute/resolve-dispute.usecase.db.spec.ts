@@ -53,12 +53,14 @@ describe('ResolveDisputeUsecaseDb', () => {
           auctionId: auctionIdValue,
           auction: {
             outcome: 'DISPUTED',
-            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' } },
+            zone: 'LEFT_PEC',
+            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' }, race: { name: 'Hyrox London' } },
             stripeTransferId: null,
             bids: [
               {
                 id: bidIdValue,
                 amountCents: 15_000,
+                bidder: { email: 'Bidder@Example.com' },
                 escrowTransactions: [{ stripePaymentIntentId: 'pi_123', amountCents: 15_000, type: 'CAPTURED' }],
               },
             ],
@@ -74,6 +76,9 @@ describe('ResolveDisputeUsecaseDb', () => {
           raisedBy: raisedByValue,
           athleteName: 'Alex Runner',
           athleteEmail: 'Alex@Example.com',
+          zone: 'LEFT_PEC',
+          raceName: 'Hyrox London',
+          bidderEmail: 'bidder@example.com',
           outcome: 'DISPUTED',
           transferId: null,
           wonBid: { bidId: bidIdValue, amountCents: 15_000 },
@@ -93,12 +98,14 @@ describe('ResolveDisputeUsecaseDb', () => {
           auctionId: auctionIdValue,
           auction: {
             outcome: 'DISPUTED',
-            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' } },
+            zone: 'LEFT_PEC',
+            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' }, race: { name: 'Hyrox London' } },
             stripeTransferId: null,
             bids: [
               {
                 id: bidIdValue,
                 amountCents: 15_000,
+                bidder: { email: 'Bidder@Example.com' },
                 escrowTransactions: [
                   { stripePaymentIntentId: 'pi_123', amountCents: 15_000, type: 'CAPTURED' },
                   { stripePaymentIntentId: 'pi_123', amountCents: 15_000, type: 'REFUNDED' },
@@ -128,7 +135,8 @@ describe('ResolveDisputeUsecaseDb', () => {
           auctionId: auctionIdValue,
           auction: {
             outcome: 'DISPUTED',
-            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' } },
+            zone: 'LEFT_PEC',
+            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' }, race: { name: 'Hyrox London' } },
             stripeTransferId: 'tr_123',
             bids: [],
             sponsorshipProof: null,
