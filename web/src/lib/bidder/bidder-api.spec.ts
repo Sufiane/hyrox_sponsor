@@ -198,4 +198,17 @@ describe('createBidderApi', () => {
       });
     });
   });
+
+  describe('exportData', () => {
+    it('gets the export with the bidder token header', async () => {
+      fetchImpl.mockResolvedValue(new Response('{}'));
+
+      await createBidderApi('http://api.test', fetchImpl).exportData('a.b.c');
+
+      expect(fetchImpl).toHaveBeenCalledWith('http://api.test/bidders/me/export', {
+        method: 'GET',
+        headers: { 'content-type': 'application/json', 'x-bidder-token': 'a.b.c' },
+      });
+    });
+  });
 });

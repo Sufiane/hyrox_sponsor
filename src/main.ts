@@ -15,7 +15,7 @@ async function bootstrap(): Promise<void> {
   applyTrustProxy(app, config.get('TRUST_PROXY_HOPS', { infer: true }));
   app.use(helmet());
   app.useGlobalPipes(createValidationPipe());
-  app.enableCors({ origin: config.get('CORS_ORIGINS', { infer: true }) });
+  app.enableCors({ origin: config.get('CORS_ORIGINS', { infer: true }), exposedHeaders: ['Content-Disposition'] });
   app.enableShutdownHooks();
   await app.listen(config.get('PORT', { infer: true }));
 }

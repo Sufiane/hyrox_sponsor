@@ -87,11 +87,13 @@ describe('SiteHeader', () => {
         'Proofs',
         'Floor prices',
         'Profile',
+        'Privacy',
       ]);
       expect(screen.getByRole('link', { name: 'My entries' })).toHaveAttribute('href', '/account/entries');
       expect(screen.getByRole('link', { name: 'Payouts' })).toHaveAttribute('href', '/account/payouts');
       expect(screen.getByRole('link', { name: 'Proofs' })).toHaveAttribute('href', '/account/proofs');
       expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/account/profile');
+      expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/account/privacy');
     });
 
     it('shows the athlete name', () => {

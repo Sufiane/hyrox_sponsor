@@ -75,4 +75,8 @@
       {/if}
     {/if}
   </BidderGate>
+
+  <footer class="border-t border-line pt-4">
+    <a class="inline-flex min-h-11 items-center text-sm {LINK_CLASS}" href="/bidder/privacy">Privacy and your data</a>
+  </footer>
 </div>

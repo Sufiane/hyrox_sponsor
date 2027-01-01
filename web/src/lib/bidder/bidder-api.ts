@@ -21,6 +21,7 @@ export interface BidderApi {
   reissueToken(setupIntentClientSecret: string, token: string | null): Promise<ApiResult<BidderTokenResponse>>;
   requestRecovery(email: string): Promise<ApiResult<RecoveryRequestResponse>>;
   redeemRecovery(token: string): Promise<ApiResult<BidderTokenResponse>>;
+  exportData(token: string): Promise<Response>;
 }
 
 function bidderHeaders(token: string | null): Record<string, string> {
@@ -65,6 +66,10 @@ export function createBidderApi(baseUrl: string, fetchImpl: typeof fetch): Bidde
         headers: bidderHeaders(null),
         body: JSON.stringify({ token }),
       });
+    },
+
+    exportData(token: string): Promise<Response> {
+      return fetchImpl(`${baseUrl}/bidders/me/export`, { method: 'GET', headers: bidderHeaders(token) });
     },
   };
 }

@@ -388,6 +388,10 @@ Outbound mail goes through the `Notifier` port (`src/notifications/`). `MAIL_PRO
 
 `NotificationKind` includes `settlement_action_required_bidder`, `athlete_email_verification`, `athlete_signup_duplicate_notice` and `payout_sent_athlete` in addition to the settlement kinds.
 
+## Privacy
+
+Retention policy, data inventory, processors and the export and deletion runbook: [`docs/runbooks/data-retention-policy.md`](docs/runbooks/data-retention-policy.md). Spec: `docs/specs/2027-01-01-hyr-98-gdpr-export-delete-design.md`.
+
 ## Branded types
 
 Domain scalars (entity ids, `NormalizedEmail`, `Cents`, Stripe ids, `TrustScore`, `IanaTimezone`) are branded types living in `src/common`, which never imports `@prisma/client`. Validating constructors (`cents()`, `trustScore()`, `ianaTimezone()`, `normalizeEmail()`) build them. Only `*.db.ts` files and these constructors cast to a brand; services never do.

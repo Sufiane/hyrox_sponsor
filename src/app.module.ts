@@ -5,9 +5,11 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './prisma/prisma.module';
 import { AthletesModule } from './athletes/athletes.module';
+import { AthleteExportModule } from './athlete-export/athlete-export.module';
 import { AthleteProfileModule } from './athlete-profile/athlete-profile.module';
 import { BiddersModule } from './bidders/bidders.module';
 import { BidderStrikesModule } from './bidders/bidder-strikes.module';
+import { BidderExportModule } from './bidder-export/bidder-export.module';
 import { BidderPortalModule } from './bidder-portal/bidder-portal.module';
 import { ZonesModule } from './zones/zones.module';
 import { RacesModule } from './races/races.module';
@@ -40,9 +42,11 @@ import { validateEnv } from './config/env.validation';
     PrismaModule,
     AthletesModule,
     AthleteProfileModule,
+    AthleteExportModule,
     BiddersModule,
     BidderStrikesModule,
     BidderPortalModule,
+    BidderExportModule,
     ZonesModule,
     RacesModule,
     RaceResultsModule,
