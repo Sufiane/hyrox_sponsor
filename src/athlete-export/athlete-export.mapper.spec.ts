@@ -23,7 +23,6 @@ function baseRecord(overrides: Partial<AthleteExportRecord> = {}): AthleteExport
     lifetimeSponsorshipCents: 0,
     createdAt: new Date('2026-12-01T09:00:00.000Z'),
     emailVerifiedAt: null,
-    stripeConnectAccountId: null,
     stripeConnectDetailsSubmitted: false,
     stripeConnectPayoutsEnabled: false,
     zoneFloorPrices: [{ zone: 'LEFT_PEC', floorPriceCents: 5_000 }],
@@ -170,9 +169,7 @@ describe('toAthleteExportJson', () => {
     };
     const dispute = {
       id: 'dispute-1',
-      reason: 'Logo too small',
       status: 'OPEN',
-      resolutionNotes: null,
       createdAt: new Date('2027-02-04T10:00:00.000Z'),
       resolvedAt: null,
     };
@@ -193,10 +190,14 @@ describe('toAthleteExportJson', () => {
       expect(json.auctions[0].sponsorshipProof?.mediaUrl).toBe('https://signed.example/video');
     });
 
-    it('flattens disputes from every auction without the bidder identity', () => {
-      const record = baseRecord({
-        raceEntries: [entryRow({}, [auctionRow({ disputes: [{ ...dispute, raisedBy: 'bidder-secret-1' }] })])],
-      });
+    it('flattens disputes from every auction without free text or the bidder identity', () => {
+      const leaked = {
+        ...dispute,
+        raisedBy: 'bidder-secret-1',
+        reason: 'secret-reason',
+        resolutionNotes: 'secret-note',
+      };
+      const record = baseRecord({ raceEntries: [entryRow({}, [auctionRow({ disputes: [leaked] })])] });
 
       const json = exportOf(record);
 
@@ -204,14 +205,12 @@ describe('toAthleteExportJson', () => {
         {
           id: 'dispute-1',
           auctionId: 'auction-1',
-          reason: 'Logo too small',
           status: 'OPEN',
-          resolutionNotes: null,
           createdAt: '2027-02-04T10:00:00.000Z',
           resolvedAt: null,
         },
       ]);
-      expect(JSON.stringify(json)).not.toContain('bidder-secret-1');
+      expect(JSON.stringify(json)).not.toMatch(/bidder-secret-1|secret-reason|secret-note/);
     });
   });
 

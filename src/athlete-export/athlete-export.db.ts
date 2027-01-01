@@ -24,7 +24,6 @@ export const ATHLETE_EXPORT_SELECT = {
   lifetimeSponsorshipCents: true,
   createdAt: true,
   emailVerifiedAt: true,
-  stripeConnectAccountId: true,
   stripeConnectDetailsSubmitted: true,
   stripeConnectPayoutsEnabled: true,
   zoneFloorPrices: { orderBy: { zone: 'asc' }, select: { zone: true, floorPriceCents: true } },
@@ -90,7 +89,7 @@ export const ATHLETE_EXPORT_SELECT = {
           },
           disputes: {
             orderBy: { createdAt: 'asc' },
-            select: { id: true, reason: true, status: true, resolutionNotes: true, createdAt: true, resolvedAt: true },
+            select: { id: true, status: true, createdAt: true, resolvedAt: true },
           },
         },
       },

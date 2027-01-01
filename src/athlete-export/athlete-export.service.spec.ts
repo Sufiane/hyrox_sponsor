@@ -27,7 +27,6 @@ function recordWithDocument(): AthleteExportRecord {
     lifetimeSponsorshipCents: 0,
     createdAt: new Date('2026-12-01T09:00:00.000Z'),
     emailVerifiedAt: null,
-    stripeConnectAccountId: null,
     stripeConnectDetailsSubmitted: false,
     stripeConnectPayoutsEnabled: false,
     zoneFloorPrices: [],
