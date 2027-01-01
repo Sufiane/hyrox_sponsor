@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { type Mock, type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import { ErrorReporter } from '../observability/error-reporter';
 import { AuctionSchedulerTask } from './auction-scheduler.task';
 import { AuctionService, type LifecycleTickResult } from './auction.service';
 
@@ -32,6 +33,7 @@ const emptyResult: LifecycleTickResult = {
 describe('AuctionSchedulerTask', () => {
   let service: DeepMockProxy<AuctionService>;
   let config: { get: Mock };
+  let capture: Mock;
   let task: AuctionSchedulerTask;
   let log: MockInstance;
   let error: MockInstance;
@@ -40,6 +42,7 @@ describe('AuctionSchedulerTask', () => {
     log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     service = mockDeep<AuctionService>();
+    capture = vi.fn();
     config = { get: vi.fn() };
     config.get.mockReturnValue(true);
     service.runLifecycleTick.mockResolvedValue(emptyResult);
@@ -48,6 +51,7 @@ describe('AuctionSchedulerTask', () => {
         AuctionSchedulerTask,
         { provide: AuctionService, useValue: service },
         { provide: ConfigService, useValue: config },
+        { provide: ErrorReporter, useValue: { capture } },
       ],
     }).compile();
     task = moduleRef.get(AuctionSchedulerTask);
@@ -238,6 +242,12 @@ describe('AuctionSchedulerTask', () => {
     it('swallows and logs the error', async () => {
       await expect(task.tick()).resolves.toBeUndefined();
       expect(error).toHaveBeenCalledWith(expect.stringContaining('db down'));
+    });
+
+    it('reports the error', async () => {
+      await task.tick();
+
+      expect(capture).toHaveBeenCalledExactlyOnceWith(new Error('db down'));
     });
 
     it('allows the next tick to run', async () => {

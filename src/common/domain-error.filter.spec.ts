@@ -16,6 +16,7 @@ import {
   StripeRejectedError,
   StripeUnavailableError,
 } from './stripe-errors';
+import { ErrorReporter } from '../observability/error-reporter';
 import { DomainErrorFilter } from './domain-error.filter';
 
 class UnmappedError extends DomainError {}
@@ -25,6 +26,7 @@ describe('DomainErrorFilter', () => {
   let json: ReturnType<typeof vi.fn>;
   let status: ReturnType<typeof vi.fn>;
   let host: ArgumentsHost;
+  let capture: ReturnType<typeof vi.fn>;
   let filter: DomainErrorFilter;
 
   beforeEach(() => {
@@ -32,9 +34,13 @@ describe('DomainErrorFilter', () => {
     json = vi.fn();
     status = vi.fn().mockReturnValue({ json });
     host = {
-      switchToHttp: (): unknown => ({ getResponse: (): unknown => ({ status }) }),
+      switchToHttp: (): unknown => ({
+        getResponse: (): unknown => ({ status }),
+        getRequest: (): unknown => ({ route: { path: '/athletes/:id' } }),
+      }),
     } as unknown as ArgumentsHost;
-    filter = new DomainErrorFilter();
+    capture = vi.fn();
+    filter = new DomainErrorFilter({ capture } as unknown as ErrorReporter);
   });
 
   afterEach(() => {
@@ -52,6 +58,10 @@ describe('DomainErrorFilter', () => {
 
     it('responds with the Nest HttpException body shape', () => {
       expect(json).toHaveBeenCalledWith({ statusCode: 400, message: 'email_invalid', error: 'Bad Request' });
+    });
+
+    it('does not report the exception', () => {
+      expect(capture).not.toHaveBeenCalled();
     });
 
     it('logs a warning containing only the code', () => {
@@ -135,6 +145,12 @@ describe('DomainErrorFilter', () => {
       expect(status).toHaveBeenCalledWith(502);
       expect(json).toHaveBeenCalledWith({ statusCode: 502, message: 'stripe_unavailable', error: 'Bad Gateway' });
     });
+
+    it('reports the exception', () => {
+      expect(capture).toHaveBeenCalledTimes(1);
+      expect(capture.mock.calls[0][0]).toBeInstanceOf(StripeUnavailableError);
+      expect(capture.mock.calls[0][1]).toEqual({ route: '/athletes/:id' });
+    });
   });
 
   describe('when a StripeMisconfiguredError is caught', () => {
@@ -145,6 +161,10 @@ describe('DomainErrorFilter', () => {
     it('responds 502 with the Bad Gateway body', () => {
       expect(status).toHaveBeenCalledWith(502);
       expect(json).toHaveBeenCalledWith({ statusCode: 502, message: 'stripe_misconfigured', error: 'Bad Gateway' });
+    });
+
+    it('reports the exception', () => {
+      expect(capture).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -193,6 +213,11 @@ describe('DomainErrorFilter', () => {
         message: 'something_else',
         error: 'Internal Server Error',
       });
+    });
+
+    it('reports the exception', () => {
+      expect(capture).toHaveBeenCalledTimes(1);
+      expect(capture.mock.calls[0][0]).toBeInstanceOf(UnmappedError);
     });
   });
 });

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { type Mock, type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import type { EnvironmentVariables } from '../config/env.validation';
+import type { ErrorReporter } from '../observability/error-reporter';
 import { ConnectReadinessTask } from './connect-readiness.task';
 import type { ReconcileReadinessUsecase } from './usecases/reconcile-readiness/reconcile-readiness.usecase';
 
@@ -10,6 +11,7 @@ describe('ConnectReadinessTask', () => {
   let usecase: DeepMockProxy<ReconcileReadinessUsecase>;
   let config: DeepMockProxy<ConfigService<EnvironmentVariables, true>>;
   let flag: Mock;
+  let capture: Mock;
   let task: ConnectReadinessTask;
   let error: MockInstance;
 
@@ -20,7 +22,8 @@ describe('ConnectReadinessTask', () => {
     flag = config.get as Mock;
     flag.mockReturnValue(true);
     usecase.execute.mockResolvedValue({ scanned: 0, synced: 0, failed: 0 });
-    task = new ConnectReadinessTask(usecase, config);
+    capture = vi.fn();
+    task = new ConnectReadinessTask(usecase, config, { capture } as unknown as ErrorReporter);
   });
 
   afterEach(() => {
@@ -69,6 +72,12 @@ describe('ConnectReadinessTask', () => {
   describe('when the sweep throws', () => {
     beforeEach(() => {
       usecase.execute.mockRejectedValueOnce(new Error('boom'));
+    });
+
+    it('reports the error', async () => {
+      await task.run();
+
+      expect(capture).toHaveBeenCalledExactlyOnceWith(new Error('boom'));
     });
 
     it('logs the error', async () => {

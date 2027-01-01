@@ -54,6 +54,16 @@ function toOptionalBaseUrl({ value }: { value: unknown }): unknown {
   return trimmed === '' ? undefined : trimmed;
 }
 
+function toOptionalText({ value }: { value: unknown }): unknown {
+  if (typeof value !== 'string') {
+    return value;
+  }
+
+  const trimmed = value.trim();
+
+  return trimmed === '' ? undefined : trimmed;
+}
+
 export class EnvironmentVariables {
   @IsString()
   @Matches(/^postgres(ql)?:\/\//)
@@ -222,6 +232,21 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(MIN_PASSWORD_RESET_TTL_SECONDS)
   PASSWORD_RESET_TTL_SECONDS: number = DEFAULT_PASSWORD_RESET_TTL_SECONDS;
+
+  @Transform(toOptionalText)
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  SENTRY_DSN?: string;
+
+  @Transform(toOptionalText)
+  @IsOptional()
+  @IsString()
+  SENTRY_ENVIRONMENT?: string;
+
+  @Transform(toOptionalText)
+  @IsOptional()
+  @IsString()
+  SENTRY_RELEASE?: string;
 }
 
 export function validateEnv(raw: Record<string, unknown>): EnvironmentVariables {

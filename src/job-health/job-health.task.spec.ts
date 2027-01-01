@@ -2,11 +2,13 @@ import { Logger } from '@nestjs/common';
 import { type Mock } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { JobHealthService } from './job-health.service';
+import type { ErrorReporter } from '../observability/error-reporter';
 import { JobHealthTask } from './job-health.task';
 
 describe('JobHealthTask', () => {
   let service: DeepMockProxy<JobHealthService>;
   let config: { get: Mock };
+  let capture: Mock;
   let task: JobHealthTask;
   let error: ReturnType<typeof vi.spyOn>;
 
@@ -14,7 +16,8 @@ describe('JobHealthTask', () => {
     error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     service = mockDeep<JobHealthService>();
     config = { get: vi.fn().mockReturnValue(true) };
-    task = new JobHealthTask(service, config as never);
+    capture = vi.fn();
+    task = new JobHealthTask(service, config as never, { capture } as unknown as ErrorReporter);
   });
 
   afterEach(() => {
@@ -65,6 +68,12 @@ describe('JobHealthTask', () => {
   describe('when the check throws', () => {
     beforeEach(() => {
       service.check.mockRejectedValue(new Error('db down'));
+    });
+
+    it('reports the error', async () => {
+      await task.tick();
+
+      expect(capture).toHaveBeenCalledExactlyOnceWith(new Error('db down'));
     });
 
     it('logs job_health_probe_failed and keeps running', async () => {

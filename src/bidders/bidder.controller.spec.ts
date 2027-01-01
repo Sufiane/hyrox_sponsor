@@ -48,7 +48,7 @@ async function startApp(service: BidderServiceMock): Promise<{ app: NestExpressA
   }).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
 
-  app.useGlobalFilters(new DomainErrorFilter());
+  app.useGlobalFilters(new DomainErrorFilter({ capture: vi.fn() }));
   app.useGlobalPipes(createValidationPipe());
   applyTrustProxy(app, 1);
   await app.listen(0);

@@ -36,7 +36,7 @@ describe('StripeWebhookController', () => {
     }).compile();
 
     app = moduleRef.createNestApplication({ rawBody: true });
-    app.useGlobalFilters(new DomainErrorFilter());
+    app.useGlobalFilters(new DomainErrorFilter({ capture: vi.fn() }));
     await app.listen(0);
     baseUrl = await app.getUrl();
   });

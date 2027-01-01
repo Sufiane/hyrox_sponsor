@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import type { EnvironmentVariables } from '../config/env.validation';
+import { ErrorReporter } from '../observability/error-reporter';
 import { TokenPurgeService } from './token-purge.service';
 
 const DAILY_AT_0323 = '23 3 * * *';
@@ -14,6 +15,7 @@ export class TokenPurgeTask {
   constructor(
     private readonly purge: TokenPurgeService,
     private readonly config: ConfigService<EnvironmentVariables, true>,
+    private readonly errorReporter: ErrorReporter,
   ) {}
 
   @Cron(DAILY_AT_0323)
@@ -27,6 +29,7 @@ export class TokenPurgeTask {
     try {
       await this.purge.execute(new Date());
     } catch (error) {
+      this.errorReporter.capture(error);
       this.logger.error(`refresh_token_purge_error ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       this.running = false;

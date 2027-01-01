@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { type Mock, type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import type { EnvironmentVariables } from '../config/env.validation';
+import type { ErrorReporter } from '../observability/error-reporter';
 import { AuctionService } from './auction.service';
 import { PaymentReconciliationTask } from './payment-reconciliation.task';
 import type { ReconcileTotals } from './usecases/reconcile-payments/reconcile-payments.usecase';
@@ -13,6 +14,7 @@ describe('PaymentReconciliationTask', () => {
   let service: DeepMockProxy<AuctionService>;
   let config: DeepMockProxy<ConfigService<EnvironmentVariables, true>>;
   let flag: Mock;
+  let capture: Mock;
   let task: PaymentReconciliationTask;
   let log: MockInstance;
   let error: MockInstance;
@@ -25,7 +27,8 @@ describe('PaymentReconciliationTask', () => {
     flag = config.get as Mock;
     flag.mockReturnValue(true);
     service.runPaymentReconciliation.mockResolvedValue(totals);
-    task = new PaymentReconciliationTask(service, config);
+    capture = vi.fn();
+    task = new PaymentReconciliationTask(service, config, { capture } as unknown as ErrorReporter);
   });
 
   afterEach(() => {
@@ -83,6 +86,12 @@ describe('PaymentReconciliationTask', () => {
   describe('when the service throws', () => {
     beforeEach(() => {
       service.runPaymentReconciliation.mockRejectedValueOnce(new Error('boom'));
+    });
+
+    it('reports the error', async () => {
+      await task.run();
+
+      expect(capture).toHaveBeenCalledExactlyOnceWith(new Error('boom'));
     });
 
     it('logs the error', async () => {
