@@ -41,7 +41,7 @@ describe('GuestCardCapture', () => {
 
   function renderComponent(): ReturnType<typeof render> {
     return render(GuestCardCapture, {
-      api: { createSetupIntent, reissueToken, requestRecovery, redeemRecovery },
+      api: { createSetupIntent, reissueToken, requestRecovery, redeemRecovery, exportData: vi.fn() },
       stripeLoader,
       tokenStore,
       onsaved,

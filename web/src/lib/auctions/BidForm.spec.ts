@@ -48,6 +48,7 @@ describe('BidForm', () => {
           reissueToken: vi.fn(),
           requestRecovery: vi.fn(),
           redeemRecovery: vi.fn(),
+          exportData: vi.fn(),
         },
         tokenStore,
         stripeLoader: vi.fn(),

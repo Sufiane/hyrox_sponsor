@@ -70,6 +70,7 @@ describe('home page authenticated dashboard', () => {
     expect(shortcuts.getByRole('link', { name: 'Payouts' })).toHaveAttribute('href', '/account/payouts');
     expect(shortcuts.getByRole('link', { name: 'Sponsorship proof' })).toHaveAttribute('href', '/account/proofs');
     expect(shortcuts.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/account/profile');
+    expect(shortcuts.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/account/privacy');
   });
 
   it('does not link to dev harnesses or duplicate the logout button', () => {

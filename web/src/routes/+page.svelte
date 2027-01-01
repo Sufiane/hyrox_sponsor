@@ -43,6 +43,7 @@
     { href: '/account/proofs', label: 'Sponsorship proof' },
     { href: '/account/floor-prices', label: 'Floor prices' },
     { href: '/account/profile', label: 'Profile' },
+    { href: '/account/privacy', label: 'Privacy' },
   ];
 </script>
 

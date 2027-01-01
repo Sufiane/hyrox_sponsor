@@ -25,6 +25,7 @@ const ATHLETE_LINKS: NavLink[] = [
   { href: '/account/proofs', label: 'Proofs' },
   { href: '/account/floor-prices', label: 'Floor prices' },
   { href: '/account/profile', label: 'Profile' },
+  { href: '/account/privacy', label: 'Privacy' },
 ];
 
 const ANON_LINKS: NavLink[] = [

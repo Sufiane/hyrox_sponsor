@@ -70,6 +70,7 @@ describe('navGroups', () => {
       '/account/proofs',
       '/account/floor-prices',
       '/account/profile',
+      '/account/privacy',
     ]);
   });
 

@@ -22,6 +22,7 @@ describe('BidderRecoverPanel', () => {
       reissueToken: vi.fn(),
       requestRecovery: vi.fn(),
       redeemRecovery,
+      exportData: vi.fn(),
     };
 
     return render(BidderRecoverPanel, { api, tokenStore, token });
