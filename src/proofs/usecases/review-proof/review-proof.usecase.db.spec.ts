@@ -224,4 +224,77 @@ describe('ReviewProofUsecaseDb', () => {
       });
     });
   });
+
+  describe('findNotifyContext', () => {
+    describe('when the auction does not exist', () => {
+      it('returns null', async () => {
+        prisma.auction.findUnique.mockResolvedValue(null);
+
+        await expect(db.findNotifyContext(auctionId)).resolves.toBeNull();
+      });
+    });
+
+    describe('when the auction has a leading bidder', () => {
+      const row = {
+        zone: 'LEFT_PEC',
+        proofDeadlineAt: at,
+        raceEntry: {
+          race: { name: 'Hyrox London', timezone: 'Europe/London' },
+          athlete: { name: 'Alex Runner', email: ' Alex@Example.com ' },
+        },
+        currentLeadingBid: { bidder: { email: ' Bidder@Example.com ' } },
+      };
+
+      it('selects the race, athlete and leading bidder', async () => {
+        prisma.auction.findUnique.mockResolvedValue(row as never);
+
+        await db.findNotifyContext(auctionId);
+
+        expect(prisma.auction.findUnique).toHaveBeenCalledWith({
+          where: { id: auctionId },
+          select: {
+            zone: true,
+            proofDeadlineAt: true,
+            raceEntry: {
+              select: {
+                race: { select: { name: true, timezone: true } },
+                athlete: { select: { name: true, email: true } },
+              },
+            },
+            currentLeadingBid: { select: { bidder: { select: { email: true } } } },
+          },
+        });
+      });
+
+      it('returns normalized emails', async () => {
+        prisma.auction.findUnique.mockResolvedValue(row as never);
+
+        await expect(db.findNotifyContext(auctionId)).resolves.toEqual({
+          zone: 'LEFT_PEC',
+          raceName: 'Hyrox London',
+          raceTimezone: 'Europe/London',
+          proofDeadlineAt: at,
+          athleteName: 'Alex Runner',
+          athleteEmail: 'alex@example.com',
+          bidderEmail: 'bidder@example.com',
+        });
+      });
+    });
+
+    describe('when there is no leading bid', () => {
+      it('returns a null bidder email', async () => {
+        prisma.auction.findUnique.mockResolvedValue({
+          zone: 'LEFT_PEC',
+          proofDeadlineAt: null,
+          raceEntry: {
+            race: { name: 'Hyrox London', timezone: 'Europe/London' },
+            athlete: { name: 'Alex Runner', email: 'alex@example.com' },
+          },
+          currentLeadingBid: null,
+        } as never);
+
+        await expect(db.findNotifyContext(auctionId)).resolves.toMatchObject({ bidderEmail: null });
+      });
+    });
+  });
 });

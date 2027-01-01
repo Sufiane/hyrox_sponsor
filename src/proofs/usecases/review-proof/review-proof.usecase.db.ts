@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { AuctionOutcome } from '@prisma/client';
 import { proofDeadlineAfterRejection } from '../../../auctions/auction-window';
+import { normalizeEmail, type NormalizedEmail } from '../../../common/email';
+import { ianaTimezone, type IanaTimezone } from '../../../common/iana-timezone';
 import type { AuctionId, StaffId } from '../../../common/ids';
 import { sponsorshipProofKey, type SponsorshipProofKey } from '../../../common/sponsorship-proof-key';
 import type { SponsorshipProofStatusCode } from '../../../common/sponsorship-proof-status';
@@ -20,6 +22,16 @@ export type RejectProofInput = ApproveProofInput & {
 export type ProofReviewState = {
   outcome: AuctionOutcome;
   proof: { status: SponsorshipProofStatusCode; mediaKey: SponsorshipProofKey } | null;
+};
+
+export type ReviewNotifyContext = {
+  zone: string;
+  raceName: string;
+  raceTimezone: IanaTimezone;
+  proofDeadlineAt: Date | null;
+  athleteName: string;
+  athleteEmail: NormalizedEmail;
+  bidderEmail: NormalizedEmail | null;
 };
 
 class ApproveMissed extends Error {}
@@ -152,6 +164,39 @@ export class ReviewProofUsecaseDb {
               status: auction.sponsorshipProof.reviewStatus,
               mediaKey: sponsorshipProofKey(auction.sponsorshipProof.mediaKey),
             },
+    };
+  }
+
+  async findNotifyContext(id: AuctionId): Promise<ReviewNotifyContext | null> {
+    const auction = await this.prisma.auction.findUnique({
+      where: { id },
+      select: {
+        zone: true,
+        proofDeadlineAt: true,
+        raceEntry: {
+          select: {
+            race: { select: { name: true, timezone: true } },
+            athlete: { select: { name: true, email: true } },
+          },
+        },
+        currentLeadingBid: { select: { bidder: { select: { email: true } } } },
+      },
+    });
+
+    if (!auction) {
+      return null;
+    }
+
+    const bidder = auction.currentLeadingBid?.bidder;
+
+    return {
+      zone: auction.zone,
+      raceName: auction.raceEntry.race.name,
+      raceTimezone: ianaTimezone(auction.raceEntry.race.timezone),
+      proofDeadlineAt: auction.proofDeadlineAt,
+      athleteName: auction.raceEntry.athlete.name,
+      athleteEmail: normalizeEmail(auction.raceEntry.athlete.email),
+      bidderEmail: bidder == null ? null : normalizeEmail(bidder.email),
     };
   }
 }

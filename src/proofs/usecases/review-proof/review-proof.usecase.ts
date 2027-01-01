@@ -4,13 +4,17 @@ import type { AuctionId } from '../../../common/ids';
 import type { SponsorshipProofKey } from '../../../common/sponsorship-proof-key';
 import { SPONSORSHIP_PROOF_STATUS } from '../../../common/sponsorship-proof-status';
 import type { ReviewProofInput } from './review-proof-input';
+import { ReviewProofNotifier } from './review-proof-notifier';
 import { ReviewProofUsecaseDb } from './review-proof.usecase.db';
 
 @Injectable()
 export class ReviewProofUsecase {
   private readonly logger = new Logger(ReviewProofUsecase.name);
 
-  constructor(private readonly db: ReviewProofUsecaseDb) {}
+  constructor(
+    private readonly db: ReviewProofUsecaseDb,
+    private readonly notifier: ReviewProofNotifier,
+  ) {}
 
   async execute(input: ReviewProofInput): Promise<void> {
     const reason = input.reason?.trim() ?? '';
@@ -19,19 +23,22 @@ export class ReviewProofUsecase {
       throw new InvalidValueError('rejection_reason_required');
     }
 
-    const applied = await this.apply(input, reason);
+    const reviewedAt = new Date();
+    const applied = await this.apply(input, reason, reviewedAt);
 
     if (!applied) {
       await this.throwForMiss(input.auctionId, input.reviewedMediaKey);
     }
+
+    await this.notifier.notify({ auctionId: input.auctionId, decision: input.decision, reason, reviewedAt });
   }
 
-  private async apply(input: ReviewProofInput, reason: string): Promise<boolean> {
+  private async apply(input: ReviewProofInput, reason: string, reviewedAt: Date): Promise<boolean> {
     const decision = {
       auctionId: input.auctionId,
       reviewedMediaKey: input.reviewedMediaKey,
       reviewerId: input.reviewerId,
-      at: new Date(),
+      at: reviewedAt,
     };
 
     if (input.decision === 'APPROVE') {

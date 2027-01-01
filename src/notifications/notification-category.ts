@@ -23,6 +23,9 @@ const NOTIFICATION_CATEGORY: Record<NotificationKind, NotificationCategory | nul
   payout_setup_reminder: 'REMINDERS',
   payout_setup_nudge: 'REMINDERS',
   athlete_banned: null,
+  proof_approved_athlete: null,
+  proof_approved_bidder: null,
+  proof_rejected_athlete: null,
 };
 
 export function categoryOf(kind: NotificationKind): NotificationCategory | null {

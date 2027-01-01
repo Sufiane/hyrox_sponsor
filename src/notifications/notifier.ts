@@ -20,7 +20,10 @@ export type NotificationKind =
   | 'auction_waiting_for_payouts'
   | 'payout_setup_reminder'
   | 'payout_setup_nudge'
-  | 'athlete_banned';
+  | 'athlete_banned'
+  | 'proof_approved_athlete'
+  | 'proof_approved_bidder'
+  | 'proof_rejected_athlete';
 
 export type OutboundMessage = {
   kind: NotificationKind;
