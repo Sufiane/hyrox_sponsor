@@ -21,6 +21,10 @@ const DEFAULT_REFRESH_TTL_SECONDS = 2_592_000;
 const DEFAULT_STAFF_ACCESS_TTL_SECONDS = 900;
 const DEFAULT_STAFF_REFRESH_TTL_SECONDS = 604_800;
 const DEFAULT_BIDDER_TOKEN_TTL_SECONDS = 86_400;
+const DEFAULT_BIDDER_STRIKE_TEMP_BAN_THRESHOLD = 3;
+const DEFAULT_BIDDER_STRIKE_PERMANENT_BAN_THRESHOLD = 5;
+const DEFAULT_BIDDER_TEMP_BAN_DAYS = 14;
+const DEFAULT_BIDDER_STRIKE_EXPIRY_DAYS = 180;
 const DEFAULT_PORT = 3000;
 const MAX_PORT = 65_535;
 const DEFAULT_TRUST_PROXY_HOPS = 0;
@@ -129,6 +133,26 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(1)
   BIDDER_TOKEN_TTL_SECONDS: number = DEFAULT_BIDDER_TOKEN_TTL_SECONDS;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  BIDDER_STRIKE_TEMP_BAN_THRESHOLD: number = DEFAULT_BIDDER_STRIKE_TEMP_BAN_THRESHOLD;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  BIDDER_STRIKE_PERMANENT_BAN_THRESHOLD: number = DEFAULT_BIDDER_STRIKE_PERMANENT_BAN_THRESHOLD;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  BIDDER_TEMP_BAN_DAYS: number = DEFAULT_BIDDER_TEMP_BAN_DAYS;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  BIDDER_STRIKE_EXPIRY_DAYS: number = DEFAULT_BIDDER_STRIKE_EXPIRY_DAYS;
 
   @IsString()
   @MinLength(1)
@@ -262,6 +286,12 @@ export function validateEnv(raw: Record<string, unknown>): EnvironmentVariables 
 
   if (env.WEB_BASE_URL.endsWith('/')) {
     new Logger('Env').error('Invalid environment variables: WEB_BASE_URL');
+
+    throw new Error('env_invalid');
+  }
+
+  if (env.BIDDER_STRIKE_PERMANENT_BAN_THRESHOLD <= env.BIDDER_STRIKE_TEMP_BAN_THRESHOLD) {
+    new Logger('Env').error('bidder_strike_thresholds_invalid');
 
     throw new Error('env_invalid');
   }

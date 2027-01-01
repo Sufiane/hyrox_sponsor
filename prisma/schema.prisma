@@ -166,12 +166,16 @@ model Bidder {
   defaultPaymentMethodId String?  @map("default_payment_method_id")
   cardBrand              String?  @map("card_brand")
   cardLast4              String?  @map("card_last4")
-  tokenVersion           Int      @default(0) @map("token_version")
-  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tokenVersion           Int       @default(0) @map("token_version")
+  bannedAt               DateTime? @map("banned_at") @db.Timestamptz(3)
+  banExpiresAt           DateTime? @map("ban_expires_at") @db.Timestamptz(3)
+  banReason              String?   @map("ban_reason")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   bids           Bid[]
   recoveryTokens BidderRecoveryToken[]
+  strikes        BidderStrike[]
 
   @@map("bidders")
 }
@@ -363,6 +367,7 @@ model Auction {
   sponsorshipProof  SponsorshipProof?
   disputes          Dispute[]
   strikes           Strike[]
+  bidderStrikes     BidderStrike[]
 
   @@unique([raceEntryId, zone])
   @@index([status, openAt, closeAt])
@@ -501,6 +506,23 @@ model Strike {
   @@unique([triggeringAuctionId])
   @@index([athleteId])
   @@map("strikes")
+}
+
+model BidderStrike {
+  id                  String    @id @default(cuid())
+  bidderId            String    @map("bidder_id")
+  reason              String
+  triggeringAuctionId String?   @map("triggering_auction_id")
+  reversedAt          DateTime? @map("reversed_at") @db.Timestamptz(3)
+  reversedBy          String?   @map("reversed_by")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  bidder            Bidder   @relation(fields: [bidderId], references: [id])
+  triggeringAuction Auction? @relation(fields: [triggeringAuctionId], references: [id], onDelete: SetNull)
+
+  @@unique([bidderId, triggeringAuctionId])
+  @@index([bidderId, createdAt])
+  @@map("bidder_strikes")
 }
 
 enum StripeWebhookChannel {
