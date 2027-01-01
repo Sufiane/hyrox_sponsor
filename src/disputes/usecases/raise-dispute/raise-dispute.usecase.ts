@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BidderTokenService } from '../../../bidders/bidder-token.service';
 import { ConflictError, InvalidValueError, NotFoundError, UnauthorizedError } from '../../../common/domain-error';
-import type { AuctionId, BidderId } from '../../../common/ids';
+import type { AuctionId, DisputeId } from '../../../common/ids';
+import { DisputeNotifier } from '../../dispute-notifier';
 import type { RaiseDisputeInput, RaiseDisputeResult } from './raise-dispute-input';
 import { RaiseDisputeUsecaseDb, type RaisingBidder, type RaiseContext } from './raise-dispute.usecase.db';
 
@@ -14,6 +15,7 @@ export class RaiseDisputeUsecase {
   constructor(
     private readonly db: RaiseDisputeUsecaseDb,
     private readonly tokens: BidderTokenService,
+    private readonly notifier: DisputeNotifier,
   ) {}
 
   async execute(input: RaiseDisputeInput): Promise<RaiseDisputeResult> {
@@ -35,10 +37,45 @@ export class RaiseDisputeUsecase {
     if (outcome.created) {
       this.logger.log(`Dispute ${outcome.disputeId} raised on auction ${input.auctionId} by bidder ${bidder.id}`);
 
+      await this.notify(outcome.disputeId, input.auctionId, bidder, context);
+
       return { disputeId: outcome.disputeId, auctionId: input.auctionId, status: 'OPEN' };
     }
 
     return this.throwForMiss(input.auctionId, bidder);
+  }
+
+  private async notify(
+    dispute: DisputeId,
+    auction: AuctionId,
+    bidder: RaisingBidder,
+    context: RaiseContext | null,
+  ): Promise<void> {
+    try {
+      const target = await this.db.findNotifyContext(auction);
+
+      if (target === null) {
+        this.logger.warn(`Dispute ${dispute} notification skipped: no context`);
+
+        return;
+      }
+
+      await this.notifier.raised({
+        disputeId: dispute,
+        auctionId: auction,
+        zone: target.zone,
+        raceName: target.raceName,
+        bidderEmail: bidder.email,
+        athleteEmail: target.athleteEmail,
+        athleteName: target.athleteName,
+        amountCents: context?.wonBid?.amountCents ?? null,
+        resolutionNotes: null,
+      });
+    } catch (error) {
+      const errorClass = error instanceof Error ? error.constructor.name : typeof error;
+
+      this.logger.warn(`Dispute ${dispute} notification skipped: ${errorClass}`);
+    }
   }
 
   private async verifiedBidder(rawToken: string | undefined): Promise<RaisingBidder> {

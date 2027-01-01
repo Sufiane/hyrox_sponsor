@@ -35,6 +35,9 @@ type DisputedFixture = {
   athleteId: AthleteId;
   athleteName: string;
   athleteEmail: string;
+  zone: string;
+  raceName: string;
+  bidderEmail: string;
   disputeId: DisputeId;
   bidId: BidId;
   paymentIntentId: string;
@@ -90,6 +93,9 @@ describe.skipIf(!reachable)('ResolveDisputeUsecaseDb (postgres)', () => {
       athleteId: athleteId(raceEntry.athleteId),
       athleteName: athlete.name,
       athleteEmail: athlete.email,
+      zone: auction.zone,
+      raceName: (await database.prisma.race.findUniqueOrThrow({ where: { id: raceEntry.raceId } })).name,
+      bidderEmail: bidder.email.trim().toLowerCase(),
       disputeId: dispute.id as DisputeId,
       bidId: bid.id as BidId,
       paymentIntentId,
@@ -124,6 +130,9 @@ describe.skipIf(!reachable)('ResolveDisputeUsecaseDb (postgres)', () => {
           raisedBy: fixture.bidderId,
           athleteName: fixture.athleteName,
           athleteEmail: fixture.athleteEmail,
+          zone: fixture.zone,
+          raceName: fixture.raceName,
+          bidderEmail: fixture.bidderEmail,
           outcome: 'DISPUTED',
           transferId: null,
           wonBid: { bidId: fixture.bidId, amountCents: 15_000 },

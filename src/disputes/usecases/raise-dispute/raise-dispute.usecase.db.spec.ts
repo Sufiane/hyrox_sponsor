@@ -92,6 +92,32 @@ describe('RaiseDisputeUsecaseDb', () => {
     });
   });
 
+  describe('findNotifyContext', () => {
+    describe('when the auction does not exist', () => {
+      it('returns null', async () => {
+        prisma.auction.findUnique.mockResolvedValue(null);
+
+        await expect(db.findNotifyContext(auctionId)).resolves.toBeNull();
+      });
+    });
+
+    describe('when the auction exists', () => {
+      it('returns the normalized athlete and race details', async () => {
+        prisma.auction.findUnique.mockResolvedValue({
+          zone: 'LEFT_PEC',
+          raceEntry: { race: { name: 'Hyrox London' }, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' } },
+        } as never);
+
+        await expect(db.findNotifyContext(auctionId)).resolves.toEqual({
+          zone: 'LEFT_PEC',
+          raceName: 'Hyrox London',
+          athleteName: 'Alex Runner',
+          athleteEmail: 'alex@example.com',
+        });
+      });
+    });
+  });
+
   describe('raise', () => {
     const input = { auctionId, bidderId: bidderIdValue, reason: 'no sponsorship' };
 
