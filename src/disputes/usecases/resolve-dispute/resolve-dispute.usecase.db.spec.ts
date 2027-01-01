@@ -54,7 +54,11 @@ describe('ResolveDisputeUsecaseDb', () => {
           auction: {
             outcome: 'DISPUTED',
             zone: 'LEFT_PEC',
-            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' }, race: { name: 'Hyrox London' } },
+            raceEntry: {
+              athleteId: athleteIdValue,
+              athlete: { name: 'Alex Runner', email: 'Alex@Example.com' },
+              race: { name: 'Hyrox London' },
+            },
             stripeTransferId: null,
             bids: [
               {
@@ -99,7 +103,11 @@ describe('ResolveDisputeUsecaseDb', () => {
           auction: {
             outcome: 'DISPUTED',
             zone: 'LEFT_PEC',
-            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' }, race: { name: 'Hyrox London' } },
+            raceEntry: {
+              athleteId: athleteIdValue,
+              athlete: { name: 'Alex Runner', email: 'Alex@Example.com' },
+              race: { name: 'Hyrox London' },
+            },
             stripeTransferId: null,
             bids: [
               {
@@ -136,7 +144,11 @@ describe('ResolveDisputeUsecaseDb', () => {
           auction: {
             outcome: 'DISPUTED',
             zone: 'LEFT_PEC',
-            raceEntry: { athleteId: athleteIdValue, athlete: { name: 'Alex Runner', email: 'Alex@Example.com' }, race: { name: 'Hyrox London' } },
+            raceEntry: {
+              athleteId: athleteIdValue,
+              athlete: { name: 'Alex Runner', email: 'Alex@Example.com' },
+              race: { name: 'Hyrox London' },
+            },
             stripeTransferId: 'tr_123',
             bids: [],
             sponsorshipProof: null,
