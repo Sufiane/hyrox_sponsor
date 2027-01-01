@@ -95,7 +95,7 @@ describe.skipIf(!reachable)('ResolveDisputeUsecaseDb (postgres)', () => {
       athleteEmail: athlete.email,
       zone: auction.zone,
       raceName: (await database.prisma.race.findUniqueOrThrow({ where: { id: raceEntry.raceId } })).name,
-      bidderEmail: bidder.email.trim().toLowerCase(),
+      bidderEmail: bidder.email,
       disputeId: dispute.id as DisputeId,
       bidId: bid.id as BidId,
       paymentIntentId,

@@ -78,7 +78,7 @@ describe('ResolveDisputeUsecaseDb', () => {
           athleteEmail: 'Alex@Example.com',
           zone: 'LEFT_PEC',
           raceName: 'Hyrox London',
-          bidderEmail: 'bidder@example.com',
+          bidderEmail: 'Bidder@Example.com',
           outcome: 'DISPUTED',
           transferId: null,
           wonBid: { bidId: bidIdValue, amountCents: 15_000 },

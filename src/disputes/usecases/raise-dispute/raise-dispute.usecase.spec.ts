@@ -208,7 +208,6 @@ describe('RaiseDisputeUsecase', () => {
           disputeId: disputeIdValue,
           bidderEmail: 'bidder@example.com',
           athleteEmail: 'alex@example.com',
-          amountCents: capturedAmount,
         }),
       );
       expect(JSON.stringify(disputeNotifier.raised.mock.calls)).not.toContain('no sponsorship');

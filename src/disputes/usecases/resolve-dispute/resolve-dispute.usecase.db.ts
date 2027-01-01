@@ -5,7 +5,6 @@ import { BIDDER_STRIKE_REASON } from '../../../common/bidder-strike-reason';
 import type { AuctionOutcome, DisputeStatus } from '@prisma/client';
 import type { AthleteId, AuctionId, BidderId, BidId, DisputeId } from '../../../common/ids';
 import { athleteId, auctionId, bidderId, bidId, disputeId } from '../../../common/ids';
-import { normalizeEmail, type NormalizedEmail } from '../../../common/email';
 import { cents, type Cents } from '../../../common/money';
 import type { SponsorshipProofStatusCode } from '../../../common/sponsorship-proof-status';
 import { STRIKE_REASON } from '../../../common/strike-reason';
@@ -29,7 +28,7 @@ export type ResolveContext = {
   athleteEmail: string;
   zone: string;
   raceName: string;
-  bidderEmail: NormalizedEmail | null;
+  bidderEmail: string | null;
   outcome: AuctionOutcome;
   transferId: StripeTransferId | null;
   wonBid: { bidId: BidId; amountCents: Cents } | null;
@@ -136,7 +135,7 @@ export class ResolveDisputeUsecaseDb {
       athleteEmail: dispute.auction.raceEntry.athlete.email,
       zone: dispute.auction.zone,
       raceName: dispute.auction.raceEntry.race.name,
-      bidderEmail: wonBidRow === undefined ? null : normalizeEmail(wonBidRow.bidder.email),
+      bidderEmail: wonBidRow === undefined ? null : wonBidRow.bidder.email,
       outcome: dispute.auction.outcome,
       transferId: dispute.auction.stripeTransferId == null ? null : stripeTransferId(dispute.auction.stripeTransferId),
       wonBid:

@@ -1,9 +1,9 @@
 import { normalizeEmail } from '../common/email';
 import { auctionId, disputeId } from '../common/ids';
 import { cents } from '../common/money';
-import { disputeRaisedMessages, disputeResolvedMessages, type DisputeMessageContext } from './dispute-messages';
+import { disputeRaisedMessages, disputeResolvedMessages, type DisputeResolvedContext } from './dispute-messages';
 
-function context(overrides: Partial<DisputeMessageContext> = {}): DisputeMessageContext {
+function context(overrides: Partial<DisputeResolvedContext> = {}): DisputeResolvedContext {
   return {
     disputeId: disputeId('dispute-1'),
     auctionId: auctionId('auction-1'),

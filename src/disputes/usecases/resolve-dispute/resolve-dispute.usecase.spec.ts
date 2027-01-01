@@ -6,7 +6,6 @@ import { ConflictError, InvalidValueError, NotFoundError } from '../../../common
 import { athleteId, bidderId, type AuctionId, type BidId, type DisputeId } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
 import { stripePaymentIntentId, stripeTransferId } from '../../../common/stripe-ids';
-import { normalizeEmail } from '../../../common/email';
 import { Notifier } from '../../../notifications/notifier';
 import { DisputeNotifier } from '../../dispute-notifier';
 import { StripeGateway } from '../../../stripe/stripe-gateway';
@@ -33,7 +32,7 @@ function context(overrides: Partial<ResolveContext> = {}): ResolveContext {
     athleteEmail: 'alex@example.com',
     zone: 'LEFT_PEC',
     raceName: 'Hyrox London',
-    bidderEmail: normalizeEmail('bidder@example.com'),
+    bidderEmail: 'bidder@example.com',
     outcome: 'DISPUTED',
     transferId: null,
     wonBid: { bidId: bidIdValue, amountCents: capturedAmount },
@@ -278,6 +277,20 @@ describe('ResolveDisputeUsecase', () => {
         expect(disputeNotifier.resolved).toHaveBeenCalledWith(
           expect.objectContaining({ resolutionNotes: 'valid' }),
           'UPHELD',
+        );
+      });
+    });
+
+    describe('when the bidder email is invalid', () => {
+      it('still resolves and notifies the athlete only', async () => {
+        db.findResolveContext.mockResolvedValue(context({ bidderEmail: 'not-an-email' }));
+
+        await expect(usecase.execute(base)).resolves.toBeUndefined();
+
+        expect(db.refund).toHaveBeenCalled();
+        expect(disputeNotifier.resolved).toHaveBeenCalledWith(
+          expect.objectContaining({ bidderEmail: null, athleteEmail: 'alex@example.com' }),
+          'REFUND',
         );
       });
     });
