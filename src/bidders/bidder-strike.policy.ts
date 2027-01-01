@@ -1,4 +1,4 @@
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 export const BAN_REASON_STRIKE_LIMIT = 'strike_limit';
 export const BAN_REASON_MANUAL = 'manual';

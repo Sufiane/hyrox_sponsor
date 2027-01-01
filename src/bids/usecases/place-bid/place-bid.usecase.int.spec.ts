@@ -1,6 +1,8 @@
 import { JwtService } from '@nestjs/jwt';
 import { mockDeep } from 'vitest-mock-extended';
 import type { Prisma } from '@prisma/client';
+import { BanBidderUsecaseDb } from '../../../bidders/usecases/ban-bidder/ban-bidder.usecase.db';
+import { UnbanBidderUsecaseDb } from '../../../bidders/usecases/unban-bidder/unban-bidder.usecase.db';
 import { BidderTokenService } from '../../../bidders/bidder-token.service';
 import { ConflictError, UnauthorizedError } from '../../../common/domain-error';
 import { bidderId, type AuctionId } from '../../../common/ids';
@@ -357,6 +359,35 @@ describe.skipIf(!reachable)('PlaceBidUsecase (postgres)', () => {
       ).rejects.toMatchObject({ code: 'bidder_banned' });
       expect(authorized).toHaveLength(0);
       expect(await bidsOf(auctionId)).toHaveLength(0);
+    });
+  });
+
+  describe('when staff manually ban and then unban the bidder', () => {
+    it('blocks bidding until unbanned', async () => {
+      const { auctionId } = await seedAuction();
+      const bidder = await createBidder(prisma, {
+        email: 'manual-ban@example.com',
+        stripeCustomerId: 'cus_manual_ban',
+        defaultPaymentMethodId: 'pm_manual_ban',
+        cardBrand: 'visa',
+        cardLast4: '4242',
+      });
+      const id = bidderId(bidder.id);
+      const issued = await tokens.issue(id, bidder.tokenVersion);
+      const bidInput = { auctionId, bidderToken: issued.token, amountCents: cents(1500), fallbackTosVersion: null };
+
+      await new BanBidderUsecaseDb(prisma).ban({
+        bidderId: id,
+        bannedAt: new Date(),
+        banExpiresAt: null,
+        banReason: 'manual',
+      });
+
+      await expect(usecase.execute(bidInput)).rejects.toMatchObject({ code: 'bidder_banned' });
+
+      await new UnbanBidderUsecaseDb(prisma).unban({ bidderId: id, at: new Date() });
+
+      await expect(usecase.execute(bidInput)).resolves.toBeDefined();
     });
   });
 

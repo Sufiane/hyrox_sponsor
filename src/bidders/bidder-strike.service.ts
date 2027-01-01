@@ -4,7 +4,9 @@ import type { BidderId, BidderStrikeId, StaffId } from '../common/ids';
 import { BidderStrikeDb, type BidderStrikeListItem } from './bidder-strike.db';
 import { BidderStrikeConfig } from './bidder-strike.config';
 import { isBidderBanned } from './bidder-strike.policy';
+import { BanBidderUsecase } from './usecases/ban-bidder/ban-bidder.usecase';
 import { ReverseBidderStrikeUsecase } from './usecases/reverse-bidder-strike/reverse-bidder-strike.usecase';
+import { UnbanBidderUsecase } from './usecases/unban-bidder/unban-bidder.usecase';
 
 export type BidderStrikeList = {
   strikes: BidderStrikeListItem[];
@@ -21,6 +23,8 @@ export class BidderStrikeService {
     private readonly db: BidderStrikeDb,
     private readonly config: BidderStrikeConfig,
     private readonly reverseBidderStrikeUsecase: ReverseBidderStrikeUsecase,
+    private readonly banBidderUsecase: BanBidderUsecase,
+    private readonly unbanBidderUsecase: UnbanBidderUsecase,
   ) {}
 
   async listStrikes(bidderId: BidderId): Promise<BidderStrikeList> {
@@ -58,5 +62,13 @@ export class BidderStrikeService {
 
   reverseStrike(strikeId: BidderStrikeId, staffId: StaffId): Promise<void> {
     return this.reverseBidderStrikeUsecase.execute({ strikeId, staffId });
+  }
+
+  ban(bidderId: BidderId, staffId: StaffId, input: { durationDays?: number }): Promise<void> {
+    return this.banBidderUsecase.execute({ bidderId, staffId, durationDays: input.durationDays });
+  }
+
+  unban(bidderId: BidderId, staffId: StaffId): Promise<void> {
+    return this.unbanBidderUsecase.execute({ bidderId, staffId });
   }
 }

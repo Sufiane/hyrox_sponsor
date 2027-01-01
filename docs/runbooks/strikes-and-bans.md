@@ -111,3 +111,68 @@ SELECT count(*) FROM athletes WHERE trust_score <> 50;
 ```
 
 The migration itself aborts with `trust_score_events not empty` if the table has any row, so a non-zero first count blocks the deploy rather than losing data. A non-zero second count is not guarded: investigate before deploying.
+
+## 9. Bidder strikes and bans (HYR-100)
+
+Spec: `docs/specs/2027-01-01-hyr-100-bidder-strikes-bans-design.md`. Separate from athlete strikes above: strikes and bans here attach to `bidders.id` and are enforced at bid time with `bidder_banned` (403).
+
+### Config
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `BIDDER_STRIKE_TEMP_BAN_THRESHOLD` | 3 | Active strikes that trigger a temporary ban |
+| `BIDDER_STRIKE_PERMANENT_BAN_THRESHOLD` | 5 | Active strikes that trigger a permanent ban |
+| `BIDDER_TEMP_BAN_DAYS` | 14 | Length of a temporary ban |
+| `BIDDER_STRIKE_EXPIRY_DAYS` | 180 | A strike stops counting this long after it was created |
+
+All are integers. Thresholds are at least 1 and the permanent threshold must be strictly greater than the temporary one, or the app refuses to boot. Days are at least 1.
+
+### Reason codes
+
+| Reason | Trigger |
+|---|---|
+| `payment_failed` | The close-time charge for a winning bid was declined, including the runner-up fallback |
+| `dispute_lost` | Staff resolved the bidder's dispute against them (`UPHOLD`) |
+
+Abandoned SCA recovery gives no strike. Ban reasons on `bidders.ban_reason`: `strike_limit` (threshold reached) and `manual` (staff).
+
+### Staff routes
+
+All need a staff access token. Mutating routes are audited (`bidder.ban`, `bidder.unban`, `bidder_strike.reverse`).
+
+```sh
+# List strikes, active count, ban status and thresholds
+curl -H "Authorization: Bearer <staff token>" https://<host>/staff/bidders/<bidderId>/strikes
+
+# Remove a strike (204). Errors: bidder_strike_not_found 404, bidder_strike_already_reversed 409
+curl -X POST -H "Authorization: Bearer <staff token>" https://<host>/staff/bidder-strikes/<strikeId>/reverse
+
+# Ban (204). No durationDays means permanent; 1 to 365 means temporary. reason is audit-only, max 500 chars.
+curl -X POST -H "Authorization: Bearer <staff token>" -H "Content-Type: application/json" \
+  -d '{"durationDays": 30, "reason": "repeated chargebacks"}' https://<host>/staff/bidders/<bidderId>/ban
+
+# Unban (204). Errors: bidder_not_found 404, bidder_not_banned 409
+curl -X POST -H "Authorization: Bearer <staff token>" https://<host>/staff/bidders/<bidderId>/unban
+```
+
+### Behaviour to know
+
+- Temporary bans lapse lazily. Nothing clears the columns when the ban ends, so `banned_at`, `ban_expires_at` and `ban_reason` remain as history until the next ban or an unban. "Banned now" means `banned_at` set and (`ban_expires_at` null or in the future).
+- Manual ban overwrites any existing ban, including a permanent `strike_limit` one.
+- Unban clears the three ban columns and keeps the strikes. The next strike at or above the temporary threshold bans again; remove strikes too for a clean slate. Unban on an expired temporary ban returns `bidder_not_banned`.
+- Removing a strike lifts only a `strike_limit` ban whose count fell below the temporary threshold. A `manual` ban is never lifted that way; use unban.
+- No email is sent on ban or unban. The bidder learns from the 403. Tell them by hand until HYR-133.
+- Evasion: a banned person can return with a new email and card. Manual ban is the stopgap until HYR-138 (card fingerprint defence).
+
+### Count a bidder's active strikes
+
+```sql
+SELECT count(*) FROM bidder_strikes
+WHERE bidder_id = '<id>' AND reversed_at IS NULL AND created_at > now() - interval '180 days';
+```
+
+Use the configured `BIDDER_STRIKE_EXPIRY_DAYS` in place of 180 if it was changed.
+
+### Follow-ups
+
+HYR-133 ban notice email, HYR-134 Redis throttler, HYR-135 bid-velocity and card-testing limits, HYR-136 void a banned athlete's auctions, HYR-137 Turnstile, HYR-138 card-fingerprint ban-evasion defence. HYR-112 is the staff web UI for these routes.
