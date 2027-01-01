@@ -6,6 +6,7 @@ import { ConflictError, InvalidValueError, NotFoundError } from '../../../common
 import type { AuctionId, StaffId } from '../../../common/ids';
 import type { SponsorshipProofKey } from '../../../common/sponsorship-proof-key';
 import type { ReviewProofInput } from './review-proof-input';
+import { ReviewProofNotifier } from './review-proof-notifier';
 import { ReviewProofUsecase } from './review-proof.usecase';
 import { ReviewProofUsecaseDb, type ProofReviewState } from './review-proof.usecase.db';
 
@@ -27,6 +28,7 @@ function state(overrides: Partial<ProofReviewState> = {}): ProofReviewState {
 
 describe('ReviewProofUsecase', () => {
   let db: DeepMockProxy<ReviewProofUsecaseDb>;
+  let notifier: DeepMockProxy<ReviewProofNotifier>;
   let usecase: ReviewProofUsecase;
   let warn: MockInstance;
 
@@ -35,8 +37,13 @@ describe('ReviewProofUsecase', () => {
     vi.setSystemTime(now);
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     db = mockDeep<ReviewProofUsecaseDb>();
+    notifier = mockDeep<ReviewProofNotifier>();
     const moduleRef = await Test.createTestingModule({
-      providers: [ReviewProofUsecase, { provide: ReviewProofUsecaseDb, useValue: db }],
+      providers: [
+        ReviewProofUsecase,
+        { provide: ReviewProofUsecaseDb, useValue: db },
+        { provide: ReviewProofNotifier, useValue: notifier },
+      ],
     }).compile();
     usecase = moduleRef.get(ReviewProofUsecase);
     db.approve.mockResolvedValue(true);
@@ -84,6 +91,44 @@ describe('ReviewProofUsecase', () => {
       await usecase.execute(reject);
 
       expect(db.approve).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the review is applied', () => {
+    describe('when approved', () => {
+      it('notifies the approval', async () => {
+        await usecase.execute(base);
+
+        expect(notifier.notify).toHaveBeenCalledWith({
+          auctionId: base.auctionId,
+          decision: 'APPROVE',
+          reason: '',
+          reviewedAt: now,
+        });
+      });
+    });
+
+    describe('when rejected', () => {
+      it('notifies the rejection with the trimmed reason', async () => {
+        await usecase.execute(reject);
+
+        expect(notifier.notify).toHaveBeenCalledWith({
+          auctionId: base.auctionId,
+          decision: 'REJECT',
+          reason: 'blurry',
+          reviewedAt: now,
+        });
+      });
+    });
+  });
+
+  describe('when the review loses a race', () => {
+    it('sends nothing', async () => {
+      db.approve.mockResolvedValue(false);
+      db.findState.mockResolvedValue(null);
+
+      await expect(usecase.execute(base)).rejects.toThrow(NotFoundError);
+      expect(notifier.notify).not.toHaveBeenCalled();
     });
   });
 

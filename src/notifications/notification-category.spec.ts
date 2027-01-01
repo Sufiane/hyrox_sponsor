@@ -13,11 +13,15 @@ describe('categoryOf', () => {
   });
 
   describe('when the kind is transactional', () => {
-    it.each(['settlement_paid_bidder', 'athlete_password_reset', 'athlete_banned'] as const)(
-      'returns null for %s',
-      (kind) => {
-        expect(categoryOf(kind)).toBeNull();
-      },
-    );
+    it.each([
+      'settlement_paid_bidder',
+      'athlete_password_reset',
+      'athlete_banned',
+      'proof_approved_athlete',
+      'proof_approved_bidder',
+      'proof_rejected_athlete',
+    ] as const)('returns null for %s', (kind) => {
+      expect(categoryOf(kind)).toBeNull();
+    });
   });
 });
