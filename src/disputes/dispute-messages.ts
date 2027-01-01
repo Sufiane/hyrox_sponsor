@@ -14,6 +14,9 @@ export type DisputeMessageContext = {
   athleteEmail: NormalizedEmail;
   athleteName: string;
   webBaseUrl: string;
+};
+
+export type DisputeResolvedContext = DisputeMessageContext & {
   amountCents: Cents | null;
   resolutionNotes: string | null;
 };
@@ -59,7 +62,7 @@ export function disputeRaisedMessages(context: DisputeMessageContext): OutboundM
   return [bidder, athlete];
 }
 
-export function disputeResolvedMessages(context: DisputeMessageContext, decision: DisputeDecision): OutboundMessage[] {
+export function disputeResolvedMessages(context: DisputeResolvedContext, decision: DisputeDecision): OutboundMessage[] {
   const zone = zoneLabel(context.zone);
   const refunded = decision === 'REFUND';
   const athlete = composeMessage({

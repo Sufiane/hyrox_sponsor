@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { normalizeEmail } from '../../../common/email';
+import { normalizeEmail, type NormalizedEmail } from '../../../common/email';
 import { ConflictError, InvalidValueError, NotFoundError } from '../../../common/domain-error';
 import type { DisputeId } from '../../../common/ids';
 import type { Cents } from '../../../common/money';
@@ -7,7 +7,9 @@ import { Notifier } from '../../../notifications/notifier';
 import { athleteBanMessage } from '../../../trust/athlete-ban-message';
 import type { NewBan } from '../../../trust/new-ban';
 import { StripeGateway } from '../../../stripe/stripe-gateway';
+import type { DisputeDecision } from '../../dispute-messages';
 import { DisputeNotifier } from '../../dispute-notifier';
+import { errorClass } from '../../error-class';
 import type { ResolveDisputeInput } from './resolve-dispute-input';
 import { ResolveDisputeUsecaseDb, type ResolveContext } from './resolve-dispute.usecase.db';
 
@@ -169,7 +171,7 @@ export class ResolveDisputeUsecase {
     disputeId: DisputeId,
     context: ResolveContext,
     resolutionNotes: string | null,
-    decision: 'REFUND' | 'UPHELD',
+    decision: DisputeDecision,
     amountCents: Cents | null,
   ): Promise<void> {
     try {
@@ -179,7 +181,7 @@ export class ResolveDisputeUsecase {
           auctionId: context.auctionId,
           zone: context.zone,
           raceName: context.raceName,
-          bidderEmail: context.bidderEmail,
+          bidderEmail: this.bidderEmailOrNull(disputeId, context.bidderEmail),
           athleteEmail: normalizeEmail(context.athleteEmail),
           athleteName: context.athleteName,
           amountCents,
@@ -188,9 +190,21 @@ export class ResolveDisputeUsecase {
         decision,
       );
     } catch (error) {
-      const errorClass = error instanceof Error ? error.constructor.name : typeof error;
+      this.logger.warn(`Dispute ${disputeId} notification skipped: ${errorClass(error)}`);
+    }
+  }
 
-      this.logger.warn(`Dispute ${disputeId} notification skipped: ${errorClass}`);
+  private bidderEmailOrNull(disputeId: DisputeId, email: string | null): NormalizedEmail | null {
+    if (email === null) {
+      return null;
+    }
+
+    try {
+      return normalizeEmail(email);
+    } catch (error) {
+      this.logger.warn(`Dispute ${disputeId} bidder notification skipped: ${errorClass(error)}`);
+
+      return null;
     }
   }
 
@@ -206,9 +220,7 @@ export class ResolveDisputeUsecase {
         }),
       );
     } catch (error) {
-      const errorClass = error instanceof Error ? error.constructor.name : typeof error;
-
-      this.logger.warn(`Athlete ${context.athleteId} ban notification skipped: ${errorClass}`);
+      this.logger.warn(`Athlete ${context.athleteId} ban notification skipped: ${errorClass(error)}`);
     }
   }
 

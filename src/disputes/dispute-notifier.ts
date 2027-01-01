@@ -7,13 +7,13 @@ import {
   disputeResolvedMessages,
   type DisputeDecision,
   type DisputeMessageContext,
+  type DisputeResolvedContext,
 } from './dispute-messages';
+import { errorClass } from './error-class';
 
-export type DisputeNotifyInput = Omit<DisputeMessageContext, 'webBaseUrl'>;
+export type DisputeRaisedInput = Omit<DisputeMessageContext, 'webBaseUrl'>;
 
-function errorClass(error: unknown): string {
-  return error instanceof Error ? error.constructor.name : typeof error;
-}
+export type DisputeResolvedInput = Omit<DisputeResolvedContext, 'webBaseUrl'>;
 
 @Injectable()
 export class DisputeNotifier {
@@ -24,19 +24,19 @@ export class DisputeNotifier {
     private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
 
-  async raised(input: DisputeNotifyInput): Promise<void> {
-    await this.sendAll(input, () => disputeRaisedMessages(this.withBaseUrl(input)));
+  async raised(input: DisputeRaisedInput): Promise<void> {
+    await this.sendAll(input, () => disputeRaisedMessages({ ...input, webBaseUrl: this.webBaseUrl() }));
   }
 
-  async resolved(input: DisputeNotifyInput, decision: DisputeDecision): Promise<void> {
-    await this.sendAll(input, () => disputeResolvedMessages(this.withBaseUrl(input), decision));
+  async resolved(input: DisputeResolvedInput, decision: DisputeDecision): Promise<void> {
+    await this.sendAll(input, () => disputeResolvedMessages({ ...input, webBaseUrl: this.webBaseUrl() }, decision));
   }
 
-  private withBaseUrl(input: DisputeNotifyInput): DisputeMessageContext {
-    return { ...input, webBaseUrl: this.config.get('WEB_BASE_URL', { infer: true }) };
+  private webBaseUrl(): string {
+    return this.config.get('WEB_BASE_URL', { infer: true });
   }
 
-  private async sendAll(input: DisputeNotifyInput, build: () => OutboundMessage[]): Promise<void> {
+  private async sendAll(input: DisputeRaisedInput, build: () => OutboundMessage[]): Promise<void> {
     let messages: OutboundMessage[];
 
     try {

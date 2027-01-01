@@ -7,9 +7,9 @@ import { auctionId, disputeId } from '../common/ids';
 import { cents } from '../common/money';
 import type { EnvironmentVariables } from '../config/env.validation';
 import { Notifier } from '../notifications/notifier';
-import { DisputeNotifier, type DisputeNotifyInput } from './dispute-notifier';
+import { DisputeNotifier, type DisputeResolvedInput } from './dispute-notifier';
 
-const input: DisputeNotifyInput = {
+const input: DisputeResolvedInput = {
   disputeId: disputeId('dispute-1'),
   auctionId: auctionId('auction-1'),
   zone: 'LEFT_PEC',

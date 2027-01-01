@@ -3,6 +3,7 @@ import { BidderTokenService } from '../../../bidders/bidder-token.service';
 import { ConflictError, InvalidValueError, NotFoundError, UnauthorizedError } from '../../../common/domain-error';
 import type { AuctionId, DisputeId } from '../../../common/ids';
 import { DisputeNotifier } from '../../dispute-notifier';
+import { errorClass } from '../../error-class';
 import type { RaiseDisputeInput, RaiseDisputeResult } from './raise-dispute-input';
 import { RaiseDisputeUsecaseDb, type RaisingBidder, type RaiseContext } from './raise-dispute.usecase.db';
 
@@ -37,7 +38,7 @@ export class RaiseDisputeUsecase {
     if (outcome.created) {
       this.logger.log(`Dispute ${outcome.disputeId} raised on auction ${input.auctionId} by bidder ${bidder.id}`);
 
-      await this.notify(outcome.disputeId, input.auctionId, bidder, context);
+      await this.notify(outcome.disputeId, input.auctionId, bidder);
 
       return { disputeId: outcome.disputeId, auctionId: input.auctionId, status: 'OPEN' };
     }
@@ -45,12 +46,7 @@ export class RaiseDisputeUsecase {
     return this.throwForMiss(input.auctionId, bidder);
   }
 
-  private async notify(
-    dispute: DisputeId,
-    auction: AuctionId,
-    bidder: RaisingBidder,
-    context: RaiseContext | null,
-  ): Promise<void> {
+  private async notify(dispute: DisputeId, auction: AuctionId, bidder: RaisingBidder): Promise<void> {
     try {
       const target = await this.db.findNotifyContext(auction);
 
@@ -68,13 +64,9 @@ export class RaiseDisputeUsecase {
         bidderEmail: bidder.email,
         athleteEmail: target.athleteEmail,
         athleteName: target.athleteName,
-        amountCents: context?.wonBid?.amountCents ?? null,
-        resolutionNotes: null,
       });
     } catch (error) {
-      const errorClass = error instanceof Error ? error.constructor.name : typeof error;
-
-      this.logger.warn(`Dispute ${dispute} notification skipped: ${errorClass}`);
+      this.logger.warn(`Dispute ${dispute} notification skipped: ${errorClass(error)}`);
     }
   }
 
