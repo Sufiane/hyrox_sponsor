@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import { type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { ConflictError, InvalidValueError, NotFoundError } from '../../../common/domain-error';
-import { athleteId, type AuctionId, type BidId, type DisputeId } from '../../../common/ids';
+import { athleteId, bidderId, type AuctionId, type BidId, type DisputeId } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
 import { stripePaymentIntentId, stripeTransferId } from '../../../common/stripe-ids';
 import { Notifier } from '../../../notifications/notifier';
@@ -13,6 +13,7 @@ import { ResolveDisputeUsecase } from './resolve-dispute.usecase';
 import { ResolveDisputeUsecaseDb, type ResolveContext } from './resolve-dispute.usecase.db';
 
 const athleteIdValue = athleteId('athlete-1');
+const raisedByValue = bidderId('bidder-1');
 const disputeIdValue = 'dispute-1' as DisputeId;
 const auctionIdValue = 'auction-1' as AuctionId;
 const bidIdValue = 'bid-1' as BidId;
@@ -25,6 +26,7 @@ function context(overrides: Partial<ResolveContext> = {}): ResolveContext {
     status: 'OPEN',
     auctionId: auctionIdValue,
     athleteId: athleteIdValue,
+    raisedBy: raisedByValue,
     athleteName: 'Alex Runner',
     athleteEmail: 'alex@example.com',
     outcome: 'DISPUTED',
@@ -311,6 +313,7 @@ describe('ResolveDisputeUsecase', () => {
         disputeId: disputeIdValue,
         auctionId: auctionIdValue,
         outcome: 'PROOF_APPROVED',
+        bidderId: raisedByValue,
         resolutionNotes: 'proof checks out',
       });
       expect(upholdArgs.at).toBeInstanceOf(Date);

@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { recordBidderStrike } from '../../../bidders/bidder-strike-recorder.db';
+import { BidderStrikeConfig } from '../../../bidders/bidder-strike.config';
+import { BIDDER_STRIKE_REASON } from '../../../common/bidder-strike-reason';
 import type { AuctionOutcome, DisputeStatus } from '@prisma/client';
-import type { AthleteId, AuctionId, BidId, DisputeId } from '../../../common/ids';
-import { athleteId, auctionId, bidId, disputeId } from '../../../common/ids';
+import type { AthleteId, AuctionId, BidderId, BidId, DisputeId } from '../../../common/ids';
+import { athleteId, auctionId, bidderId, bidId, disputeId } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
 import type { SponsorshipProofStatusCode } from '../../../common/sponsorship-proof-status';
 import { STRIKE_REASON } from '../../../common/strike-reason';
@@ -20,6 +23,7 @@ export type ResolveContext = {
   status: DisputeStatus;
   auctionId: AuctionId;
   athleteId: AthleteId;
+  raisedBy: BidderId;
   athleteName: string;
   athleteEmail: string;
   outcome: AuctionOutcome;
@@ -44,6 +48,7 @@ export type RefundInput = {
 export type UpholdInput = {
   disputeId: DisputeId;
   auctionId: AuctionId;
+  bidderId: BidderId;
   outcome: 'PROOF_APPROVED' | 'AWAITING_PROOF';
   paymentIntentId: StripePaymentIntentId | null;
   resolutionNotes: string | null;
@@ -62,7 +67,10 @@ const ACTIONABLE_STATUSES: DisputeStatus[] = ['OPEN', 'ARBITRATION'];
 
 @Injectable()
 export class ResolveDisputeUsecaseDb {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly strikePolicy: BidderStrikeConfig,
+  ) {}
 
   async findResolveContext(id: DisputeId): Promise<ResolveContext | null> {
     const dispute = await this.prisma.dispute.findUnique({
@@ -70,6 +78,7 @@ export class ResolveDisputeUsecaseDb {
       select: {
         id: true,
         status: true,
+        raisedBy: true,
         auctionId: true,
         auction: {
           select: {
@@ -110,6 +119,7 @@ export class ResolveDisputeUsecaseDb {
       status: dispute.status,
       auctionId: auctionId(dispute.auctionId),
       athleteId: athleteId(dispute.auction.raceEntry.athleteId),
+      raisedBy: bidderId(dispute.raisedBy),
       athleteName: dispute.auction.raceEntry.athlete.name,
       athleteEmail: dispute.auction.raceEntry.athlete.email,
       outcome: dispute.auction.outcome,
@@ -208,6 +218,12 @@ export class ResolveDisputeUsecaseDb {
         if (auction.count !== 1) {
           throw new ResolveMissed();
         }
+
+        await recordBidderStrike(
+          tx,
+          { bidderId: input.bidderId, auctionId: input.auctionId, reason: BIDDER_STRIKE_REASON.DISPUTE_LOST },
+          this.strikePolicy,
+        );
       });
 
       return { resolved: true };

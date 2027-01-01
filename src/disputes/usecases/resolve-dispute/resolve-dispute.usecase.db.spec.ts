@@ -1,5 +1,8 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
-import { athleteId, type AuctionId, type BidId, type DisputeId } from '../../../common/ids';
+import { recordBidderStrike } from '../../../bidders/bidder-strike-recorder.db';
+import type { BidderStrikeConfig } from '../../../bidders/bidder-strike.config';
+import { BIDDER_STRIKE_REASON } from '../../../common/bidder-strike-reason';
+import { athleteId, bidderId, type AuctionId, type BidId, type DisputeId } from '../../../common/ids';
 import { cents, type Cents } from '../../../common/money';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
 import type { PrismaService } from '../../../prisma/prisma.service';
@@ -7,8 +10,16 @@ import { recordStrike } from '../../../trust/strike-recorder.db';
 import { ResolveDisputeUsecaseDb } from './resolve-dispute.usecase.db';
 
 vi.mock('../../../trust/strike-recorder.db', () => ({ recordStrike: vi.fn() }));
+vi.mock('../../../bidders/bidder-strike-recorder.db', () => ({ recordBidderStrike: vi.fn() }));
 
 const athleteIdValue = athleteId('athlete-1');
+const raisedByValue = bidderId('bidder-1');
+const strikePolicy: BidderStrikeConfig = {
+  tempBanThreshold: 3,
+  permanentBanThreshold: 5,
+  tempBanDays: 14,
+  expiryDays: 180,
+};
 const disputeIdValue = 'dispute-1' as DisputeId;
 const auctionIdValue = 'auction-1' as AuctionId;
 const bidIdValue = 'bid-1' as BidId;
@@ -21,7 +32,7 @@ describe('ResolveDisputeUsecaseDb', () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaService>();
-    db = new ResolveDisputeUsecaseDb(prisma);
+    db = new ResolveDisputeUsecaseDb(prisma, strikePolicy);
   });
 
   describe('findResolveContext', () => {
@@ -37,6 +48,7 @@ describe('ResolveDisputeUsecaseDb', () => {
       it('returns the branded context', async () => {
         prisma.dispute.findUnique.mockResolvedValue({
           id: disputeIdValue,
+          raisedBy: raisedByValue,
           status: 'OPEN',
           auctionId: auctionIdValue,
           auction: {
@@ -59,6 +71,7 @@ describe('ResolveDisputeUsecaseDb', () => {
           status: 'OPEN',
           auctionId: auctionIdValue,
           athleteId: athleteIdValue,
+          raisedBy: raisedByValue,
           athleteName: 'Alex Runner',
           athleteEmail: 'Alex@Example.com',
           outcome: 'DISPUTED',
@@ -75,6 +88,7 @@ describe('ResolveDisputeUsecaseDb', () => {
       it('reports hasRefunded', async () => {
         prisma.dispute.findUnique.mockResolvedValue({
           id: disputeIdValue,
+          raisedBy: raisedByValue,
           status: 'OPEN',
           auctionId: auctionIdValue,
           auction: {
@@ -109,6 +123,7 @@ describe('ResolveDisputeUsecaseDb', () => {
       it('returns the branded transfer id', async () => {
         prisma.dispute.findUnique.mockResolvedValue({
           id: disputeIdValue,
+          raisedBy: raisedByValue,
           status: 'OPEN',
           auctionId: auctionIdValue,
           auction: {
@@ -169,6 +184,7 @@ describe('ResolveDisputeUsecaseDb', () => {
           auctionId: auctionIdValue,
           reason: 'dispute_refunded',
         });
+        expect(recordBidderStrike).not.toHaveBeenCalled();
       });
 
       it('records the strike after the auction flip', async () => {
@@ -271,6 +287,7 @@ describe('ResolveDisputeUsecaseDb', () => {
       disputeId: disputeIdValue,
       auctionId: auctionIdValue,
       outcome: 'PROOF_APPROVED' as const,
+      bidderId: raisedByValue,
       paymentIntentId: stripePaymentIntentId('pi_123'),
       resolutionNotes: 'proof checks out',
       at,
@@ -282,12 +299,23 @@ describe('ResolveDisputeUsecaseDb', () => {
       );
       prisma.escrowTransaction.count.mockResolvedValue(0);
       vi.mocked(recordStrike).mockReset();
+      vi.mocked(recordBidderStrike).mockReset();
     });
 
     describe('when both writes match', () => {
       beforeEach(() => {
         prisma.dispute.updateMany.mockResolvedValue({ count: 1 });
         prisma.auction.updateMany.mockResolvedValue({ count: 1 });
+      });
+
+      it('records a dispute_lost strike for the disputing bidder', async () => {
+        await db.uphold(input);
+
+        expect(recordBidderStrike).toHaveBeenCalledWith(
+          prisma,
+          { bidderId: raisedByValue, auctionId: auctionIdValue, reason: BIDDER_STRIKE_REASON.DISPUTE_LOST },
+          strikePolicy,
+        );
       });
 
       it('returns resolved and restores the passed outcome', async () => {
@@ -318,6 +346,17 @@ describe('ResolveDisputeUsecaseDb', () => {
       it('returns blocked without flipping the auction', async () => {
         await expect(db.uphold(input)).resolves.toEqual({ resolved: false, blocked: true });
         expect(prisma.auction.updateMany).not.toHaveBeenCalled();
+        expect(recordBidderStrike).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the auction compare-and-set misses', () => {
+      it('returns not resolved without recording a strike', async () => {
+        prisma.dispute.updateMany.mockResolvedValue({ count: 1 });
+        prisma.auction.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(db.uphold(input)).resolves.toEqual({ resolved: false });
+        expect(recordBidderStrike).not.toHaveBeenCalled();
       });
     });
 
