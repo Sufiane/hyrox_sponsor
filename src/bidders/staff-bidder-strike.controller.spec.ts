@@ -4,6 +4,7 @@ import type { BidderId, BidderStrikeId, StaffId } from '../common/ids';
 import { STAFF_AUDITED_KEY } from '../staff-audit/staff-audited.decorator';
 import { StaffGuard } from '../staff-auth/staff.guard';
 import { BidderStrikeService, type BidderStrikeList } from './bidder-strike.service';
+import type { BanBidderBodyDto } from './dto/ban-bidder-body.dto';
 import type { BidderIdParamsDto } from './dto/bidder-id-params.dto';
 import type { BidderStrikeIdParamsDto } from './dto/bidder-strike-id-params.dto';
 import { StaffBidderStrikeController } from './staff-bidder-strike.controller';
@@ -41,6 +42,29 @@ describe('StaffBidderStrikeController', () => {
         targetType: 'bidder_strike',
         targetParam: 'strikeId',
       });
+    });
+
+    it.each(['ban', 'unban'] as const)('responds 204 for %s', (method) => {
+      const status = Reflect.getMetadata('__httpCode__', StaffBidderStrikeController.prototype[method]) as number;
+
+      expect(status).toBe(204);
+    });
+
+    it('audits ban with the body fields', () => {
+      const options = Reflect.getMetadata(STAFF_AUDITED_KEY, StaffBidderStrikeController.prototype.ban) as unknown;
+
+      expect(options).toEqual({
+        action: 'bidder.ban',
+        targetType: 'bidder',
+        targetParam: 'bidderId',
+        bodyFields: ['durationDays', 'reason'],
+      });
+    });
+
+    it('audits unban', () => {
+      const options = Reflect.getMetadata(STAFF_AUDITED_KEY, StaffBidderStrikeController.prototype.unban) as unknown;
+
+      expect(options).toEqual({ action: 'bidder.unban', targetType: 'bidder', targetParam: 'bidderId' });
     });
 
     it('sets Cache-Control no-store on the list route', () => {
@@ -90,6 +114,52 @@ describe('StaffBidderStrikeController', () => {
         await expect(controller.reverse(staffId, { strikeId } as BidderStrikeIdParamsDto)).rejects.toThrow(
           'bidder_strike_already_reversed',
         );
+      });
+    });
+  });
+
+  describe('ban', () => {
+    describe('when the bidder exists', () => {
+      it('delegates with the staff id and duration', async () => {
+        service.ban.mockResolvedValue(undefined);
+
+        await expect(
+          controller.ban(
+            staffId,
+            { bidderId } as BidderIdParamsDto,
+            { durationDays: 7, reason: 'abuse' } as BanBidderBodyDto,
+          ),
+        ).resolves.toBeUndefined();
+        expect(service.ban).toHaveBeenCalledWith(bidderId, staffId, { durationDays: 7 });
+      });
+    });
+
+    describe('when the bidder is missing', () => {
+      it('propagates the error', async () => {
+        service.ban.mockRejectedValue(new NotFoundError('bidder_not_found'));
+
+        await expect(
+          controller.ban(staffId, { bidderId } as BidderIdParamsDto, {} as BanBidderBodyDto),
+        ).rejects.toThrow('bidder_not_found');
+      });
+    });
+  });
+
+  describe('unban', () => {
+    describe('when the bidder is banned', () => {
+      it('delegates with the staff id', async () => {
+        service.unban.mockResolvedValue(undefined);
+
+        await expect(controller.unban(staffId, { bidderId } as BidderIdParamsDto)).resolves.toBeUndefined();
+        expect(service.unban).toHaveBeenCalledWith(bidderId, staffId);
+      });
+    });
+
+    describe('when the bidder is not banned', () => {
+      it('propagates the conflict', async () => {
+        service.unban.mockRejectedValue(new ConflictError('bidder_not_banned'));
+
+        await expect(controller.unban(staffId, { bidderId } as BidderIdParamsDto)).rejects.toThrow('bidder_not_banned');
       });
     });
   });

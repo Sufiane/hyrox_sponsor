@@ -19,6 +19,8 @@ const KNOWN_AUDITED_ACTIONS = [
   'bib.approve',
   'bib.document_view',
   'bib.reject',
+  'bidder.ban',
+  'bidder.unban',
   'bidder_strike.reverse',
   'dispute.claim',
   'dispute.refund',
