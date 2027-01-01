@@ -42,6 +42,7 @@ export class ResendNotifierAdapter extends Notifier {
           to: [message.to],
           subject: message.subject,
           text: message.text,
+          ...(message.html == null ? {} : { html: message.html }),
         }),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MILLISECONDS),
       });

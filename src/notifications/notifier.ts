@@ -27,6 +27,7 @@ export type OutboundMessage = {
   to: NormalizedEmail;
   subject: string;
   text: string;
+  html?: string;
   idempotencyKey: string;
 };
 
