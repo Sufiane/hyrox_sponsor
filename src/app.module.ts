@@ -7,6 +7,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AthletesModule } from './athletes/athletes.module';
 import { AthleteProfileModule } from './athlete-profile/athlete-profile.module';
 import { BiddersModule } from './bidders/bidders.module';
+import { BidderStrikesModule } from './bidders/bidder-strikes.module';
 import { BidderPortalModule } from './bidder-portal/bidder-portal.module';
 import { ZonesModule } from './zones/zones.module';
 import { RacesModule } from './races/races.module';
@@ -40,6 +41,7 @@ import { validateEnv } from './config/env.validation';
     AthletesModule,
     AthleteProfileModule,
     BiddersModule,
+    BidderStrikesModule,
     BidderPortalModule,
     ZonesModule,
     RacesModule,
