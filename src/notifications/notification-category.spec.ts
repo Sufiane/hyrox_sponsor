@@ -1,0 +1,23 @@
+import { categoryOf } from './notification-category';
+
+describe('categoryOf', () => {
+  describe('when the kind is a reminder', () => {
+    it.each([
+      'proof_deadline_reminder_athlete',
+      'auction_waiting_for_payouts',
+      'payout_setup_reminder',
+      'payout_setup_nudge',
+    ] as const)('returns REMINDERS for %s', (kind) => {
+      expect(categoryOf(kind)).toBe('REMINDERS');
+    });
+  });
+
+  describe('when the kind is transactional', () => {
+    it.each(['settlement_paid_bidder', 'athlete_password_reset', 'athlete_banned'] as const)(
+      'returns null for %s',
+      (kind) => {
+        expect(categoryOf(kind)).toBeNull();
+      },
+    );
+  });
+});
