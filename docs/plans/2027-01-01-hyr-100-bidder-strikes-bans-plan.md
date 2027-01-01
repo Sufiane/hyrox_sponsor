@@ -2,13 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Record strikes against bidders who fail to pay, abandon SCA, or lose a dispute; ban temporarily then permanently at configurable thresholds; block banned bidders at bid time with `bidder_banned`; give staff an audited API to inspect, ban, unban and remove strikes.
+**Goal:** Record strikes against bidders who fail to pay or lose a dispute; ban temporarily then permanently at configurable thresholds; block banned bidders at bid time with `bidder_banned`; give staff an audited API to inspect, ban, unban and remove strikes.
 
 **Architecture:** A `bidder_strikes` ledger plus three ban columns on `bidders`. One race-safe recorder function (`recordBidderStrike(tx, input, policy)`) called inside the existing settlement and dispute-uphold transactions so the strike commits with the outcome flip. Pure ban rules in `bidder-strike.policy.ts`. Enforcement is a single pre-check in `PlaceBidUsecase.cardedBidder`, before the Stripe hold. Staff reversal, ban and unban are usecases with their own db classes. Mirrors the athlete design in `src/trust`.
 
 **Tech Stack:** NestJS 12, ESM, Vitest, Prisma 6 (Postgres 16), `vitest-mock-extended`. One migration. No new dependencies (so no version pins to add).
 
-**Spec:** `docs/specs/2027-01-01-hyr-100-bidder-strikes-bans-design.md`. Assumes every decision in spec section 10. If one changes (notably Q1 thresholds, Q2 `dispute_lost`, Q3 SCA), stop and re-plan the affected slice.
+**Spec:** `docs/specs/2027-01-01-hyr-100-bidder-strikes-bans-design.md`. Assumes every decision in spec section 10. If one changes (notably Q1 thresholds; Q2 `dispute_lost` is resolved: yes, reversible; Q3 is resolved: abandoned SCA gives no strike), stop and re-plan the affected slice.
 
 ## Proposed ticket split (stacked PRs, one commit each)
 
@@ -19,7 +19,7 @@ Total about 1,950 lines with tests and docs, over the ~800 cap. Everything is ba
 | S0 | docs: spec and this plan | none | ~620 (docs only) | none |
 | S1 | schema + contract: migration, `schema.prisma`, `BidderStrikeId`, reason union, env config, pure ban policy | none | ~340 | S0 |
 | S2 | ledger recorder + bid-time enforcement (`bidder_banned`) | bidder | ~430 | S1 |
-| S3a | triggers: unpaid settlement and abandoned SCA (thread `strikeReason` through fallback into the two db writes) | system job | ~300 | S2 |
+| S3a | trigger: unpaid settlement (thread `strikeReason` through fallback into the two db writes) | system job | ~300 | S2 |
 | S3b | trigger: dispute resolved `UPHOLD` | staff | ~200 | S2 |
 | S4a | staff API: list strikes and ban status, remove strike | staff | ~400 | S2 |
 | S4b | staff API: manual ban, unban, runbook section | staff | ~380 | S4a |
@@ -145,7 +145,7 @@ Expected: validate OK; diff exits 0 (migration matches schema). If the diff repo
 - Create: `src/common/bidder-strike-reason.ts`, `src/common/bidder-strike-reason.spec.ts`
 
 **Interfaces:**
-- Produces: `type BidderStrikeId`, `bidderStrikeId(value: string): BidderStrikeId` (throws `bidder_strike_id_invalid`); `BIDDER_STRIKE_REASON`, `type BidderStrikeReason = 'payment_failed' | 'sca_abandoned' | 'dispute_lost'`, `isBidderStrikeReason(value: string): value is BidderStrikeReason`.
+- Produces: `type BidderStrikeId`, `bidderStrikeId(value: string): BidderStrikeId` (throws `bidder_strike_id_invalid`); `BIDDER_STRIKE_REASON`, `type BidderStrikeReason = 'payment_failed' | 'dispute_lost'`, `isBidderStrikeReason(value: string): value is BidderStrikeReason`.
 
 - [ ] **Step 1: Failing tests**
 
@@ -190,7 +190,6 @@ export function bidderStrikeId(value: string): BidderStrikeId {
 ```ts
 export const BIDDER_STRIKE_REASON = {
   PAYMENT_FAILED: 'payment_failed',
-  SCA_ABANDONED: 'sca_abandoned',
   DISPUTE_LOST: 'dispute_lost',
 } as const;
 
@@ -668,13 +667,13 @@ Expected: PASS. Stage S2 and stop for `/crit`.
 
 ---
 
-# Slice S3a: unpaid settlement and abandoned SCA triggers (~300 lines)
+# Slice S3a: unpaid settlement trigger (~260 lines)
 
-### Task 7: Thread `strikeReason` and record in the fail transactions (~300 lines with tests)
+### Task 7: Thread `strikeReason` and record in the fail transactions (~260 lines with tests)
 
 **Files:**
-- Modify: `src/auctions/usecases/settle-auctions/runner-up-fallback.ts:17-21,40-100` (`FallbackInput`, `fallBack`, `exhaust`), `settle-auctions.usecase.db.ts:54-62,353-440` (`FailedSettlement`, `HandOver`, `handOver`, `markPaymentFailed`, constructor), `settle-auctions.usecase.ts:412-425` (`fail`), `src/auctions/usecases/resolve-payment-actions/resolve-payment-actions.usecase.ts:147-155` (`expire`), the settle and resolve-payment-actions modules (import `BidderStrikeConfigModule`)
-- Not changed: `resolve-stuck-settlement.usecase.ts` (staff force-fail passes no reason, so no strike; add a spec asserting the omission)
+- Modify: `src/auctions/usecases/settle-auctions/runner-up-fallback.ts:17-21,40-100` (`FallbackInput`, `fallBack`, `exhaust`), `settle-auctions.usecase.db.ts:54-62,353-440` (`FailedSettlement`, `HandOver`, `handOver`, `markPaymentFailed`, constructor), `settle-auctions.usecase.ts:412-425` (`fail`), the settle module and any module providing `SettleAuctionsUsecaseDb` (import `BidderStrikeConfigModule`)
+- Not changed: `resolve-stuck-settlement.usecase.ts` (staff force-fail passes no reason, so no strike; add a spec asserting the omission) and `resolve-payment-actions.usecase.ts` (an abandoned SCA gives no strike; add a spec asserting `expire` passes no `strikeReason`)
 - Test: the matching `*.spec.ts`, `settle-auctions.usecase.db.spec.ts`, `settle-auctions.usecase.db.int.spec.ts`
 
 **Interfaces:**
@@ -697,7 +696,7 @@ Define `BidderStrikeCharge` in `settle-auctions.usecase.db.ts` next to `FailedSe
 - `when strikeReason is given and the chain is exhausted`: `db.markPaymentFailed` called with the same `strike`.
 - `when strikeReason is absent`: neither call carries `strike`.
 
-`settle-auctions.usecase.spec.ts`: a declined close charge calls `fallBackFrom` with `strikeReason: 'payment_failed'`. `resolve-payment-actions.usecase.spec.ts`: `expire` passes `strikeReason: 'sca_abandoned'`. `resolve-stuck-settlement.usecase.spec.ts`: `fallBackFrom` is called without `strikeReason`. `settle-auctions.usecase.db.spec.ts` (Prisma mocked): `handOver` and `markPaymentFailed` call `recordBidderStrike` after both CAS updates succeed and only when `strike` is present; when a CAS fails (`Rollback`), the recorder is not called. `failWithoutWinner` (`failedBidId: null`) never records.
+`settle-auctions.usecase.spec.ts`: a declined close charge calls `fallBackFrom` with `strikeReason: 'payment_failed'`. `resolve-payment-actions.usecase.spec.ts`: `expire` calls `fallBackFrom` without `strikeReason`. `resolve-stuck-settlement.usecase.spec.ts`: `fallBackFrom` is called without `strikeReason`. `settle-auctions.usecase.db.spec.ts` (Prisma mocked): `handOver` and `markPaymentFailed` call `recordBidderStrike` after both CAS updates succeed and only when `strike` is present; when a CAS fails (`Rollback`), the recorder is not called. `failWithoutWinner` (`failedBidId: null`) never records.
 
 Integration (`settle-auctions.usecase.db.int.spec.ts`): after `markPaymentFailed` with a strike the `bidder_strikes` row exists with the bid's bidder; if the bid flip CAS fails, no strike row remains (rollback together).
 
@@ -730,7 +729,7 @@ and pass `strike` into `this.db.handOver({... strike })` and `this.db.markPaymen
 
 In `markPaymentFailed`, add the same block after the `flipped.count !== 1` guard, using `failed.strike` and `failed.auctionId`. Read both methods in full first and keep the block as the last statement inside the transaction callback so a recorder error rolls everything back.
 
-`settle-auctions.usecase.ts` `fail`: `this.fallback.fallBackFrom({ settlement, failedBid, failedCharge, strikeReason: BIDDER_STRIKE_REASON.PAYMENT_FAILED })`. `resolve-payment-actions.usecase.ts` `expire`: add `strikeReason: BIDDER_STRIKE_REASON.SCA_ABANDONED`. Import `BidderStrikeConfigModule` in the settle module and any module that provides `SettleAuctionsUsecaseDb` (grep `SettleAuctionsUsecaseDb` providers; `ResolvePaymentActionsModule` reuses it).
+`settle-auctions.usecase.ts` `fail`: `this.fallback.fallBackFrom({ settlement, failedBid, failedCharge, strikeReason: BIDDER_STRIKE_REASON.PAYMENT_FAILED })`. Import `BidderStrikeConfigModule` in the settle module and any module that provides `SettleAuctionsUsecaseDb` (grep `SettleAuctionsUsecaseDb` providers; `ResolvePaymentActionsModule` reuses it, and its `expire` path stays strike-free).
 
 - [ ] **Step 4: Run to confirm pass, then the slice gate**
 
@@ -946,7 +945,7 @@ Expected: PASS. Stage S4b and stop for `/crit`.
 
 ## Self-review
 
-- Spec coverage: ledger and ban columns (S1 T1); ids and reasons (T2, spec D8); thresholds and validation (T3, spec section 3); pure rules including lazy expiry and no downgrade (T4, D3/D4); recorder with lock, idempotency, decay (T5, D4); bid-time enforcement before hold (T6, D5); `payment_failed` and `sca_abandoned` with staff force-fail excluded (T7, D2); `dispute_lost`, `REFUND` excluded (T8, D2); list, remove strike with lift rule (T9, D6/D7); manual ban, unban, runbook (T10, D6/D7, spec section 7). Non-goals and follow-ups are in the spec, section 9.
+- Spec coverage: ledger and ban columns (S1 T1); ids and reasons (T2, spec D8); thresholds and validation (T3, spec section 3); pure rules including lazy expiry and no downgrade (T4, D3/D4); recorder with lock, idempotency, decay (T5, D4); bid-time enforcement before hold (T6, D5); `payment_failed` with staff force-fail and abandoned SCA excluded (T7, D2); `dispute_lost`, `REFUND` excluded (T8, D2); list, remove strike with lift rule (T9, D6/D7); manual ban, unban, runbook (T10, D6/D7, spec section 7). Non-goals and follow-ups are in the spec, section 9.
 - Placeholder scan: none. Where a task says "mirror file X", the mirrored file exists and the differences are spelled out. Fixture names in T6 depend on the existing spec and are called out.
 - Type consistency: `BanPolicy` fields equal `BidderStrikeConfig` fields (structural pass-through); `recordBidderStrike` input and result names are identical in T5, T7, T8; `BidderStrikeCharge` is defined once in T7; `activeStrikeWhere` is defined in T5 and reused in T9; error codes match the Global Constraints list.
 - Known risk: T7 edits a hardened settlement path. Each edit adds one guarded block inside an existing transaction after the existing CAS checks, so existing behaviour is unchanged when `strike` is absent. Review that diff hardest.

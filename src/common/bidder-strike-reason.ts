@@ -1,6 +1,5 @@
 export const BIDDER_STRIKE_REASON = {
   PAYMENT_FAILED: 'payment_failed',
-  SCA_ABANDONED: 'sca_abandoned',
   DISPUTE_LOST: 'dispute_lost',
 } as const;
 

@@ -40,6 +40,8 @@ export type BiddingBidder = {
   tokenVersion: number;
   stripeCustomerId: StripeCustomerId | null;
   defaultPaymentMethodId: StripePaymentMethodId | null;
+  bannedAt: Date | null;
+  banExpiresAt: Date | null;
 };
 
 export type ActiveHold = { paymentIntentId: StripePaymentIntentId; amountCents: Cents };
@@ -74,7 +76,15 @@ export class PlaceBidUsecaseDb {
   async findBidder(id: BidderId): Promise<BiddingBidder | null> {
     const bidder = await this.prisma.bidder.findUnique({
       where: { id },
-      select: { id: true, email: true, tokenVersion: true, stripeCustomerId: true, defaultPaymentMethodId: true },
+      select: {
+        id: true,
+        email: true,
+        tokenVersion: true,
+        stripeCustomerId: true,
+        defaultPaymentMethodId: true,
+        bannedAt: true,
+        banExpiresAt: true,
+      },
     });
 
     if (!bidder) {
@@ -88,6 +98,8 @@ export class PlaceBidUsecaseDb {
       stripeCustomerId: bidder.stripeCustomerId == null ? null : stripeCustomerId(bidder.stripeCustomerId),
       defaultPaymentMethodId:
         bidder.defaultPaymentMethodId == null ? null : stripePaymentMethodId(bidder.defaultPaymentMethodId),
+      bannedAt: bidder.bannedAt,
+      banExpiresAt: bidder.banExpiresAt,
     };
   }
 

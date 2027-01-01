@@ -88,6 +88,8 @@ describe('PlaceBidUsecase', () => {
       tokenVersion: 1,
       stripeCustomerId: stripeCustomerId('cus_2'),
       defaultPaymentMethodId: stripePaymentMethodId('pm_2'),
+      bannedAt: null,
+      banExpiresAt: null,
     });
     stripe.authorizeHold.mockResolvedValue({ outcome: 'authorized', ...newHold });
     session = mock<PlaceBidSession>();
@@ -198,6 +200,59 @@ describe('PlaceBidUsecase', () => {
     });
   });
 
+  describe('when the bidder is banned', () => {
+    function mockBannedBidder(bannedAt: Date | null, banExpiresAt: Date | null): void {
+      db.findBidder.mockResolvedValue({
+        id: 'bidder-2' as BidderId,
+        email: 'brand@example.com' as NormalizedEmail,
+        tokenVersion: 1,
+        stripeCustomerId: stripeCustomerId('cus_2'),
+        defaultPaymentMethodId: stripePaymentMethodId('pm_2'),
+        bannedAt,
+        banExpiresAt,
+      });
+    }
+
+    describe('with an active temporary ban', () => {
+      beforeEach(() => {
+        mockBannedBidder(new Date(), new Date(Date.now() + 3_600_000));
+      });
+
+      it('rejects with bidder_banned', async () => {
+        await expect(usecase.execute(input())).rejects.toThrow(new ForbiddenError('bidder_banned'));
+      });
+
+      it('does not request a Stripe hold', async () => {
+        await usecase.execute(input()).catch(() => undefined);
+
+        expect(stripe.authorizeHold).not.toHaveBeenCalled();
+        expect(db.readBiddingSnapshot).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('with a permanent ban', () => {
+      beforeEach(() => {
+        mockBannedBidder(new Date(), null);
+      });
+
+      it('rejects with bidder_banned', async () => {
+        await expect(usecase.execute(input())).rejects.toThrow(new ForbiddenError('bidder_banned'));
+      });
+    });
+
+    describe('with an expired temporary ban', () => {
+      beforeEach(() => {
+        mockBannedBidder(new Date(Date.now() - 7_200_000), new Date(Date.now() - 3_600_000));
+      });
+
+      it('places the bid', async () => {
+        await usecase.execute(input());
+
+        expect(stripe.authorizeHold).toHaveBeenCalled();
+      });
+    });
+  });
+
   describe('when the bidder has no saved card', () => {
     beforeEach(() => {
       db.findBidder.mockResolvedValue({
@@ -206,6 +261,8 @@ describe('PlaceBidUsecase', () => {
         tokenVersion: 1,
         stripeCustomerId: stripeCustomerId('cus_2'),
         defaultPaymentMethodId: null,
+        bannedAt: null,
+        banExpiresAt: null,
       });
     });
 
@@ -224,6 +281,8 @@ describe('PlaceBidUsecase', () => {
         tokenVersion: 1,
         stripeCustomerId: null,
         defaultPaymentMethodId: stripePaymentMethodId('pm_2'),
+        bannedAt: null,
+        banExpiresAt: null,
       });
     });
 
@@ -293,6 +352,8 @@ describe('PlaceBidUsecase', () => {
           tokenVersion: 1,
           stripeCustomerId: stripeCustomerId('cus_2'),
           defaultPaymentMethodId: stripePaymentMethodId('pm_2'),
+          bannedAt: null,
+          banExpiresAt: null,
         });
       });
 

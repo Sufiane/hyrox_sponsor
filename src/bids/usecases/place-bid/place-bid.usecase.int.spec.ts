@@ -337,6 +337,29 @@ describe.skipIf(!reachable)('PlaceBidUsecase (postgres)', () => {
     });
   });
 
+  describe('when the bidder is banned', () => {
+    it('rejects with bidder_banned before any hold and writes no bid', async () => {
+      const { auctionId } = await seedAuction();
+      const bidder = await createBidder(prisma, {
+        email: 'banned@example.com',
+        stripeCustomerId: 'cus_banned',
+        defaultPaymentMethodId: 'pm_banned',
+        cardBrand: 'visa',
+        cardLast4: '4242',
+        bannedAt: new Date(),
+        banExpiresAt: new Date(Date.now() + 3_600_000),
+        banReason: 'strike_limit',
+      });
+      const issued = await tokens.issue(bidderId(bidder.id), bidder.tokenVersion);
+
+      await expect(
+        usecase.execute({ auctionId, bidderToken: issued.token, amountCents: cents(1500), fallbackTosVersion: null }),
+      ).rejects.toMatchObject({ code: 'bidder_banned' });
+      expect(authorized).toHaveLength(0);
+      expect(await bidsOf(auctionId)).toHaveLength(0);
+    });
+  });
+
   describe('when the card was saved after the token was issued', () => {
     it('rejects the stale token', async () => {
       const { auctionId } = await seedAuction();

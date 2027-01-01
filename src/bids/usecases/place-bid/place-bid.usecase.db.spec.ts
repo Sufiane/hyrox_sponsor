@@ -30,6 +30,8 @@ describe('PlaceBidUsecaseDb', () => {
           tokenVersion: 2,
           stripeCustomerId: 'cus_1',
           defaultPaymentMethodId: 'pm_1',
+          bannedAt: null,
+          banExpiresAt: new Date('2027-02-01T00:00:00Z'),
         } as never);
       });
 
@@ -40,10 +42,20 @@ describe('PlaceBidUsecaseDb', () => {
           tokenVersion: 2,
           stripeCustomerId: 'cus_1',
           defaultPaymentMethodId: 'pm_1',
+          bannedAt: null,
+          banExpiresAt: new Date('2027-02-01T00:00:00Z'),
         });
         expect(prisma.bidder.findUnique).toHaveBeenCalledWith({
           where: { id: 'bidder-1' },
-          select: { id: true, email: true, tokenVersion: true, stripeCustomerId: true, defaultPaymentMethodId: true },
+          select: {
+            id: true,
+            email: true,
+            tokenVersion: true,
+            stripeCustomerId: true,
+            defaultPaymentMethodId: true,
+            bannedAt: true,
+            banExpiresAt: true,
+          },
         });
       });
     });
