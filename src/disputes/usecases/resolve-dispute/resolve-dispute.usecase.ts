@@ -136,6 +136,7 @@ export class ResolveDisputeUsecase {
     const result = await this.db.uphold({
       disputeId,
       auctionId: context.auctionId,
+      bidderId: context.raisedBy,
       outcome,
       paymentIntentId: context.captured?.paymentIntentId ?? null,
       resolutionNotes,

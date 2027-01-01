@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
+import { BidderStrikeConfigModule } from '../../../bidders/bidder-strike-config.module';
 import { NotificationsModule } from '../../../notifications/notifications.module';
 import { StripeModule } from '../../../stripe/stripe.module';
 import { ResolveDisputeUsecase } from './resolve-dispute.usecase';
 import { ResolveDisputeUsecaseDb } from './resolve-dispute.usecase.db';
 
 @Module({
-  imports: [StripeModule, NotificationsModule],
+  imports: [BidderStrikeConfigModule, StripeModule, NotificationsModule],
   providers: [ResolveDisputeUsecase, ResolveDisputeUsecaseDb],
   exports: [ResolveDisputeUsecase],
 })
