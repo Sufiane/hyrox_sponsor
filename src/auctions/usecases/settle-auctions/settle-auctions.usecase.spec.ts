@@ -30,8 +30,13 @@ const chargePi = stripePaymentIntentId('pi_charge');
 const noTotals = { paid: 0, paymentFailed: 0, handedOver: 0, deferred: 0, actionRequired: 0 };
 const winner = { bidId, bidderId: bidderId('bidder-1'), amountCents: cents(5_000) };
 
-function fellBackFrom(failedCharge: object | null): object {
-  return { settlement: expect.objectContaining({ auctionId }), failedBid: winner, failedCharge };
+function fellBackFrom(failedCharge: object | null, struck = false): object {
+  return {
+    settlement: expect.objectContaining({ auctionId }),
+    failedBid: winner,
+    failedCharge,
+    strikeReason: struck ? 'payment_failed' : undefined,
+  };
 }
 
 function settlement(overrides: Partial<Settlement> = {}): Settlement {
@@ -469,7 +474,7 @@ describe('SettleAuctionsUsecase', () => {
         await usecase.execute(now);
 
         expect(fallback.fallBackFrom).toHaveBeenCalledWith(
-          fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
+          fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }, true),
         );
       });
     });
@@ -477,6 +482,12 @@ describe('SettleAuctionsUsecase', () => {
     describe('when the bidder has no saved card', () => {
       beforeEach(() => {
         db.loadSettlement.mockResolvedValue(settlement({ card: null }));
+      });
+
+      it('charges no strike', async () => {
+        await usecase.execute(now);
+
+        expect(fallback.fallBackFrom.mock.calls[0][0]).not.toHaveProperty('strikeReason', expect.anything());
       });
 
       it('releases the hold and marks payment failed', async () => {
@@ -615,7 +626,7 @@ describe('SettleAuctionsUsecase', () => {
         await usecase.execute(now);
 
         expect(fallback.fallBackFrom).toHaveBeenCalledWith(
-          fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
+          fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }, true),
         );
       });
 
@@ -686,7 +697,7 @@ describe('SettleAuctionsUsecase', () => {
       it('marks payment failed without an escrow row', async () => {
         await usecase.execute(now);
 
-        expect(fallback.fallBackFrom).toHaveBeenCalledWith(fellBackFrom(null));
+        expect(fallback.fallBackFrom).toHaveBeenCalledWith(fellBackFrom(null, true));
       });
     });
 
@@ -766,6 +777,12 @@ describe('SettleAuctionsUsecase', () => {
           config.get.mockReturnValue(undefined);
         });
 
+        it('charges no strike', async () => {
+          await usecase.execute(now);
+
+          expect(fallback.fallBackFrom.mock.calls[0][0]).not.toHaveProperty('strikeReason', expect.anything());
+        });
+
         it('cancels the intent and fails the payer without waiting', async () => {
           await usecase.execute(now);
 
@@ -780,6 +797,12 @@ describe('SettleAuctionsUsecase', () => {
       describe('when the race has already started', () => {
         beforeEach(() => {
           db.loadSettlement.mockResolvedValue(settlement({ hold: null, raceDate: new Date('2026-11-09T05:00:00Z') }));
+        });
+
+        it('charges no strike', async () => {
+          await usecase.execute(now);
+
+          expect(fallback.fallBackFrom.mock.calls[0][0]).not.toHaveProperty('strikeReason', expect.anything());
         });
 
         it('cancels the intent and fails the payer without waiting', async () => {
@@ -833,13 +856,19 @@ describe('SettleAuctionsUsecase', () => {
       it('marks payment failed without an escrow row', async () => {
         await usecase.execute(now);
 
-        expect(fallback.fallBackFrom).toHaveBeenCalledWith(fellBackFrom(null));
+        expect(fallback.fallBackFrom).toHaveBeenCalledWith(fellBackFrom(null, true));
       });
     });
 
     describe('when the bidder has no saved card', () => {
       beforeEach(() => {
         db.loadSettlement.mockResolvedValue(settlement({ hold: null, card: null }));
+      });
+
+      it('charges no strike', async () => {
+        await usecase.execute(now);
+
+        expect(fallback.fallBackFrom.mock.calls[0][0]).not.toHaveProperty('strikeReason', expect.anything());
       });
 
       it('does not call stripe', async () => {
@@ -991,7 +1020,7 @@ describe('SettleAuctionsUsecase', () => {
 
         expect(db.pinCloseChargeCard).not.toHaveBeenCalled();
         expect(fallback.fallBackFrom).toHaveBeenCalledWith(
-          fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }),
+          fellBackFrom({ bidId, paymentIntentId: chargePi, amountCents: 5_000 }, true),
         );
       });
     });
@@ -1134,6 +1163,12 @@ describe('SettleAuctionsUsecase', () => {
           stripe.findCloseCharges.mockResolvedValue([found]);
         });
 
+        it('charges no strike', async () => {
+          await usecase.execute(now);
+
+          expect(fallback.fallBackFrom.mock.calls[0][0]).not.toHaveProperty('strikeReason', expect.anything());
+        });
+
         it('falls back once without a failed charge', async () => {
           await usecase.execute(now);
 
@@ -1187,6 +1222,12 @@ describe('SettleAuctionsUsecase', () => {
         stripe.findCloseCharges.mockResolvedValue([earlier(status)]);
       });
 
+      it('charges no strike', async () => {
+        await usecase.execute(now);
+
+        expect(fallback.fallBackFrom.mock.calls[0][0]).not.toHaveProperty('strikeReason', expect.anything());
+      });
+
       it('fails the payer with that intent without charging again', async () => {
         await usecase.execute(now);
 
@@ -1217,6 +1258,12 @@ describe('SettleAuctionsUsecase', () => {
           config.get.mockReturnValue(undefined);
         });
 
+        it('charges no strike', async () => {
+          await usecase.execute(now);
+
+          expect(fallback.fallBackFrom.mock.calls[0][0]).not.toHaveProperty('strikeReason', expect.anything());
+        });
+
         it('cancels the intent and fails the payer without waiting', async () => {
           await usecase.execute(now);
 
@@ -1233,6 +1280,12 @@ describe('SettleAuctionsUsecase', () => {
           db.loadSettlement.mockResolvedValue(
             settlement({ hold: null, pinnedCard, raceDate: new Date('2026-11-09T05:00:00Z') }),
           );
+        });
+
+        it('charges no strike', async () => {
+          await usecase.execute(now);
+
+          expect(fallback.fallBackFrom.mock.calls[0][0]).not.toHaveProperty('strikeReason', expect.anything());
         });
 
         it('cancels the intent', async () => {

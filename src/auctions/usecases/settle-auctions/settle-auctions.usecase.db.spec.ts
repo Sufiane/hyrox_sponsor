@@ -1,4 +1,7 @@
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import { recordBidderStrike } from '../../../bidders/bidder-strike-recorder.db';
+import type { BidderStrikeConfig } from '../../../bidders/bidder-strike.config';
+import { BIDDER_STRIKE_REASON } from '../../../common/bidder-strike-reason';
 import { InvalidValueError } from '../../../common/domain-error';
 import type { AthleteId, AuctionId, BidderId, BidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
@@ -6,10 +9,19 @@ import { stripePaymentIntentId, stripePaymentMethodId } from '../../../common/st
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { SettleAuctionsUsecaseDb } from './settle-auctions.usecase.db';
 
+vi.mock('../../../bidders/bidder-strike-recorder.db', () => ({ recordBidderStrike: vi.fn() }));
+
 const now = new Date('2026-11-09T06:00:00Z');
 const staleBefore = new Date('2026-11-09T05:55:00Z');
 const raceDate = new Date('2026-11-14T15:00:00Z');
 const auctionId = 'auction-1' as AuctionId;
+const strikePolicy: BidderStrikeConfig = {
+  tempBanThreshold: 3,
+  permanentBanThreshold: 5,
+  tempBanDays: 14,
+  expiryDays: 180,
+};
+const strike = { bidderId: 'bidder-1' as BidderId, reason: BIDDER_STRIKE_REASON.PAYMENT_FAILED };
 const bidId = 'bid-1' as BidId;
 
 function escrowRow(type: string, paymentIntentId: string, captureBefore: Date | null = null): object {
@@ -46,7 +58,8 @@ describe('SettleAuctionsUsecaseDb', () => {
     prisma = mockDeep<PrismaService>();
     tx = mockDeep<PrismaService>();
     prisma.$transaction.mockImplementation(((callback: (client: unknown) => unknown) => callback(tx)) as never);
-    db = new SettleAuctionsUsecaseDb(prisma);
+    vi.mocked(recordBidderStrike).mockReset();
+    db = new SettleAuctionsUsecaseDb(prisma, strikePolicy);
   });
 
   describe('findPending', () => {
@@ -569,11 +582,73 @@ describe('SettleAuctionsUsecaseDb', () => {
       });
     });
 
+    describe('when a strike is charged', () => {
+      it('records it for the bidder after both compare-and-sets match', async () => {
+        await db.markPaymentFailed({ auctionId, failedBidId: bidId, failedCharge: null, strike });
+
+        expect(recordBidderStrike).toHaveBeenCalledWith(
+          tx,
+          { bidderId: strike.bidderId, auctionId, reason: BIDDER_STRIKE_REASON.PAYMENT_FAILED },
+          strikePolicy,
+        );
+      });
+
+      describe('and the bid compare-and-set misses', () => {
+        beforeEach(() => {
+          tx.bid.updateMany.mockResolvedValue({ count: 0 });
+        });
+
+        it('records nothing', async () => {
+          await db.markPaymentFailed({ auctionId, failedBidId: bidId, failedCharge: null, strike });
+
+          expect(recordBidderStrike).not.toHaveBeenCalled();
+        });
+      });
+
+      describe('and the auction compare-and-set misses', () => {
+        beforeEach(() => {
+          tx.auction.updateMany.mockResolvedValue({ count: 0 });
+        });
+
+        it('records nothing', async () => {
+          await db.markPaymentFailed({ auctionId, failedBidId: bidId, failedCharge: null, strike });
+
+          expect(recordBidderStrike).not.toHaveBeenCalled();
+        });
+      });
+
+      describe('and the recorder fails', () => {
+        beforeEach(() => {
+          vi.mocked(recordBidderStrike).mockRejectedValue(new Error('bidder_not_found'));
+        });
+
+        it('rejects so the transaction rolls back', async () => {
+          await expect(
+            db.markPaymentFailed({ auctionId, failedBidId: bidId, failedCharge: null, strike }),
+          ).rejects.toThrow('bidder_not_found');
+        });
+      });
+    });
+
+    describe('when no strike is charged', () => {
+      it('records nothing', async () => {
+        await db.markPaymentFailed({ auctionId, failedBidId: bidId, failedCharge: null });
+
+        expect(recordBidderStrike).not.toHaveBeenCalled();
+      });
+    });
+
     describe('when there is no failed bid', () => {
       it('flips no bid', async () => {
         await db.markPaymentFailed({ auctionId, failedBidId: null, failedCharge: null });
 
         expect(tx.bid.updateMany).not.toHaveBeenCalled();
+      });
+
+      it('records no strike', async () => {
+        await db.markPaymentFailed({ auctionId, failedBidId: null, failedCharge: null });
+
+        expect(recordBidderStrike).not.toHaveBeenCalled();
       });
     });
 
@@ -688,6 +763,50 @@ describe('SettleAuctionsUsecaseDb', () => {
         await db.handOver({ auctionId, failedBidId: bidId, failedCharge: null, nextBidId });
 
         expect(tx.escrowTransaction.createMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when a strike is charged', () => {
+      it('records it for the bidder after every compare-and-set matches', async () => {
+        await db.handOver({ auctionId, failedBidId: bidId, failedCharge: null, nextBidId, strike });
+
+        expect(recordBidderStrike).toHaveBeenCalledWith(
+          tx,
+          { bidderId: strike.bidderId, auctionId, reason: BIDDER_STRIKE_REASON.PAYMENT_FAILED },
+          strikePolicy,
+        );
+      });
+
+      describe('and the auction compare-and-set misses', () => {
+        beforeEach(() => {
+          tx.auction.updateMany.mockResolvedValue({ count: 0 });
+        });
+
+        it('records nothing', async () => {
+          await db.handOver({ auctionId, failedBidId: bidId, failedCharge: null, nextBidId, strike });
+
+          expect(recordBidderStrike).not.toHaveBeenCalled();
+        });
+      });
+
+      describe('and the candidate was promoted by nobody', () => {
+        beforeEach(() => {
+          tx.bid.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+        });
+
+        it('records nothing', async () => {
+          await db.handOver({ auctionId, failedBidId: bidId, failedCharge: null, nextBidId, strike });
+
+          expect(recordBidderStrike).not.toHaveBeenCalled();
+        });
+      });
+    });
+
+    describe('when no strike is charged', () => {
+      it('records nothing', async () => {
+        await db.handOver({ auctionId, failedBidId: bidId, failedCharge: null, nextBidId });
+
+        expect(recordBidderStrike).not.toHaveBeenCalled();
       });
     });
 

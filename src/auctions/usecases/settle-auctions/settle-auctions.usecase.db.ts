@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { AuctionOutcome, AuctionStatus, Prisma } from '@prisma/client';
+import { recordBidderStrike } from '../../../bidders/bidder-strike-recorder.db';
+import { BidderStrikeConfig } from '../../../bidders/bidder-strike.config';
+import type { BidderStrikeReason } from '../../../common/bidder-strike-reason';
 import { InvalidValueError } from '../../../common/domain-error';
 import { normalizeEmail } from '../../../common/email';
 import {
@@ -51,7 +54,13 @@ export type ActionRequiredSettlement = {
   paymentIntentId: StripePaymentIntentId;
   deadlineAt: Date;
 };
-export type FailedSettlement = { auctionId: AuctionId; failedBidId: BidId | null; failedCharge: StaleHold | null };
+export type BidderStrikeCharge = { bidderId: BidderId; reason: BidderStrikeReason };
+export type FailedSettlement = {
+  auctionId: AuctionId;
+  failedBidId: BidId | null;
+  failedCharge: StaleHold | null;
+  strike?: BidderStrikeCharge;
+};
 export type FallbackCandidate = { bidId: BidId; bidderId: BidderId; amountCents: Cents };
 export type FallbackLookup = { candidate: FallbackCandidate | null; failedAttempts: number };
 export type HandOver = {
@@ -59,6 +68,7 @@ export type HandOver = {
   failedBidId: BidId;
   failedCharge: StaleHold | null;
   nextBidId: BidId;
+  strike?: BidderStrikeCharge;
 };
 
 export type LeaseState = { status: AuctionStatus; outcome: AuctionOutcome; settlementClaimedAt: Date | null };
@@ -168,7 +178,10 @@ function pinnedCard(bid: SettlementBid): SavedCard | null {
 
 @Injectable()
 export class SettleAuctionsUsecaseDb {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly strikePolicy: BidderStrikeConfig,
+  ) {}
 
   async findPending(staleBefore: Date, after: AuctionId | null, limit: number): Promise<AuctionId[]> {
     const auctions = await this.prisma.auction.findMany({
@@ -377,6 +390,14 @@ export class SettleAuctionsUsecaseDb {
         if (handOverResult(counts) !== 'handed_over') {
           throw new Rollback(counts);
         }
+
+        if (handOver.strike !== undefined) {
+          await recordBidderStrike(
+            tx,
+            { bidderId: handOver.strike.bidderId, auctionId: handOver.auctionId, reason: handOver.strike.reason },
+            this.strikePolicy,
+          );
+        }
       });
 
       return 'handed_over';
@@ -433,6 +454,14 @@ export class SettleAuctionsUsecaseDb {
 
         if (flipped.count !== 1) {
           throw new Rollback();
+        }
+
+        if (failed.strike !== undefined) {
+          await recordBidderStrike(
+            tx,
+            { bidderId: failed.strike.bidderId, auctionId: failed.auctionId, reason: failed.strike.reason },
+            this.strikePolicy,
+          );
         }
       });
 

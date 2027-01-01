@@ -148,6 +148,12 @@ describe('ResolvePaymentActionsUsecase', () => {
       );
     });
 
+    it('charges no strike for the abandoned action', async () => {
+      await usecase.execute(now);
+
+      expect(fallback.fallBackFrom.mock.calls[0][0]).not.toHaveProperty('strikeReason', expect.anything());
+    });
+
     describe.each<[FallbackResult, Record<string, number>]>([
       ['handed_over', { recovered: 0, expired: 0, handedOver: 1, deferred: 0 }],
       ['exhausted', { recovered: 0, expired: 1, handedOver: 0, deferred: 0 }],

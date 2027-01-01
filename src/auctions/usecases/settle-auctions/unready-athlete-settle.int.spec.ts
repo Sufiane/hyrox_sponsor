@@ -1,3 +1,4 @@
+import type { BidderStrikeConfig } from '../../../bidders/bidder-strike.config';
 import type { ConfigService } from '@nestjs/config';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { paymentRecoveryToken } from '../../../common/payment-recovery-token';
@@ -22,6 +23,13 @@ import { RunnerUpFallback } from './runner-up-fallback';
 import { SettleAuctionsUsecase } from './settle-auctions.usecase';
 import { SettleAuctionsUsecaseDb } from './settle-auctions.usecase.db';
 import { SettlementNotifier } from './settlement-notifier';
+
+const STRIKE_POLICY: BidderStrikeConfig = {
+  tempBanThreshold: 3,
+  permanentBanThreshold: 5,
+  tempBanDays: 14,
+  expiryDays: 180,
+};
 
 const adminUrl = process.env.TEST_ADMIN_DATABASE_URL ?? DEFAULT_ADMIN_DATABASE_URL;
 const reachable = requireReachableInCi(await isPostgresReachable(adminUrl), process.env);
@@ -49,7 +57,7 @@ describe.skipIf(!reachable)('settlement with an unready athlete (postgres)', () 
     notifier = mockDeep<Notifier>();
     notifier.send.mockResolvedValue(undefined);
     close = new CloseAuctionsUsecase(new CloseAuctionsUsecaseDb(prisma));
-    const settleDb = new SettleAuctionsUsecaseDb(prisma);
+    const settleDb = new SettleAuctionsUsecaseDb(prisma, STRIKE_POLICY);
     const config = { get: () => WEB_BASE_URL } as unknown as ConfigService<EnvironmentVariables, true>;
     const tokens = mockDeep<PaymentRecoveryTokenService>();
     tokens.issue.mockResolvedValue(paymentRecoveryToken('header.payload.signature'));

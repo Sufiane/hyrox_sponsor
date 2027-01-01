@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { BidderStrikeReason } from '../../../common/bidder-strike-reason';
 import type { BidId } from '../../../common/ids';
 import {
   SettleAuctionsUsecaseDb,
+  type BidderStrikeCharge,
   type Settlement,
   type StaleHold,
   type WinningBid,
@@ -17,6 +19,7 @@ export type FallbackInput = {
   settlement: Pick<Settlement, 'auctionId' | 'raceDate'>;
   failedBid: WinningBid;
   failedCharge: StaleHold | null;
+  strikeReason?: BidderStrikeReason;
 };
 
 @Injectable()
@@ -60,6 +63,7 @@ export class RunnerUpFallback {
       failedBidId: failedBid.bidId,
       failedCharge,
       nextBidId: lookup.candidate.bidId,
+      strike: this.strikeFor(input),
     });
 
     if (handOver === 'candidate_unavailable') {
@@ -97,6 +101,7 @@ export class RunnerUpFallback {
       auctionId: settlement.auctionId,
       failedBidId: failedBid.bidId,
       failedCharge,
+      strike: this.strikeFor(input),
     });
 
     if (!moved) {
@@ -108,5 +113,13 @@ export class RunnerUpFallback {
     await this.notifier.notify(settlement.auctionId, failedBid.bidId, 'payment_failed');
 
     return 'exhausted';
+  }
+
+  private strikeFor(input: FallbackInput): BidderStrikeCharge | undefined {
+    if (input.strikeReason === undefined) {
+      return undefined;
+    }
+
+    return { bidderId: input.failedBid.bidderId, reason: input.strikeReason };
   }
 }

@@ -1,3 +1,5 @@
+import type { BidderStrikeConfig } from '../../../bidders/bidder-strike.config';
+import { BIDDER_STRIKE_REASON } from '../../../common/bidder-strike-reason';
 import type { AuctionId, BidderId, BidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
 import { stripePaymentIntentId, stripePaymentMethodId } from '../../../common/stripe-ids';
@@ -11,6 +13,13 @@ import {
   type ThrowawayDatabase,
 } from '../../../testing/throwaway-database';
 import { SettleAuctionsUsecaseDb } from './settle-auctions.usecase.db';
+
+const STRIKE_POLICY: BidderStrikeConfig = {
+  tempBanThreshold: 3,
+  permanentBanThreshold: 5,
+  tempBanDays: 14,
+  expiryDays: 180,
+};
 
 const adminUrl = process.env.TEST_ADMIN_DATABASE_URL ?? DEFAULT_ADMIN_DATABASE_URL;
 const reachable = requireReachableInCi(await isPostgresReachable(adminUrl), process.env);
@@ -27,7 +36,7 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
   beforeAll(async () => {
     database = await createThrowawayDatabase(adminUrl);
     prisma = database.prisma;
-    db = new SettleAuctionsUsecaseDb(prisma);
+    db = new SettleAuctionsUsecaseDb(prisma, STRIKE_POLICY);
   });
 
   beforeEach(async () => {
@@ -221,6 +230,46 @@ describe.skipIf(!reachable)('SettleAuctionsUsecaseDb (postgres)', () => {
       expect(auction).toMatchObject({ outcome: 'AWAITING_PROOF', settlementClaimedAt: null });
       expect(auction.proofDeadlineAt).toEqual(paid.proofDeadlineAt);
       expect(captured).toBe(1);
+    });
+  });
+
+  describe('when marked failed with a strike charged', () => {
+    it('records the strike for the failed bidder', async () => {
+      const winningBid = await prisma.bid.findUniqueOrThrow({ where: { id: wonBidId } });
+      const strikeBidder = winningBid.bidderId as BidderId;
+
+      await db.markPaymentFailed({
+        auctionId,
+        failedBidId: wonBidId,
+        failedCharge: null,
+        strike: { bidderId: strikeBidder, reason: BIDDER_STRIKE_REASON.PAYMENT_FAILED },
+      });
+
+      const strikes = await prisma.bidderStrike.findMany({ where: { triggeringAuctionId: auctionId } });
+
+      expect(strikes).toHaveLength(1);
+      expect(strikes[0]).toMatchObject({ bidderId: strikeBidder, reason: 'payment_failed' });
+    });
+
+    describe('and the bid flip compare-and-set misses', () => {
+      it('leaves no strike behind', async () => {
+        const winningBid = await prisma.bid.findUniqueOrThrow({ where: { id: wonBidId } });
+        await prisma.bid.update({ where: { id: wonBidId }, data: { status: 'LOST' } });
+
+        await expect(
+          db.markPaymentFailed({
+            auctionId,
+            failedBidId: wonBidId,
+            failedCharge: null,
+            strike: { bidderId: winningBid.bidderId as BidderId, reason: BIDDER_STRIKE_REASON.PAYMENT_FAILED },
+          }),
+        ).resolves.toBe(false);
+
+        await expect(prisma.bidderStrike.count({ where: { triggeringAuctionId: auctionId } })).resolves.toBe(0);
+        await expect(prisma.auction.findUniqueOrThrow({ where: { id: auctionId } })).resolves.toMatchObject({
+          outcome: 'PAYMENT_PENDING',
+        });
+      });
     });
   });
 

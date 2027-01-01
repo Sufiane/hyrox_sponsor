@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import { BIDDER_STRIKE_REASON } from '../../../common/bidder-strike-reason';
 import { auctionId as toAuctionId, bidderId, bidId as toBidId } from '../../../common/ids';
 import { cents } from '../../../common/money';
 import { stripePaymentIntentId } from '../../../common/stripe-ids';
@@ -102,6 +103,61 @@ describe('RunnerUpFallback', () => {
       expect(db.markPaymentFailed).toHaveBeenCalledWith({ auctionId, failedBidId, failedCharge });
       expect(notifier.notify).toHaveBeenCalledWith(auctionId, failedBidId, 'payment_failed');
       expect(db.handOver).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when a strike reason is given', () => {
+    const strike = { bidderId: failedBid.bidderId, reason: BIDDER_STRIKE_REASON.PAYMENT_FAILED };
+
+    function fallBackWithStrike(): Promise<string> {
+      return fallback.fallBackFrom({
+        settlement,
+        failedBid,
+        failedCharge,
+        strikeReason: BIDDER_STRIKE_REASON.PAYMENT_FAILED,
+      });
+    }
+
+    describe('and the candidate is handed over', () => {
+      beforeEach(() => {
+        db.findFallbackCandidate.mockResolvedValue({ candidate, failedAttempts: 0 });
+      });
+
+      it('charges the strike to the failed bidder in the hand over', async () => {
+        await fallBackWithStrike();
+
+        expect(db.handOver).toHaveBeenCalledWith({ auctionId, failedBidId, failedCharge, nextBidId, strike });
+      });
+    });
+
+    describe('and the chain is exhausted', () => {
+      beforeEach(() => {
+        db.findFallbackCandidate.mockResolvedValue({ candidate: null, failedAttempts: 0 });
+      });
+
+      it('charges the strike to the failed bidder in the terminal failure', async () => {
+        await fallBackWithStrike();
+
+        expect(db.markPaymentFailed).toHaveBeenCalledWith({ auctionId, failedBidId, failedCharge, strike });
+      });
+    });
+  });
+
+  describe('when no strike reason is given', () => {
+    it('carries no strike into the hand over', async () => {
+      db.findFallbackCandidate.mockResolvedValue({ candidate, failedAttempts: 0 });
+
+      await fallBack();
+
+      expect(db.handOver.mock.calls[0][0]).not.toHaveProperty('strike', expect.anything());
+    });
+
+    it('carries no strike into the terminal failure', async () => {
+      db.findFallbackCandidate.mockResolvedValue({ candidate: null, failedAttempts: 0 });
+
+      await fallBack();
+
+      expect(db.markPaymentFailed.mock.calls[0][0]).not.toHaveProperty('strike', expect.anything());
     });
   });
 

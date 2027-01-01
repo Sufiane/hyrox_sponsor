@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { BIDDER_STRIKE_REASON } from '../../../common/bidder-strike-reason';
 import type { AuctionId, BidId } from '../../../common/ids';
 import { StripeIdempotencyConflictError } from '../../../common/stripe-errors';
 import type { StripePaymentIntentId } from '../../../common/stripe-ids';
@@ -32,7 +33,7 @@ export type SettleTotals = {
 type Collection =
   | { outcome: 'paid'; paymentIntentId: StripePaymentIntentId }
   | { outcome: 'action_required'; paymentIntentId: StripePaymentIntentId }
-  | { outcome: 'failed'; failedPaymentIntentId: StripePaymentIntentId | null }
+  | { outcome: 'failed'; failedPaymentIntentId: StripePaymentIntentId | null; declined: boolean }
   | { outcome: 'pending' };
 
 type SettlementResult = 'paid' | 'payment_failed' | 'handed_over' | 'already_settled' | 'deferred' | 'action_required';
@@ -144,7 +145,7 @@ export class SettleAuctionsUsecase {
     }
 
     if (collection.outcome === 'failed') {
-      return this.fail(settlement, winner, collection.failedPaymentIntentId);
+      return this.fail(settlement, winner, collection.failedPaymentIntentId, collection.declined);
     }
 
     if (collection.outcome === 'action_required') {
@@ -228,7 +229,7 @@ export class SettleAuctionsUsecase {
     } else if (settlement.card === null) {
       this.logger.warn(`Auction ${settlement.auctionId} bid ${winner.bidId} has no saved card to charge`);
 
-      return { outcome: 'failed', failedPaymentIntentId: null };
+      return { outcome: 'failed', failedPaymentIntentId: null, declined: false };
     } else {
       const pinned = await this.db.pinCloseChargeCard(winner.bidId, settlement.card.paymentMethodId);
       this.logger.log(`Auction ${settlement.auctionId} bid ${winner.bidId} pinned close-charge card ${pinned}`);
@@ -259,7 +260,7 @@ export class SettleAuctionsUsecase {
       `Auction ${settlement.auctionId} payment failed for bid ${winner.bidId} (${charge.outcome}: ${charge.reason}, intent ${failedPaymentIntentId ?? 'none'})`,
     );
 
-    return { outcome: 'failed', failedPaymentIntentId };
+    return { outcome: 'failed', failedPaymentIntentId, declined: true };
   }
 
   private async resolveEarlierCharge(
@@ -296,7 +297,7 @@ export class SettleAuctionsUsecase {
     }
 
     if (kind === 'fail') {
-      return { outcome: 'failed', failedPaymentIntentId: earlier.id };
+      return { outcome: 'failed', failedPaymentIntentId: earlier.id, declined: false };
     }
 
     if (kind === 'needs_staff') {
@@ -306,7 +307,7 @@ export class SettleAuctionsUsecase {
     if (now.getTime() >= earlierChargeWaitDeadline(earlier.createdAt, settlement.raceDate).getTime()) {
       this.logger.error(`settlement_earlier_charge_wait_expired: ${where} still ${earlier.status}, failing the bid`);
 
-      return { outcome: 'failed', failedPaymentIntentId: null };
+      return { outcome: 'failed', failedPaymentIntentId: null, declined: false };
     }
 
     return { outcome: 'pending' };
@@ -328,7 +329,7 @@ export class SettleAuctionsUsecase {
       return { outcome: 'pending' };
     }
 
-    return { outcome: 'failed', failedPaymentIntentId: paymentIntentId };
+    return { outcome: 'failed', failedPaymentIntentId: paymentIntentId, declined: false };
   }
 
   private async enterWaiting(
@@ -413,12 +414,18 @@ export class SettleAuctionsUsecase {
     settlement: Settlement,
     failedBid: WinningBid,
     failedPaymentIntentId: StripePaymentIntentId | null,
+    declined: boolean,
   ): Promise<SettlementResult> {
     const failedCharge =
       failedPaymentIntentId === null
         ? null
         : { bidId: failedBid.bidId, paymentIntentId: failedPaymentIntentId, amountCents: failedBid.amountCents };
-    const result = await this.fallback.fallBackFrom({ settlement, failedBid, failedCharge });
+    const result = await this.fallback.fallBackFrom({
+      settlement,
+      failedBid,
+      failedCharge,
+      strikeReason: declined ? BIDDER_STRIKE_REASON.PAYMENT_FAILED : undefined,
+    });
 
     return FALLBACK_RESULTS[result];
   }
