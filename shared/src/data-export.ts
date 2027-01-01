@@ -22,7 +22,6 @@ export type AthleteExportProfile = {
 
 export type AthleteExportVerificationState = {
   emailVerifiedAt: string | null;
-  stripeConnectAccountId: string | null;
   stripeConnectDetailsSubmitted: boolean;
   stripeConnectPayoutsEnabled: boolean;
 };
@@ -86,9 +85,7 @@ export type AthleteExportAuction = {
 export type AthleteExportDispute = {
   id: string;
   auctionId: string;
-  reason: string;
   status: string;
-  resolutionNotes: string | null;
   createdAt: string;
   resolvedAt: string | null;
 };

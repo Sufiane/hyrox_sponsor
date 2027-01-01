@@ -23,7 +23,6 @@ const athleteSample = {
   },
   verificationState: {
     emailVerifiedAt: '2026-12-01T10:05:00.000Z',
-    stripeConnectAccountId: null,
     stripeConnectDetailsSubmitted: false,
     stripeConnectPayoutsEnabled: false,
   },

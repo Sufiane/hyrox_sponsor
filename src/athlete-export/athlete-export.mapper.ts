@@ -26,13 +26,13 @@ export const EXPORTED_ATHLETE_FIELDS = [
   'lifetimeSponsorshipCents',
   'createdAt',
   'emailVerifiedAt',
-  'stripeConnectAccountId',
   'stripeConnectDetailsSubmitted',
   'stripeConnectPayoutsEnabled',
 ] as const satisfies readonly Prisma.AthleteScalarFieldEnum[];
 
 export const EXCLUDED_ATHLETE_FIELDS = [
   'passwordHash',
+  'stripeConnectAccountId',
   'stripeConnectRequirementsDue',
   'stripeConnectSyncedAt',
   'updatedAt',
@@ -142,9 +142,7 @@ function toDisputes(auction: AuctionRow): AthleteExportDispute[] {
   return auction.disputes.map((dispute) => ({
     id: dispute.id,
     auctionId: auction.id,
-    reason: dispute.reason,
     status: dispute.status,
-    resolutionNotes: dispute.resolutionNotes,
     createdAt: iso(dispute.createdAt),
     resolvedAt: isoOrNull(dispute.resolvedAt),
   }));
@@ -176,7 +174,6 @@ export function toAthleteExportJson(record: AthleteExportRecord, input: AthleteE
     },
     verificationState: {
       emailVerifiedAt: isoOrNull(record.emailVerifiedAt),
-      stripeConnectAccountId: record.stripeConnectAccountId,
       stripeConnectDetailsSubmitted: record.stripeConnectDetailsSubmitted,
       stripeConnectPayoutsEnabled: record.stripeConnectPayoutsEnabled,
     },

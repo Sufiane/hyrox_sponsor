@@ -60,6 +60,12 @@ describe('AthleteExportDb', () => {
       }
     });
 
+    it('selects no dispute free text', () => {
+      const disputeSelect = ATHLETE_EXPORT_SELECT.raceEntries.select.auctions.select.disputes.select;
+
+      expect(Object.keys(disputeSelect).sort()).toEqual(['createdAt', 'id', 'resolvedAt', 'status']);
+    });
+
     it('selects every exported athlete field', () => {
       for (const field of EXPORTED_ATHLETE_FIELDS) {
         expect(ATHLETE_EXPORT_SELECT).toHaveProperty(field, true);
