@@ -1,3 +1,4 @@
+import type { BidderStrikeConfig } from '../../../bidders/bidder-strike.config';
 import type { ConfigService } from '@nestjs/config';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { auctionId as toAuctionId, staffId as toStaffId } from '../../../common/ids';
@@ -22,6 +23,13 @@ import { SettleAuctionsUsecaseDb } from '../settle-auctions/settle-auctions.usec
 import { SettlementNotifier } from '../settle-auctions/settlement-notifier';
 import { ResolveStuckSettlementUsecase } from './resolve-stuck-settlement.usecase';
 
+const STRIKE_POLICY: BidderStrikeConfig = {
+  tempBanThreshold: 3,
+  permanentBanThreshold: 5,
+  tempBanDays: 14,
+  expiryDays: 180,
+};
+
 const adminUrl = process.env.TEST_ADMIN_DATABASE_URL ?? DEFAULT_ADMIN_DATABASE_URL;
 const reachable = requireReachableInCi(await isPostgresReachable(adminUrl), process.env);
 const staffId = toStaffId('staff-1');
@@ -44,7 +52,7 @@ describe.skipIf(!reachable)('adopt a won-dispute charge (postgres)', () => {
     stripe = mockDeep<StripeGateway>();
     notifier = mockDeep<Notifier>();
     notifier.send.mockResolvedValue(undefined);
-    const db = new SettleAuctionsUsecaseDb(prisma);
+    const db = new SettleAuctionsUsecaseDb(prisma, STRIKE_POLICY);
     const config = { get: () => 'https://app.example.com' } as unknown as ConfigService<EnvironmentVariables, true>;
     const tokens = mockDeep<PaymentRecoveryTokenService>();
     tokens.issue.mockResolvedValue(paymentRecoveryToken('header.payload.signature'));

@@ -256,6 +256,12 @@ describe('ResolveStuckSettlementUsecase', () => {
         });
       });
 
+      it('charges no strike for the staff action', async () => {
+        await usecase.fail(auctionId, staffId, now);
+
+        expect(fallback.fallBackFrom.mock.calls[0][0]).not.toHaveProperty('strikeReason', expect.anything());
+      });
+
       it('logs the staff action', async () => {
         await usecase.fail(auctionId, staffId, now);
 

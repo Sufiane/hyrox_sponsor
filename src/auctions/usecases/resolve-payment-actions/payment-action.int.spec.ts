@@ -1,3 +1,4 @@
+import type { BidderStrikeConfig } from '../../../bidders/bidder-strike.config';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import type { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../../../config/env.validation';
@@ -19,6 +20,13 @@ import { SettleAuctionsUsecaseDb } from '../settle-auctions/settle-auctions.usec
 import { SettlementNotifier } from '../settle-auctions/settlement-notifier';
 import { ResolvePaymentActionsUsecase } from './resolve-payment-actions.usecase';
 import { ResolvePaymentActionsUsecaseDb } from './resolve-payment-actions.usecase.db';
+
+const STRIKE_POLICY: BidderStrikeConfig = {
+  tempBanThreshold: 3,
+  permanentBanThreshold: 5,
+  tempBanDays: 14,
+  expiryDays: 180,
+};
 
 const adminUrl = process.env.TEST_ADMIN_DATABASE_URL ?? DEFAULT_ADMIN_DATABASE_URL;
 const reachable = requireReachableInCi(await isPostgresReachable(adminUrl), process.env);
@@ -58,7 +66,7 @@ describe.skipIf(!reachable)('payment action resolution (postgres)', () => {
     stripe.cancelHold.mockResolvedValue(undefined);
     notifier = mockDeep<Notifier>();
     notifier.send.mockResolvedValue(undefined);
-    const settleDb = new SettleAuctionsUsecaseDb(prisma);
+    const settleDb = new SettleAuctionsUsecaseDb(prisma, STRIKE_POLICY);
     const config = { get: () => undefined } as unknown as ConfigService<EnvironmentVariables, true>;
     const settlementNotifier = new SettlementNotifier(
       settleDb,
