@@ -542,3 +542,20 @@ model StripeWebhookEvent {
 
   @@map("stripe_webhook_events")
 }
+
+enum NotificationCategory {
+  OUTBID
+  REMINDERS
+
+  @@map("notification_category")
+}
+
+model EmailOptOut {
+  id        String               @id @default(cuid())
+  email     String
+  category  NotificationCategory
+  createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([email, category])
+  @@map("email_opt_outs")
+}
