@@ -90,6 +90,34 @@ describe('ResendNotifierAdapter', () => {
       });
     });
 
+    describe('when the message has html', () => {
+      it('sends html alongside text', async () => {
+        const fetchImpl = vi.fn(async (): Promise<Response> => okResponse()) as unknown as typeof fetch;
+        const adapter = buildAdapter(fetchImpl);
+
+        await adapter.send({ ...message, html: '<p>hi</p>' });
+
+        const [, init] = (fetchImpl as unknown as { mock: { calls: unknown[][] } }).mock.calls[0];
+        const body = JSON.parse((init as { body: string }).body);
+
+        expect(body.html).toBe('<p>hi</p>');
+        expect(body.text).toBe(message.text);
+      });
+    });
+
+    describe('when the message has no html', () => {
+      it('omits the html key', async () => {
+        const fetchImpl = vi.fn(async (): Promise<Response> => okResponse()) as unknown as typeof fetch;
+        const adapter = buildAdapter(fetchImpl);
+
+        await adapter.send(message);
+
+        const [, init] = (fetchImpl as unknown as { mock: { calls: unknown[][] } }).mock.calls[0];
+
+        expect(JSON.parse((init as { body: string }).body)).not.toHaveProperty('html');
+      });
+    });
+
     it('passes a 10 second abort signal', async () => {
       const fetchImpl = vi.fn(async (): Promise<Response> => okResponse()) as unknown as typeof fetch;
       const adapter = buildAdapter(fetchImpl);
