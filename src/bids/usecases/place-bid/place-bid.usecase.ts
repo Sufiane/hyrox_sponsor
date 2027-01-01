@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
+import { isBidderBanned } from '../../../bidders/bidder-strike.policy';
 import { BidderTokenService } from '../../../bidders/bidder-token.service';
 import {
   ForbiddenError,
@@ -119,6 +120,14 @@ export class PlaceBidUsecase {
     }
 
     this.tokens.assertCurrent(verified, { id: bidder.id, tokenVersion: bidder.tokenVersion });
+
+    if (isBidderBanned({ bannedAt: bidder.bannedAt, banExpiresAt: bidder.banExpiresAt }, new Date())) {
+      const until = bidder.banExpiresAt === null ? 'permanent' : `until ${bidder.banExpiresAt.toISOString()}`;
+
+      this.logger.warn(`Bid refused: bidder ${bidder.id} is banned (${until})`);
+
+      throw new ForbiddenError('bidder_banned');
+    }
 
     if (bidder.stripeCustomerId === null || bidder.defaultPaymentMethodId === null) {
       this.logger.warn(`Bidder ${bidder.id} has no saved card`);

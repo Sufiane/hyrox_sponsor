@@ -12,7 +12,7 @@ Written without a live reviewer. Every decision is listed in section 10 for the 
 - Athlete pattern to mirror: `src/trust/strike-policy.ts` (threshold), `strike-recorder.db.ts` (`recordStrike(tx, input)`: lock row, insert with `skipDuplicates`, recount, ban on transition, inside the caller's transaction), `usecases/reverse-strike`, `StaffStrikeController` with `@StaffAudited`.
 - Every bidder payment failure converges in one place. `RunnerUpFallback.fallBackFrom` (`src/auctions/usecases/settle-auctions/runner-up-fallback.ts`) ends either in `db.handOver` (winner `WON -> PAYMENT_FAILED`, runner-up promoted) or `db.markPaymentFailed` (`failedBidId` set). Three callers:
   1. `SettleAuctionsUsecase.fail`: off-session charge declined at close.
-  2. `ResolvePaymentActionsUsecase` (line ~150): SCA window (HYR-70/75) lapsed without the bidder confirming.
+  2. `ResolvePaymentActionsUsecase` (line ~150): SCA window (HYR-70/75) lapsed without the bidder confirming. Gives no strike (D2).
   3. `ResolveStuckSettlementUsecase.fail`: staff force-fails a stuck settlement.
   Both db writes already flip the bid to `PAYMENT_FAILED` under a CAS in one transaction, which is where the strike belongs.
 - Bidder disputes (`src/disputes`, HYR-19): `Dispute.raisedBy` is the bidder id. Staff resolves `REFUND` (bidder wins, athlete is struck) or `UPHOLD` (`ResolveDisputeUsecaseDb.uphold`, dispute `RESOLVED_UPHELD`, bidder lost). `UPHOLD` is the "lost dispute" for a bidder.
@@ -27,7 +27,7 @@ Written without a live reviewer. Every decision is listed in section 10 for the 
 Goals:
 
 1. A bidder strike ledger (`bidder_strikes` table), one row per offence, reversible, expiring with age.
-2. Strikes recorded atomically with the event that caused them: unpaid settlement (card declined), abandoned SCA, lost dispute.
+2. Strikes recorded atomically with the event that caused them: unpaid settlement (card declined) and lost dispute. An abandoned SCA gives no strike.
 3. Threshold bans: temporary ban at N active strikes, permanent ban at M. Enforced at bid time with `bidder_banned`.
 4. Staff API (staff guard, audited): list strikes and ban status, manual ban, unban, remove a strike.
 5. Thresholds are env-configurable with documented defaults.
@@ -60,7 +60,7 @@ Strike and ban attach to `Bidder.id`. A banned person can evade with a new email
 | Trigger | Reason code | Recorded where | Counts |
 |---|---|---|---|
 | Card declined at close, winner fails to pay | `payment_failed` | `handOver` / `markPaymentFailed` tx, called from `SettleAuctionsUsecase.fail` | yes |
-| SCA window lapsed without confirmation | `sca_abandoned` | same two writes, called from `ResolvePaymentActionsUsecase` | yes |
+| SCA window lapsed without confirmation | none | | no: the bidder may never have seen the email, the 24 h window already protects them |
 | Staff force-fails a stuck settlement | none | | no, operational fault is not bidder fault |
 | Dispute resolved `UPHOLD` | `dispute_lost` | `ResolveDisputeUsecaseDb.uphold` tx | yes |
 | Dispute resolved `REFUND` | none | | no, bidder was right |
@@ -68,9 +68,9 @@ Strike and ban attach to `Bidder.id`. A banned person can evade with a new email
 | Stripe chargeback lost | none in this ticket | | follow-up F3 |
 | Bid-time decline (`card_declined`), no `WON` bid | none | | no: no obligation exists yet; that is card-testing, belongs to velocity limits |
 
-Mechanism: `FallbackInput` gains an optional `strikeReason` (`'payment_failed' | 'sca_abandoned'`). When present, `handOver` and `markPaymentFailed` call the recorder with the failed bid's bidder inside their existing transaction; when absent (staff force-fail) nothing is recorded. The failed bidder is the `WON` bid being flipped, so the strike and the flip commit together or not at all.
+Mechanism: `FallbackInput` gains an optional `strikeReason` (`'payment_failed'`). When present, `handOver` and `markPaymentFailed` call the recorder with the failed bid's bidder inside their existing transaction; when absent (staff force-fail, SCA lapse) nothing is recorded. The failed bidder is the `WON` bid being flipped, so the strike and the flip commit together or not at all.
 
-Why `dispute_lost` strikes by default: a rejected dispute means staff found the bidder's claim unfounded. Counter-risk: it discourages legitimate disputes. Mitigations: strikes are reversible (D6), the threshold is 3, and the ban is temporary first. Flagged as open question Q2.
+Why `dispute_lost` strikes by default: a rejected dispute means staff found the bidder's claim unfounded. Counter-risk: it discourages legitimate disputes. Mitigations: strikes are reversible (D6), the threshold is 3, and the ban is temporary first. Resolved (Q2): yes, strike, reversible.
 
 ### D3 Ledger (schema)
 
@@ -172,7 +172,7 @@ Hexagonal: services and usecases import no ORM; `.db.ts` only. `npm run lint:arc
 - Recorder unit (Prisma mocked): locks first, insert shape, replay no-op, ban decisions applied, no ban write when unchanged.
 - Recorder and reverse usecase integration (throwaway Postgres): two concurrent strikes at count 2 ban once; unique index blocks a duplicate; expired strikes not counted; reversal lifts a `strike_limit` ban.
 - Place-bid: banned temporary, banned permanent, ban expired (allowed), not banned; asserts no Stripe hold requested when banned.
-- Settlement: `handOver` and `markPaymentFailed` record the strike in the same tx, roll back together, no strike when `strikeReason` absent; SCA lapse passes `sca_abandoned`; stuck-settlement passes none.
+- Settlement: `handOver` and `markPaymentFailed` record the strike in the same tx, roll back together, no strike when `strikeReason` absent; SCA lapse and stuck-settlement pass none.
 - Dispute: `uphold` records `dispute_lost` for `raisedBy`; `refund` records nothing for the bidder.
 - Staff controller specs: guard, audit metadata (coverage spec passes), 204s, error mapping.
 - Nested `describe('when ...')` per branch; `it` titles state the outcome only.
@@ -187,18 +187,18 @@ About 1,900 lines with tests and docs, over the 800 cap. Six backend slices plus
 
 ## 9. Follow-up tickets (not footnotes)
 
-- F1 Ban notice email to the bidder (`bidder_banned` notification) and ban block on the bidder portal.
+- F1 (HYR-133) Ban notice email to the bidder (`bidder_banned` notification) and ban block on the bidder portal.
 - F2 Return `ban_expires_at` (or permanent flag) in the `bidder_banned` error body.
 - F3 Strike on Stripe chargeback lost (`ChargeDisputeHandler` resolves auction to bidder; heavier reason, maybe permanent immediately).
 - F4 Handle a banned bidder's in-flight `LEADING` bids (withdraw, release hold).
 - F5 Ban-evasion defence: block by card fingerprint or Stripe customer.
 - F6 Staff bidder lookup by email (needed by HYR-112 UI).
-- From the ticket, untouched here: Redis throttler, bid-velocity and card-testing limits, void banned athlete's auctions, Turnstile. HYR-112: staff web UI.
+- From the ticket, untouched here, each now tracked: HYR-134 Redis throttler, HYR-135 bid-velocity and card-testing limits, HYR-136 void a banned athlete's auctions, HYR-137 Turnstile, HYR-138 card-fingerprint ban-evasion defence (F5). HYR-133 ban email (F1). HYR-112: staff web UI.
 
 ## 10. Decisions made on judgment (for the coordinator to overrule)
 
 1. Strike and ban attach to `Bidder.id` (email-keyed); evasion by new email is a known gap (D1).
-2. Triggers: `payment_failed`, `sca_abandoned`, `dispute_lost` (`UPHOLD`). Not counted: staff force-fail, `REFUND`, open disputes, bid-time declines (D2).
+2. Triggers: `payment_failed`, `dispute_lost` (`UPHOLD`). Not counted: staff force-fail, abandoned SCA, `REFUND`, open disputes, bid-time declines (D2).
 3. Lost chargebacks excluded from this ticket (follow-up F3) because the handler is log-only and needs its own identity lookup and severity decision.
 4. Thresholds and decay in section 3 (3 -> 14 days, 5 -> permanent, 180-day expiry), env-configurable with boot validation.
 5. All strikes weigh 1.
@@ -213,6 +213,6 @@ About 1,900 lines with tests and docs, over the 800 cap. Six backend slices plus
 ## 11. Open questions for the user
 
 - Q1 Thresholds and expiry: are 3 / 5 / 14 days / 180 days right, or stricter at launch (for example 2 / 4)?
-- Q2 Should a rejected dispute (`UPHOLD`) strike the bidder at all, or only be logged and watched? Striking risks chilling real disputes.
-- Q3 Should an SCA abandonment strike equally to a hard decline? A bidder who never saw the email is not abusing; the 24 h window already protects them, but a lighter treatment (no strike on the first lapse) is possible.
-- Q4 Acceptable to ship without a ban email (F1) so a banned bidder only learns from the 403?
+- Q2 (resolved: yes) A rejected dispute (`UPHOLD`) strikes the bidder. Strikes are reversible by staff.
+- Q3 (resolved: no strike) An abandoned SCA gives no strike: the bidder may never have seen the email.
+- Q4 (resolved) Ship without a ban email; a banned bidder learns from the 403. Tracked as HYR-133.
