@@ -3,6 +3,7 @@ import {
   athleteId,
   auctionId,
   bidderId,
+  bidderStrikeId,
   bidId,
   disputeId,
   raceEntryId,
@@ -210,6 +211,26 @@ describe('strikeId', () => {
   describe('when the value is longer than 64 characters', () => {
     it('throws strike_id_invalid', () => {
       expect(() => strikeId('x'.repeat(65))).toThrow(new InvalidValueError('strike_id_invalid'));
+    });
+  });
+});
+
+describe('bidderStrikeId', () => {
+  describe('when the value is a non-blank string', () => {
+    it('returns the trimmed value', () => {
+      expect(bidderStrikeId(' bstrike_1 ')).toBe('bstrike_1');
+    });
+  });
+
+  describe('when the value is blank', () => {
+    it('throws bidder_strike_id_invalid', () => {
+      expect(() => bidderStrikeId('')).toThrow(new InvalidValueError('bidder_strike_id_invalid'));
+    });
+  });
+
+  describe('when the value is longer than 64 characters', () => {
+    it('throws bidder_strike_id_invalid', () => {
+      expect(() => bidderStrikeId('x'.repeat(65))).toThrow(new InvalidValueError('bidder_strike_id_invalid'));
     });
   });
 });

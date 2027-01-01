@@ -351,6 +351,52 @@ describe('validateEnv', () => {
     });
   });
 
+  describe('when the bidder strike vars are unset', () => {
+    it('defaults them', () => {
+      const env = validateEnv(validEnv);
+
+      expect(env.BIDDER_STRIKE_TEMP_BAN_THRESHOLD).toBe(3);
+      expect(env.BIDDER_STRIKE_PERMANENT_BAN_THRESHOLD).toBe(5);
+      expect(env.BIDDER_TEMP_BAN_DAYS).toBe(14);
+      expect(env.BIDDER_STRIKE_EXPIRY_DAYS).toBe(180);
+    });
+  });
+
+  describe('when the bidder strike vars are set', () => {
+    it('parses them', () => {
+      const env = validateEnv({
+        ...validEnv,
+        BIDDER_STRIKE_TEMP_BAN_THRESHOLD: '2',
+        BIDDER_STRIKE_PERMANENT_BAN_THRESHOLD: '4',
+        BIDDER_TEMP_BAN_DAYS: '7',
+        BIDDER_STRIKE_EXPIRY_DAYS: '90',
+      });
+
+      expect(env.BIDDER_STRIKE_TEMP_BAN_THRESHOLD).toBe(2);
+      expect(env.BIDDER_STRIKE_PERMANENT_BAN_THRESHOLD).toBe(4);
+      expect(env.BIDDER_TEMP_BAN_DAYS).toBe(7);
+      expect(env.BIDDER_STRIKE_EXPIRY_DAYS).toBe(90);
+    });
+  });
+
+  describe('when BIDDER_TEMP_BAN_DAYS is 0', () => {
+    it('throws env_invalid', () => {
+      expect(() => validateEnv({ ...validEnv, BIDDER_TEMP_BAN_DAYS: '0' })).toThrow('env_invalid');
+    });
+  });
+
+  describe('when the permanent ban threshold is not above the temporary one', () => {
+    it('throws env_invalid', () => {
+      expect(() =>
+        validateEnv({
+          ...validEnv,
+          BIDDER_STRIKE_TEMP_BAN_THRESHOLD: '5',
+          BIDDER_STRIKE_PERMANENT_BAN_THRESHOLD: '5',
+        }),
+      ).toThrow('env_invalid');
+    });
+  });
+
   describe('when the staff TTLs are set', () => {
     it('parses them', () => {
       const env = validateEnv({
