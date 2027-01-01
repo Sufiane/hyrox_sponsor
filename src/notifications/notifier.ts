@@ -23,7 +23,8 @@ export type NotificationKind =
   | 'athlete_banned'
   | 'proof_approved_athlete'
   | 'proof_approved_bidder'
-  | 'proof_rejected_athlete';
+  | 'proof_rejected_athlete'
+  | 'bid_outbid_bidder';
 
 export type OutboundMessage = {
   kind: NotificationKind;

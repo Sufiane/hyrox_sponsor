@@ -23,6 +23,7 @@ import {
 } from '../../../testing/throwaway-database';
 import { CloseAuctionsUsecaseDb } from '../../../auctions/usecases/close-auctions/close-auctions.usecase.db';
 import { minimumNextBidCents } from '../../bid-increment';
+import type { OutbidNotifier } from './outbid-notifier';
 import { PlaceBidUsecase, type PlaceBidInput, type PlaceBidResult } from './place-bid.usecase';
 import { PlaceBidUsecaseDb } from './place-bid.usecase.db';
 
@@ -77,6 +78,7 @@ describe.skipIf(!reachable)('PlaceBidUsecase (postgres)', () => {
       tokens,
       gateway,
       new EscrowTransactionService(new EscrowTransactionDb(prisma), gateway),
+      mockDeep<OutbidNotifier>(),
     );
     closeDb = new CloseAuctionsUsecaseDb(prisma);
   });

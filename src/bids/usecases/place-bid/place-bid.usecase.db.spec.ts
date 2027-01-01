@@ -288,6 +288,8 @@ describe('PlaceBidUsecaseDb', () => {
         id: true,
         bidderId: true,
         amountCents: true,
+        bidder: { select: { email: true } },
+        auction: { select: { zone: true, raceEntry: { select: { race: { select: { name: true } } } } } },
         escrowTransactions: {
           select: { type: true, stripePaymentIntentId: true, amountCents: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -301,6 +303,8 @@ describe('PlaceBidUsecaseDb', () => {
             id: 'bid-1',
             bidderId: 'bidder-1',
             amountCents: 5000,
+            bidder: { email: 'Prev@Example.com' },
+            auction: { zone: 'LEFT_PEC', raceEntry: { race: { name: 'Hyrox London' } } },
             escrowTransactions: [{ type: 'AUTHORIZED', stripePaymentIntentId: 'pi_1', amountCents: 5000 }],
           } as never);
         });
@@ -311,6 +315,7 @@ describe('PlaceBidUsecaseDb', () => {
             bidderId: 'bidder-1',
             amountCents: 5000,
             hold: { paymentIntentId: 'pi_1', amountCents: 5000 },
+            contact: { email: 'Prev@Example.com', raceName: 'Hyrox London', zone: 'LEFT_PEC' },
           });
         });
 
@@ -330,6 +335,8 @@ describe('PlaceBidUsecaseDb', () => {
             id: 'bid-1',
             bidderId: 'bidder-1',
             amountCents: 5000,
+            bidder: { email: 'Prev@Example.com' },
+            auction: { zone: 'LEFT_PEC', raceEntry: { race: { name: 'Hyrox London' } } },
             escrowTransactions: [],
           } as never);
         });
@@ -340,6 +347,7 @@ describe('PlaceBidUsecaseDb', () => {
             bidderId: 'bidder-1',
             amountCents: 5000,
             hold: null,
+            contact: { email: 'Prev@Example.com', raceName: 'Hyrox London', zone: 'LEFT_PEC' },
           });
         });
       });
@@ -350,6 +358,8 @@ describe('PlaceBidUsecaseDb', () => {
             id: 'bid-1',
             bidderId: 'bidder-1',
             amountCents: 5000,
+            bidder: { email: 'Prev@Example.com' },
+            auction: { zone: 'LEFT_PEC', raceEntry: { race: { name: 'Hyrox London' } } },
             escrowTransactions: [{ type: 'VOIDED', stripePaymentIntentId: 'pi_1', amountCents: 5000 }],
           } as never);
         });

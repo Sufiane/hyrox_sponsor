@@ -36,6 +36,7 @@ describe('BidController', () => {
       bidderId: 'bidder-1' as BidderId,
       amountCents: cents(5_000),
       hold: null,
+      contact: { email: 'prev@example.com', raceName: 'Hyrox London', zone: 'LEFT_PEC' },
     },
   };
   let app: INestApplication;

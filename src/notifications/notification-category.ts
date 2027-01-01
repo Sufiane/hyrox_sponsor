@@ -26,6 +26,7 @@ const NOTIFICATION_CATEGORY: Record<NotificationKind, NotificationCategory | nul
   proof_approved_athlete: null,
   proof_approved_bidder: null,
   proof_rejected_athlete: null,
+  bid_outbid_bidder: 'OUTBID',
 };
 
 export function categoryOf(kind: NotificationKind): NotificationCategory | null {

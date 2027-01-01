@@ -12,6 +12,12 @@ describe('categoryOf', () => {
     });
   });
 
+  describe('when the kind is an outbid alert', () => {
+    it('returns OUTBID', () => {
+      expect(categoryOf('bid_outbid_bidder')).toBe('OUTBID');
+    });
+  });
+
   describe('when the kind is transactional', () => {
     it.each([
       'settlement_paid_bidder',
