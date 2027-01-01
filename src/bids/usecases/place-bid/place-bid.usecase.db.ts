@@ -50,7 +50,9 @@ export type AuthorizedHold = ActiveHold & { captureBefore: Date | null };
 
 export type BidLeader = { bidderId: BidderId; amountCents: Cents };
 
-export type LeadingBid = BidLeader & { id: BidId; hold: ActiveHold | null };
+export type OutbidContact = { email: string; raceName: string; zone: string };
+
+export type LeadingBid = BidLeader & { id: BidId; hold: ActiveHold | null; contact: OutbidContact };
 
 export type BiddingSnapshot = { auction: LockedAuction; leading: BidLeader | null };
 
@@ -177,6 +179,8 @@ export class PlaceBidUsecaseDb {
             id: true,
             bidderId: true,
             amountCents: true,
+            bidder: { select: { email: true } },
+            auction: { select: { zone: true, raceEntry: { select: { race: { select: { name: true } } } } } },
             escrowTransactions: {
               select: { type: true, stripePaymentIntentId: true, amountCents: true },
               orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -195,6 +199,11 @@ export class PlaceBidUsecaseDb {
           id: leading.id as BidId,
           bidderId: leading.bidderId as BidderId,
           amountCents: cents(leading.amountCents),
+          contact: {
+            email: leading.bidder.email,
+            raceName: leading.auction.raceEntry.race.name,
+            zone: leading.auction.zone,
+          },
           hold:
             latest?.type === 'AUTHORIZED'
               ? {

@@ -43,6 +43,7 @@ describe('toPlaceBidResponse', () => {
       bidderId: 'bidder-1' as BidderId,
       amountCents: cents(4_000),
       hold: null,
+      contact: { email: 'prev@example.com', raceName: 'Hyrox London', zone: 'LEFT_PEC' },
     };
 
     it('exposes exactly the public fields', () => {

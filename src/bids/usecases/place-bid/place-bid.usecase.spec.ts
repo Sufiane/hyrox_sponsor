@@ -18,10 +18,19 @@ import { StripeUnavailableError } from '../../../common/stripe-errors';
 import { stripeCustomerId, stripePaymentIntentId, stripePaymentMethodId } from '../../../common/stripe-ids';
 import type { EscrowTransactionService } from '../../../escrow/escrow-transaction.service';
 import type { StripeGateway } from '../../../stripe/stripe-gateway';
+import type { OutbidNotifier } from './outbid-notifier';
 import { PlaceBidUsecase, type PlaceBidInput } from './place-bid.usecase';
-import type { BidLeader, LockedAuction, PlaceBidSession, PlacedBid, PlaceBidUsecaseDb } from './place-bid.usecase.db';
+import type {
+  BidLeader,
+  LockedAuction,
+  OutbidContact,
+  PlaceBidSession,
+  PlacedBid,
+  PlaceBidUsecaseDb,
+} from './place-bid.usecase.db';
 
 describe('PlaceBidUsecase', () => {
+  const contact: OutbidContact = { email: 'Prev@Example.com', raceName: 'Hyrox London', zone: 'LEFT_PEC' };
   const auctionId = 'auction-1' as AuctionId;
   const placedAt = new Date('2026-11-08T12:00:00Z');
   const newHold = {
@@ -32,6 +41,7 @@ describe('PlaceBidUsecase', () => {
   let tokens: DeepMockProxy<BidderTokenService>;
   let stripe: DeepMockProxy<StripeGateway>;
   let escrow: DeepMockProxy<EscrowTransactionService>;
+  let outbidNotifier: DeepMockProxy<OutbidNotifier>;
   let session: MockProxy<PlaceBidSession>;
   let auction: LockedAuction;
   let snapshotLeading: BidLeader | null;
@@ -52,6 +62,7 @@ describe('PlaceBidUsecase', () => {
       bidderId: bidderId as BidderId,
       amountCents: cents(amount),
       hold: { paymentIntentId: stripePaymentIntentId('pi_old'), amountCents: cents(amount) },
+      contact,
     });
   }
 
@@ -81,6 +92,7 @@ describe('PlaceBidUsecase', () => {
     tokens = mockDeep<BidderTokenService>();
     stripe = mockDeep<StripeGateway>();
     escrow = mockDeep<EscrowTransactionService>();
+    outbidNotifier = mockDeep<OutbidNotifier>();
     tokens.verify.mockResolvedValue({ bidderId: 'bidder-2' as BidderId, tokenVersion: 1 });
     db.findBidder.mockResolvedValue({
       id: 'bidder-2' as BidderId,
@@ -124,7 +136,7 @@ describe('PlaceBidUsecase', () => {
       amountCents,
       placedAt,
     }));
-    usecase = new PlaceBidUsecase(db, tokens, stripe, escrow);
+    usecase = new PlaceBidUsecase(db, tokens, stripe, escrow, outbidNotifier);
   });
 
   afterEach(() => {
@@ -533,6 +545,7 @@ describe('PlaceBidUsecase', () => {
         bidderId: 'bidder-9' as BidderId,
         amountCents: cents(5000),
         hold: { paymentIntentId: stripePaymentIntentId('pi_winner'), amountCents: cents(5000) },
+        contact,
       });
     });
 
@@ -717,6 +730,7 @@ describe('PlaceBidUsecase', () => {
         bidderId: 'bidder-1',
         amountCents: 5000,
         hold: { paymentIntentId: 'pi_old', amountCents: 5000 },
+        contact,
       });
     });
 
@@ -758,6 +772,7 @@ describe('PlaceBidUsecase', () => {
         bidderId: 'bidder-1' as BidderId,
         amountCents: cents(5000),
         hold: { paymentIntentId: stripePaymentIntentId('pi_locked'), amountCents: cents(5000) },
+        contact,
       });
     });
 
@@ -782,6 +797,7 @@ describe('PlaceBidUsecase', () => {
         bidderId: 'bidder-1' as BidderId,
         amountCents: cents(5000),
         hold: null,
+        contact,
       });
     });
 
@@ -789,6 +805,35 @@ describe('PlaceBidUsecase', () => {
       await usecase.execute(input({ amountCents: cents(5500) }));
 
       expect(escrow.releaseHold).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the bid outbids another bidder', () => {
+    beforeEach(() => {
+      leader('bidder-1', 5000);
+    });
+
+    it('notifies the previous leader once after the release', async () => {
+      await usecase.execute(input({ amountCents: cents(5500) }));
+
+      expect(outbidNotifier.notify).toHaveBeenCalledTimes(1);
+      expect(outbidNotifier.notify).toHaveBeenCalledWith({
+        auctionId,
+        outbidBidId: 'bid-1',
+        contact,
+        newLeadingCents: 5500,
+      });
+      expect(escrow.releaseHold.mock.invocationCallOrder[0]).toBeLessThan(
+        outbidNotifier.notify.mock.invocationCallOrder[0],
+      );
+    });
+  });
+
+  describe('when there is no previous leader', () => {
+    it('does not notify', async () => {
+      await usecase.execute(input());
+
+      expect(outbidNotifier.notify).not.toHaveBeenCalled();
     });
   });
 });

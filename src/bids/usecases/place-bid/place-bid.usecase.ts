@@ -18,11 +18,13 @@ import { EscrowTransactionService } from '../../../escrow/escrow-transaction.ser
 import { StripeGateway, type HoldAuthorization } from '../../../stripe/stripe-gateway';
 import { MAX_BID_CENTS } from '../../bid-increment';
 import { findBidRuleViolation, type BidRuleInput } from './bid-rules';
+import { OutbidNotifier } from './outbid-notifier';
 import {
   PlaceBidUsecaseDb,
   type ActiveHold,
   type AuthorizedHold,
   type LockedAuction,
+  type OutbidContact,
   type PlaceBidSession,
   type PlacedBid,
 } from './place-bid.usecase.db';
@@ -41,7 +43,13 @@ export type CardedBidder = {
   paymentMethodId: StripePaymentMethodId;
 };
 
-export type PreviousLeader = { bidId: BidId; bidderId: BidderId; amountCents: Cents; hold: ActiveHold | null };
+export type PreviousLeader = {
+  bidId: BidId;
+  bidderId: BidderId;
+  amountCents: Cents;
+  hold: ActiveHold | null;
+  contact: OutbidContact;
+};
 
 export type PlaceBidResult = { bid: PlacedBid; closeAt: Date; previousLeader: PreviousLeader | null };
 
@@ -66,6 +74,7 @@ export class PlaceBidUsecase {
     private readonly tokens: BidderTokenService,
     private readonly stripe: StripeGateway,
     private readonly escrow: EscrowTransactionService,
+    private readonly outbidNotifier: OutbidNotifier,
   ) {}
 
   async execute(input: PlaceBidInput): Promise<PlaceBidResult> {
@@ -89,6 +98,7 @@ export class PlaceBidUsecase {
     );
 
     await this.releasePrevious(result.previousLeader);
+    await this.notifyOutbid(input.auctionId, result);
 
     return result;
   }
@@ -301,6 +311,21 @@ export class PlaceBidUsecase {
     }
   }
 
+  private async notifyOutbid(auctionId: AuctionId, result: PlaceBidResult): Promise<void> {
+    const { previousLeader } = result;
+
+    if (previousLeader === null) {
+      return;
+    }
+
+    await this.outbidNotifier.notify({
+      auctionId,
+      outbidBidId: previousLeader.bidId,
+      contact: previousLeader.contact,
+      newLeadingCents: result.bid.amountCents,
+    });
+  }
+
   private async place(
     input: PlaceBidInput,
     bidder: CardedBidder,
@@ -328,7 +353,13 @@ export class PlaceBidUsecase {
       previousLeader:
         leading === null
           ? null
-          : { bidId: leading.id, bidderId: leading.bidderId, amountCents: leading.amountCents, hold: leading.hold },
+          : {
+              bidId: leading.id,
+              bidderId: leading.bidderId,
+              amountCents: leading.amountCents,
+              hold: leading.hold,
+              contact: leading.contact,
+            },
     };
   }
 
