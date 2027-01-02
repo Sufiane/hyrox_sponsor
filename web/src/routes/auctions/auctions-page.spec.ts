@@ -3,6 +3,8 @@ import { listFixture, summaryFixture } from '../../lib/auctions/auction-fixtures
 import type { AuctionListData } from '../../lib/auctions/auction-list-loader.ts';
 import AuctionsPage from './+page.svelte';
 
+vi.mock('$app/state', () => ({ page: { url: new URL('https://hyrox.example/auctions?status=open') } }));
+
 function data(overrides: Partial<AuctionListData> = {}): AuctionListData {
   return { params: {}, status: 'ok', page: listFixture(), ...overrides };
 }
@@ -20,8 +22,12 @@ describe('auctions list page', () => {
       expect(screen.getAllByRole('listitem')).toHaveLength(2);
     });
 
-    it('asks search engines not to index the page', () => {
-      expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+    it('is indexable with a query-free canonical', () => {
+      expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+      expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
+        'href',
+        'https://hyrox.example/auctions',
+      );
     });
 
     it('shows no load more link', () => {

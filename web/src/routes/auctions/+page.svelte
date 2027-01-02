@@ -2,6 +2,7 @@
   import AuctionCard from '../../lib/auctions/AuctionCard.svelte';
   import AuctionFilters from '../../lib/auctions/AuctionFilters.svelte';
   import { auctionListHref } from '../../lib/auctions/auction-list-url.ts';
+  import Seo from '../../lib/seo/Seo.svelte';
   import PageHeader from '../../lib/shell/PageHeader.svelte';
   import {
     BANNER_DANGER_CLASS,
@@ -17,10 +18,11 @@
   const nextCursor = $derived(data.page?.nextCursor ?? null);
 </script>
 
-<svelte:head>
-  <title>Auctions | Hyrox Sponsor</title>
-  <meta name="robots" content="noindex" />
-</svelte:head>
+<Seo
+  title="Auctions | Hyrox Sponsor"
+  description="Bid for a sponsor spot on a Hyrox athlete's body zone. A bid places a hold on your card, not a charge."
+  path="/auctions"
+/>
 
 <div class="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6 text-ink sm:px-6">
   <PageHeader

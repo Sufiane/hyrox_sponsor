@@ -28,8 +28,12 @@ describe('athlete public profile page', () => {
     render(AthletePage, { data: DATA });
   });
 
-  it('asks search engines not to index the page', () => {
-    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+  it('is indexable with a canonical for the profile', () => {
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+    expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      'https://hyrox.example/athletes/ath_1',
+    );
   });
 
   it('sets the title from the display name', () => {

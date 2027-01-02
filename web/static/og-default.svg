@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200">
+  <rect width="1200" height="1200" fill="#0b0f14"/>
+  <g transform="translate(0 285)">
+  <rect width="24" height="630" fill="#a3e635"/>
+  <path d="M760 630 L980 0 L1200 0 L1200 630 Z" fill="#161e27"/>
+  <path d="M900 630 L1070 140 L1200 140 L1200 630 Z" fill="#a3e635"/>
+  <rect x="96" y="96" width="120" height="8" fill="#a3e635"/>
+  <text x="96" y="290" font-family="Helvetica, Arial, sans-serif" font-weight="800" font-size="104" fill="#ffffff">Hyrox</text>
+  <text x="96" y="396" font-family="Helvetica, Arial, sans-serif" font-weight="800" font-size="104" fill="#a3e635">Sponsor</text>
+  <text x="96" y="500" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#ffffff">One body zone at a time.</text>
+  <text x="96" y="548" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#ffffff">Bid on an athlete's race day sponsorship.</text>
+  </g>
+</svg>

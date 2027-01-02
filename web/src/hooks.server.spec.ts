@@ -74,6 +74,22 @@ describe('handle', () => {
     });
   });
 
+  describe('when the path is a private page', () => {
+    beforeEach(() => {
+      flags.dev = false;
+    });
+
+    it.each(['/account/profile', '/staff/login', '/login', '/results/submit/e1'])(
+      'sets noindex on %s without the recovery headers',
+      async (pathname) => {
+        const response = await run(pathname, 200);
+
+        expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+        expect(response.headers.get('cache-control')).toBeNull();
+      },
+    );
+  });
+
   describe('when running in development', () => {
     it('lets dev routes render', async () => {
       flags.dev = true;

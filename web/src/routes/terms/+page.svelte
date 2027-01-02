@@ -1,13 +1,12 @@
 <script lang="ts">
+  import Seo from '../../lib/seo/Seo.svelte';
   import { TOS_VERSION } from '@hyrox-sponsor/shared/tos-version';
   import { TOS_DRAFT_NOTICE, TOS_SECTIONS, TOS_TITLE } from '../../lib/legal/terms.ts';
   import { PRIMARY_BUTTON_CLASS } from '../../lib/auth/auth-classes.ts';
   import { BANNER_WARN_CLASS } from '../../lib/ui/ui-classes.ts';
 </script>
 
-<svelte:head>
-  <title>{TOS_TITLE}</title>
-</svelte:head>
+<Seo title={TOS_TITLE} description="The terms of service for using Hyrox Sponsor." path="/terms" noindex />
 
 <div class="mx-auto flex max-w-2xl flex-col gap-8 p-6 pb-16">
   <header class="flex flex-col gap-3">

@@ -12,6 +12,8 @@ vi.mock('../../../lib/auctions/public-auction-api.browser.ts', () => ({
   browserPublicAuctionApi: (): Pick<PublicAuctionApi, 'get'> => ({ get: getMock }),
 }));
 
+vi.mock('$app/state', () => ({ page: { url: new URL('https://hyrox.example/auctions/auc_1') } }));
+
 const CLIENT_NOW = '2999-01-01T12:00:00.000Z';
 
 function nowDetail(overrides: Partial<PublicAuctionDetailJson> = {}): ApiResult<PublicAuctionDetailJson> {
@@ -45,9 +47,13 @@ describe('auction detail page', () => {
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Left pec - Sam K.');
     });
 
-    it('sets the title and asks search engines not to index', () => {
+    it('sets the title and canonical and stays indexable', () => {
       expect(document.title).toBe('Left pec - Sam K. | Auction');
-      expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+      expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+      expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
+        'href',
+        'https://hyrox.example/auctions/auc_1',
+      );
     });
 
     it('counts down to the close time', () => {

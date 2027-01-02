@@ -4,6 +4,7 @@
   import { formatRaceDate } from '../../../lib/results/format-race-date.ts';
   import Leaderboard from '../../../lib/results/Leaderboard.svelte';
   import { RESULTS_PAGE_SIZE } from '../../../lib/results/results-types.ts';
+  import Seo from '../../../lib/seo/Seo.svelte';
   import Breadcrumbs from '../../../lib/shell/Breadcrumbs.svelte';
   import PageHeader from '../../../lib/shell/PageHeader.svelte';
   import { LINK_CLASS } from '../../../lib/ui/ui-classes.ts';
@@ -21,9 +22,11 @@
   }
 </script>
 
-<svelte:head>
-  <title>{data.race.name} results</title>
-</svelte:head>
+<Seo
+  title="{data.race.name} results"
+  description="Leaderboards and finish times for {data.race.name} in {data.race.location}."
+  path={`/results/${encodeURIComponent(data.race.id)}`}
+/>
 
 <div class="mx-auto flex max-w-3xl flex-col gap-6 p-6 text-ink">
   <Breadcrumbs items={[{ label: 'Races', href: '/results' }, { label: data.race.name }]} />

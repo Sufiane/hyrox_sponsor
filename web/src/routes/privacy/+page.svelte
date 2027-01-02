@@ -1,12 +1,11 @@
 <script lang="ts">
+  import Seo from '../../lib/seo/Seo.svelte';
   import { PRIVACY_DRAFT_NOTICE, PRIVACY_PARAGRAPHS, PRIVACY_TITLE } from '../../lib/legal/privacy.ts';
   import PageHeader from '../../lib/shell/PageHeader.svelte';
   import { BANNER_WARN_CLASS, LINK_CLASS } from '../../lib/ui/ui-classes.ts';
 </script>
 
-<svelte:head>
-  <title>{PRIVACY_TITLE}</title>
-</svelte:head>
+<Seo title={PRIVACY_TITLE} description="How Hyrox Sponsor handles your personal data." path="/privacy" noindex />
 
 <div class="mx-auto flex max-w-2xl flex-col gap-6 p-6 pb-16">
   <PageHeader eyebrow="Legal" title={PRIVACY_TITLE} />

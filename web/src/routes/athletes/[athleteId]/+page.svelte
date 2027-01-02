@@ -5,6 +5,7 @@
   import RaceHistoryList from '../../../lib/athletes/RaceHistoryList.svelte';
   import SponsorCta from '../../../lib/athletes/SponsorCta.svelte';
   import type { UpcomingRace } from '../../../lib/athletes/SponsorCta.svelte';
+  import Seo from '../../../lib/seo/Seo.svelte';
   import ShareButton from '../../../lib/share/ShareButton.svelte';
   import { profileShareText, profileShareUrl } from '../../../lib/share/share-links.ts';
   import Breadcrumbs from '../../../lib/shell/Breadcrumbs.svelte';
@@ -18,14 +19,7 @@
   const upcoming = $derived(data.entries.filter((entry): entry is UpcomingRace => entry.zones != null));
 </script>
 
-<svelte:head>
-  <title>{title}</title>
-  <meta name="robots" content="noindex" />
-  <meta property="og:title" content={title} />
-  <meta property="og:description" content={text} />
-  <meta property="og:url" content={url} />
-  <meta property="og:type" content="website" />
-</svelte:head>
+<Seo {title} description={text} path={`/athletes/${encodeURIComponent(page.params.athleteId ?? '')}`} />
 
 <div class="mx-auto flex max-w-4xl flex-col gap-8 px-4 py-6 text-ink sm:px-6">
   <div class="flex flex-wrap items-center justify-between gap-3">

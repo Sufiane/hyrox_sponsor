@@ -19,6 +19,8 @@
   import { createOwnBidMemory, deriveBidStanding, isOwnHistoryBid } from '../../../lib/auctions/own-bid-memory.ts';
   import type { OwnBid } from '../../../lib/auctions/own-bid-memory.ts';
   import { browserPublicAuctionApi } from '../../../lib/auctions/public-auction-api.browser.ts';
+  import { auctionDescription } from '../../../lib/auctions/auction-seo.ts';
+  import Seo from '../../../lib/seo/Seo.svelte';
   import Breadcrumbs from '../../../lib/shell/Breadcrumbs.svelte';
   import { BANNER_DANGER_CLASS, EYEBROW_CLASS, HERO_CLASS, LINK_CLASS } from '../../../lib/ui/ui-classes.ts';
 
@@ -50,6 +52,9 @@
   const phase = $derived(derivePhase(detail.status, remainingMs(detail.closeAt, nowMs, offsetMs)));
   const zoneLabel = $derived(BODY_ZONE_LABELS[detail.zone as BodyZone] ?? detail.zone);
   const title = $derived(`${zoneLabel} - ${detail.athlete.displayName}`);
+  const description = $derived(
+    auctionDescription(zoneLabel, detail.athlete.displayName, detail.race.name, detail.race.location),
+  );
   const countdownTarget = $derived(phase === 'scheduled' ? detail.openAt : detail.closeAt);
   const countdownLabel = $derived(phase === 'scheduled' ? 'Opens in' : 'Closes in');
   const standing = $derived(deriveBidStanding(detail, ownBid));
@@ -167,10 +172,7 @@
   });
 </script>
 
-<svelte:head>
-  <title>{title} | Auction</title>
-  <meta name="robots" content="noindex" />
-</svelte:head>
+<Seo title="{title} | Auction" {description} path={`/auctions/${encodeURIComponent(data.id)}`} />
 
 <div class="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6 text-ink sm:px-6">
   <Breadcrumbs items={[{ label: 'Auctions', href: '/auctions' }, { label: detail.athlete.displayName }]} />
