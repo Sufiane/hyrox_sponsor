@@ -58,7 +58,7 @@ Never set `DEFAULT_ADMIN_DATABASE_URL` or `TEST_ADMIN_DATABASE_URL` in productio
 - Run `npx prisma migrate deploy` (never `migrate dev`) with the production `DATABASE_URL`, before the API deploy.
 - Latest migrations on main include `20261012100000_add_race_results`, `20261213090000_*`, and the payout-nudge columns `20261222100000_add_race_entry_payout_hold_notified_at`, `20261222120000_add_race_entry_payout_reminders_sent`, `20261222130000_add_race_entry_payout_last_nudged`.
 - Hand-written SQL objects (partial unique index `bid_one_leading_per_auction`, `athletes_adult_attestation_consistent` CHECK) are applied by migrations; do not let tooling regenerate or drop them (README "Hand-written SQL").
-- Backups: enable automated Postgres backups and test one restore before launch [unverified].
+- Backups: Railway backups plus nightly off-site dump with restore-verify; setup, RPO/RTO and restore drill in `docs/runbooks/backups.md` [unverified until the first drill is logged].
 - Test-mode and live-mode data never share a database (stripe-launch-checklist C5).
 - Connection pool: each API instance opens its own Prisma pool; size against the Postgres connection limit [unverified].
 
