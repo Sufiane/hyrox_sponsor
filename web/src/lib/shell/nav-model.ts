@@ -38,6 +38,7 @@ const STAFF_LINKS: NavLink[] = [
   { href: '/staff/bibs', label: 'Bibs' },
   { href: '/staff/results', label: 'Results' },
   { href: '/staff/blocked-payouts', label: 'Blocked payouts' },
+  { href: '/staff/races', label: 'Race catalogue' },
 ];
 
 const STAFF_LOGIN_PATH = '/staff/login';
