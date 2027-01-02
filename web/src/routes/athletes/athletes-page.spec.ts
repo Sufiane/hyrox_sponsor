@@ -4,7 +4,10 @@ import { DEFAULT_PARAMS, athletePage, raceItem } from '../../lib/athlete-search/
 import AthletesPage from './+page.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$app/state', () => ({ navigating: { to: null } }));
+vi.mock('$app/state', () => ({
+  navigating: { to: null },
+  page: { url: new URL('https://hyrox.example/athletes?q=sam') },
+}));
 
 function data(overrides: Partial<AthleteSearchData> = {}): AthleteSearchData {
   return { params: DEFAULT_PARAMS, status: 'ok', page: athletePage(), races: [], ...overrides };
@@ -16,8 +19,12 @@ describe('athletes search page', () => {
       render(AthletesPage, { data: data() });
     });
 
-    it('asks search engines not to index and sets the title', () => {
-      expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+    it('sets the title and a query-free canonical and stays indexable', () => {
+      expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+      expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
+        'href',
+        'https://hyrox.example/athletes',
+      );
       expect(document.title).toBe('Find athletes | Hyrox Sponsor');
     });
 

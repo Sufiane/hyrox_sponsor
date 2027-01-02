@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Seo from '../lib/seo/Seo.svelte';
   import QuickSearch from '../lib/athlete-search/QuickSearch.svelte';
   import { authedConnectApi } from '../lib/connect/authed-connect-api.ts';
   import PayoutGateBanner from '../lib/connect/PayoutGateBanner.svelte';
@@ -47,9 +48,7 @@
   ];
 </script>
 
-<svelte:head>
-  <title>Hyrox Sponsor</title>
-</svelte:head>
+<Seo title="Hyrox Sponsor" path="/" />
 
 <div class="mx-auto flex max-w-3xl flex-col gap-8 p-6 text-ink">
   {#if session.status === 'authenticated'}

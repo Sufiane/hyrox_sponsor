@@ -456,6 +456,13 @@ The repo is an npm workspace: the backend stays at the root, with two packages b
 - Dormant until slice C issues links; no new env var.
 - Spec: `docs/specs/2026-12-05-hyr-70-sca-recovery-design.md`.
 
+## SEO and social cards (HYR-107)
+
+- Every public page renders `web/src/lib/seo/Seo.svelte` (title, description, canonical, Open Graph, Twitter card with `web/static/og-default.png`, 1200x630; source `og-default.svg`). Canonicals drop query strings.
+- Web env: `VITE_SITE_URL` (optional, e.g. `https://hyroxsponsor.com`, no trailing slash). Used for canonical links, social cards, `/robots.txt` and `/sitemap.xml`. Unset falls back to the request origin, so set it in production to avoid a proxy-internal host.
+- Private prefixes (`web/src/lib/routing/noindex-paths.ts`) get `X-Robots-Tag: noindex, nofollow` and a `Disallow` in `/robots.txt`. `/terms` and `/privacy` stay noindex until HYR-95 and are not in the sitemap.
+- `/sitemap.xml` lists static routes plus races, auctions and athletes (capped at 5,000 URLs); if an upstream call fails it serves what it has. Cached 1 hour.
+
 ## Payment recovery page (HYR-125)
 
 `/pay/<token>` is the page behind the recovery email link. It opens the session above and confirms the saved card with Stripe.js (3-D Secure runs in Stripe's own modal).
