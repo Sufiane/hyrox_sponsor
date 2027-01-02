@@ -7,6 +7,10 @@ class ProbeController {
   @StaffAudited({ action: 'probe.act', targetType: 'probe', targetParam: 'id', bodyFields: ['reason'] })
   audited(): void {}
 
+  @Post()
+  @StaffAudited({ action: 'probe.create', targetType: 'probe', targetResponseField: 'id' })
+  created(): void {}
+
   @Post(':id/skip')
   plain(): void {}
 }
@@ -22,6 +26,14 @@ describe('StaffAudited', () => {
         targetParam: 'id',
         bodyFields: ['reason'],
       });
+    });
+  });
+
+  describe('when the target comes from the response body', () => {
+    it('stores the response field instead of a param', () => {
+      const options = Reflect.getMetadata(STAFF_AUDITED_KEY, ProbeController.prototype.created) as unknown;
+
+      expect(options).toEqual({ action: 'probe.create', targetType: 'probe', targetResponseField: 'id' });
     });
   });
 

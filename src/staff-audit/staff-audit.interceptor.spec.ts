@@ -171,5 +171,33 @@ describe('StaffAuditInterceptor', () => {
         expect(errorSpy).not.toHaveBeenCalled();
       });
     });
+
+    describe('when the target id comes from the response body', () => {
+      beforeEach(() => {
+        reflector.get.mockReturnValue({
+          action: 'race.create',
+          targetType: 'race',
+          targetResponseField: 'id',
+        } satisfies StaffAuditedOptions);
+        request.params = {};
+      });
+
+      describe('when the response carries the field', () => {
+        it('records it as the target id', async () => {
+          await lastValueFrom(interceptor.intercept(context, handlerReturning({ id: 'race-9' })));
+
+          expect(service.record.mock.calls[0]?.[0].targetId).toBe('race-9');
+        });
+      });
+
+      describe('when the response lacks the field', () => {
+        it('logs an error and records an empty target id', async () => {
+          await lastValueFrom(interceptor.intercept(context, handlerReturning(undefined)));
+
+          expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('staff_audit_target_id_empty'));
+          expect(service.record.mock.calls[0]?.[0].targetId).toBe('');
+        });
+      });
+    });
   });
 });

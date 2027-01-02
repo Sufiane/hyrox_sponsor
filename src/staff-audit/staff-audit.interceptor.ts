@@ -24,10 +24,20 @@ function pickDetail(body: Record<string, unknown> | undefined, fields: readonly 
   return Object.keys(detail).length > 0 ? detail : null;
 }
 
-function targetIdOf(request: AuditedRequest, param: string): string {
-  const value = request.params[param];
+function targetIdOf(request: AuditedRequest, options: StaffAuditedOptions, response: unknown): string {
+  if (options.targetResponseField !== undefined) {
+    const value = (response as Record<string, unknown> | null | undefined)?.[options.targetResponseField];
 
-  return typeof value === 'string' ? value : '';
+    return typeof value === 'string' ? value : '';
+  }
+
+  const param = request.params[options.targetParam];
+
+  return typeof param === 'string' ? param : '';
+}
+
+function targetSourceOf(options: StaffAuditedOptions): string {
+  return options.targetResponseField ?? options.targetParam;
 }
 
 @Injectable()
@@ -50,14 +60,14 @@ export class StaffAuditInterceptor implements NestInterceptor {
 
     return next.handle().pipe(
       mergeMap(async (value: unknown): Promise<unknown> => {
-        await this.record(request, options);
+        await this.record(request, options, value);
 
         return value;
       }),
     );
   }
 
-  private async record(request: AuditedRequest, options: StaffAuditedOptions): Promise<void> {
+  private async record(request: AuditedRequest, options: StaffAuditedOptions, response: unknown): Promise<void> {
     const staffId = request.staffId;
 
     if (staffId === undefined) {
@@ -66,11 +76,11 @@ export class StaffAuditInterceptor implements NestInterceptor {
       return;
     }
 
-    const targetId = targetIdOf(request, options.targetParam);
+    const targetId = targetIdOf(request, options, response);
 
     if (targetId === '') {
       this.logger.error(
-        `staff_audit_target_id_empty action=${options.action} staffId=${staffId} param=${options.targetParam}`,
+        `staff_audit_target_id_empty action=${options.action} staffId=${staffId} param=${targetSourceOf(options)}`,
       );
     }
 
