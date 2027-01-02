@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import type { DocumentKey } from '../common/document-key';
 import type { ResultProofKey } from '../common/result-proof-key';
 import type { SponsorshipProofKey } from '../common/sponsorship-proof-key';
@@ -19,4 +20,6 @@ export abstract class DocumentStorage {
   ): Promise<UploadPost>;
   abstract head(key: StorageKey): Promise<{ sizeBytes: number } | null>;
   abstract readRange(key: StorageKey, length: number): Promise<Buffer>;
+  abstract read(key: StorageKey, maxBytes: number): Promise<Buffer>;
+  abstract readStream(key: StorageKey): Promise<Readable>;
 }
