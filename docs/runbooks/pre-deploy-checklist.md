@@ -36,6 +36,7 @@ Status legend: **done** = closed in code, **open** = operational step, **[unveri
 | `PAYMENT_RECOVERY_BASE_URL` | Set to the web origin (no trailing slash) once the `/pay` page is deployed and stripe-launch-checklist A4 chose recovery on; unset means recovery off. Do not capture access-log paths for `/pay/*` on the web host | open |
 | `EMAIL_VERIFICATION_TTL_SECONDS`, `BIDDER_RECOVERY_TTL_SECONDS` | Defaults (86400 / 900) | open |
 | `AUCTION_SCHEDULER_ENABLED`, `PAYMENT_RECONCILIATION_ENABLED`, `JOB_MONITOR_ENABLED`, `TOKEN_PURGE_ENABLED` | See section 5 | open |
+| `ALERT_WEBHOOK_URL`, `ALERT_MIN_SEVERITY`, `ALERT_COOLDOWN_MINUTES`, `ALERT_WEBHOOK_TIMEOUT_MILLIS` | Slack-compatible incoming webhook for job alerts and chargebacks; unset means log only. Secret, never log it. See `alerting.md` | open |
 
 Never set `DEFAULT_ADMIN_DATABASE_URL` or `TEST_ADMIN_DATABASE_URL` in production (test-only).
 
@@ -89,7 +90,7 @@ All schedulers run in-process (`@nestjs/schedule`); there is no leader election.
 
 ## 7. Monitoring and alerts
 
-- [ ] Log platform with alert rules from `payment-job-alerts.md` section 4 (any `job_alert` error, any `stripe_dispute_opened`, missing `job_health` for 15 min). Delivery is infra; nothing in this repo pushes alerts.
+- [ ] Log platform with alert rules from `payment-job-alerts.md` section 4 (any `job_alert` error, any `stripe_dispute_opened`, missing `job_health` for 15 min). Job alerts and `stripe_dispute_opened` can also be pushed to a webhook (`ALERT_WEBHOOK_URL`, `alerting.md`); missing `job_health` is still log-platform only.
 - [ ] External uptime monitor on `/health` (page) and `/ready` (alert). Delivery is infra; nothing in this repo.
 - [ ] Named on-call for payment alerts and chargeback deadlines.
 - [ ] Error tracking (Sentry or equivalent) for web and API: not integrated [unverified]; decide.

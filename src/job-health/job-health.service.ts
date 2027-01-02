@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { AlertRouterService } from '../alerting/alert-router.service';
 import { JobHealthDb } from './job-health.db';
 import { SIGNAL_CODES, evaluateSignals, type Finding } from './job-health.signals';
 
@@ -10,7 +11,10 @@ function describeFinding(finding: Finding): string {
 export class JobHealthService {
   private readonly logger = new Logger(JobHealthService.name);
 
-  constructor(private readonly db: JobHealthDb) {}
+  constructor(
+    private readonly db: JobHealthDb,
+    private readonly router: AlertRouterService,
+  ) {}
 
   async check(now: Date): Promise<number> {
     const probes = await this.db.probeAll(now);
@@ -23,6 +27,11 @@ export class JobHealthService {
         this.logger.warn(describeFinding(finding));
       }
     }
+
+    await this.router.reconcile(
+      findings.map((finding) => ({ code: finding.code, severity: finding.severity, text: describeFinding(finding) })),
+      now,
+    );
 
     this.logger.log(`job_health alerts=${findings.length} signals=${SIGNAL_CODES.length}`);
 

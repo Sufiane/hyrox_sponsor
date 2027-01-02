@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AlertingModule } from '../alerting/alerting.module';
 import { AuctionDb } from './auction.db';
 import { ChargeDisputeDb } from './charge-dispute.db';
 import { ChargeDisputeHandler } from './charge-dispute.handler';
@@ -26,6 +27,7 @@ import { StaffBlockedPayoutsModule } from './usecases/staff-blocked-payouts/staf
 @Module({
   controllers: [PaymentRecoveryController],
   imports: [
+    AlertingModule,
     MaterializeAuctionsModule,
     OpenAuctionsModule,
     NotifyPreOpenPayoutsModule,

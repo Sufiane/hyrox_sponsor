@@ -719,3 +719,77 @@ describe('validateEnv TOKEN_PURGE_ENABLED', () => {
     });
   });
 });
+
+describe('validateEnv alerting', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('when nothing is set', () => {
+    it('applies the defaults', () => {
+      const env = validateEnv(validEnv);
+
+      expect(env.ALERT_WEBHOOK_URL).toBeUndefined();
+      expect(env.ALERT_MIN_SEVERITY).toBe('warn');
+      expect(env.ALERT_COOLDOWN_MINUTES).toBe(60);
+      expect(env.ALERT_WEBHOOK_TIMEOUT_MILLIS).toBe(5_000);
+    });
+  });
+
+  describe('when ALERT_WEBHOOK_URL is blank', () => {
+    it('treats it as unset', () => {
+      expect(validateEnv({ ...validEnv, ALERT_WEBHOOK_URL: '  ' }).ALERT_WEBHOOK_URL).toBeUndefined();
+    });
+  });
+
+  describe('when ALERT_WEBHOOK_URL is a url', () => {
+    it('keeps it', () => {
+      const url = 'https://hooks.slack.com/services/T0/B0/xyz';
+
+      expect(validateEnv({ ...validEnv, ALERT_WEBHOOK_URL: url }).ALERT_WEBHOOK_URL).toBe(url);
+    });
+  });
+
+  describe('when ALERT_WEBHOOK_URL is not a url', () => {
+    it('rejects the env', () => {
+      expect(() => validateEnv({ ...validEnv, ALERT_WEBHOOK_URL: 'not a url' })).toThrow('env_invalid');
+    });
+  });
+
+  describe('when ALERT_MIN_SEVERITY is error', () => {
+    it('accepts it', () => {
+      expect(validateEnv({ ...validEnv, ALERT_MIN_SEVERITY: 'error' }).ALERT_MIN_SEVERITY).toBe('error');
+    });
+  });
+
+  describe('when ALERT_MIN_SEVERITY is unknown', () => {
+    it('rejects the env', () => {
+      expect(() => validateEnv({ ...validEnv, ALERT_MIN_SEVERITY: 'info' })).toThrow('env_invalid');
+    });
+  });
+
+  describe('when ALERT_COOLDOWN_MINUTES is below 1', () => {
+    it('rejects the env', () => {
+      expect(() => validateEnv({ ...validEnv, ALERT_COOLDOWN_MINUTES: '0' })).toThrow('env_invalid');
+    });
+  });
+
+  describe('when ALERT_WEBHOOK_TIMEOUT_MILLIS is below 100', () => {
+    it('rejects the env', () => {
+      expect(() => validateEnv({ ...validEnv, ALERT_WEBHOOK_TIMEOUT_MILLIS: '99' })).toThrow('env_invalid');
+    });
+  });
+
+  describe('when the numeric values are valid strings', () => {
+    it('parses them to numbers', () => {
+      const env = validateEnv({ ...validEnv, ALERT_COOLDOWN_MINUTES: '15', ALERT_WEBHOOK_TIMEOUT_MILLIS: '2000' });
+
+      expect(env.ALERT_COOLDOWN_MINUTES).toBe(15);
+      expect(env.ALERT_WEBHOOK_TIMEOUT_MILLIS).toBe(2000);
+    });
+  });
+});

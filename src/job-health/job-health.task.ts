@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Interval } from '@nestjs/schedule';
+import { AlertRouterService } from '../alerting/alert-router.service';
 import type { EnvironmentVariables } from '../config/env.validation';
 import { JobHealthService } from './job-health.service';
 
@@ -13,6 +14,7 @@ export class JobHealthTask {
 
   constructor(
     private readonly health: JobHealthService,
+    private readonly router: AlertRouterService,
     private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
 
@@ -28,6 +30,14 @@ export class JobHealthTask {
       await this.health.check(new Date());
     } catch (error) {
       this.logger.error(`job_health_probe_failed: ${error instanceof Error ? error.message : String(error)}`);
+      await this.router.raise(
+        {
+          code: 'job_health_probe_failed',
+          severity: 'error',
+          text: 'job_health_probe_failed: job monitor could not run its probes',
+        },
+        new Date(),
+      );
     } finally {
       this.running = false;
     }

@@ -31,6 +31,9 @@ const DEFAULT_BIDDER_RECOVERY_TTL_SECONDS = 900;
 const MIN_BIDDER_RECOVERY_TTL_SECONDS = 60;
 const DEFAULT_PASSWORD_RESET_TTL_SECONDS = 3_600;
 const MIN_PASSWORD_RESET_TTL_SECONDS = 60;
+const DEFAULT_ALERT_COOLDOWN_MINUTES = 60;
+const DEFAULT_ALERT_WEBHOOK_TIMEOUT_MILLIS = 5_000;
+const MIN_ALERT_WEBHOOK_TIMEOUT_MILLIS = 100;
 
 function toBoolean({ value }: { value: unknown }): unknown {
   if (value === 'true') {
@@ -42,6 +45,16 @@ function toBoolean({ value }: { value: unknown }): unknown {
   }
 
   return value;
+}
+
+function toOptionalUrl({ value }: { value: unknown }): unknown {
+  if (typeof value !== 'string') {
+    return value;
+  }
+
+  const trimmed = value.trim();
+
+  return trimmed === '' ? undefined : trimmed;
 }
 
 function toOptionalBaseUrl({ value }: { value: unknown }): unknown {
@@ -222,6 +235,24 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(MIN_PASSWORD_RESET_TTL_SECONDS)
   PASSWORD_RESET_TTL_SECONDS: number = DEFAULT_PASSWORD_RESET_TTL_SECONDS;
+
+  @Transform(toOptionalUrl)
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  ALERT_WEBHOOK_URL?: string;
+
+  @IsIn(['warn', 'error'])
+  ALERT_MIN_SEVERITY: 'warn' | 'error' = 'warn';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  ALERT_COOLDOWN_MINUTES: number = DEFAULT_ALERT_COOLDOWN_MINUTES;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(MIN_ALERT_WEBHOOK_TIMEOUT_MILLIS)
+  ALERT_WEBHOOK_TIMEOUT_MILLIS: number = DEFAULT_ALERT_WEBHOOK_TIMEOUT_MILLIS;
 }
 
 export function validateEnv(raw: Record<string, unknown>): EnvironmentVariables {
