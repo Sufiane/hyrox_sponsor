@@ -273,6 +273,47 @@ describe('validateEnv', () => {
     });
   });
 
+  describe('when the Sentry variables are unset', () => {
+    it('leaves them undefined', () => {
+      const env = validateEnv(validEnv);
+
+      expect(env.SENTRY_DSN).toBeUndefined();
+      expect(env.SENTRY_ENVIRONMENT).toBeUndefined();
+      expect(env.SENTRY_RELEASE).toBeUndefined();
+    });
+  });
+
+  describe('when the Sentry variables are blank', () => {
+    it('treats them as unset', () => {
+      const env = validateEnv({ ...validEnv, SENTRY_DSN: '  ', SENTRY_ENVIRONMENT: '', SENTRY_RELEASE: ' ' });
+
+      expect(env.SENTRY_DSN).toBeUndefined();
+      expect(env.SENTRY_ENVIRONMENT).toBeUndefined();
+      expect(env.SENTRY_RELEASE).toBeUndefined();
+    });
+  });
+
+  describe('when the Sentry variables are set', () => {
+    it('returns them', () => {
+      const env = validateEnv({
+        ...validEnv,
+        SENTRY_DSN: 'https://key@o1.ingest.sentry.io/2',
+        SENTRY_ENVIRONMENT: 'staging',
+        SENTRY_RELEASE: 'abc123',
+      });
+
+      expect(env.SENTRY_DSN).toBe('https://key@o1.ingest.sentry.io/2');
+      expect(env.SENTRY_ENVIRONMENT).toBe('staging');
+      expect(env.SENTRY_RELEASE).toBe('abc123');
+    });
+  });
+
+  describe('when SENTRY_DSN is not a url', () => {
+    it('rejects the env', () => {
+      expect(() => validateEnv({ ...validEnv, SENTRY_DSN: 'not a url' })).toThrow('env_invalid');
+    });
+  });
+
   describe('when STAFF_JWT_SECRET is missing', () => {
     it('throws env_invalid', () => {
       const raw: Record<string, unknown> = { ...validEnv };

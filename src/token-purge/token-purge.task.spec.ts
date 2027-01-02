@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { type Mock, type MockInstance } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import type { EnvironmentVariables } from '../config/env.validation';
+import type { ErrorReporter } from '../observability/error-reporter';
 import type { TokenPurgeService } from './token-purge.service';
 import { TokenPurgeTask } from './token-purge.task';
 
@@ -10,6 +11,7 @@ describe('TokenPurgeTask', () => {
   let service: DeepMockProxy<TokenPurgeService>;
   let config: DeepMockProxy<ConfigService<EnvironmentVariables, true>>;
   let flag: Mock;
+  let capture: Mock;
   let task: TokenPurgeTask;
   let error: MockInstance;
 
@@ -20,7 +22,8 @@ describe('TokenPurgeTask', () => {
     flag = config.get as Mock;
     flag.mockReturnValue(true);
     service.execute.mockResolvedValue({ athleteDeleted: 0, staffDeleted: 0 });
-    task = new TokenPurgeTask(service, config);
+    capture = vi.fn();
+    task = new TokenPurgeTask(service, config, { capture } as unknown as ErrorReporter);
   });
 
   afterEach(() => {
@@ -71,6 +74,12 @@ describe('TokenPurgeTask', () => {
   describe('when the purge throws', () => {
     beforeEach(() => {
       service.execute.mockRejectedValueOnce(new Error('boom'));
+    });
+
+    it('reports the error', async () => {
+      await task.run();
+
+      expect(capture).toHaveBeenCalledExactlyOnceWith(new Error('boom'));
     });
 
     it('logs refresh_token_purge_error', async () => {

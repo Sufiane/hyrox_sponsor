@@ -50,6 +50,18 @@ module.exports = {
         path: 'node_modules/stripe',
       },
     },
+    {
+      name: 'no-sentry-sdk-outside-sentry-adapter',
+      comment: 'Only the Sentry adapter may import the Sentry SDK; everything else uses the ErrorReporter port.',
+      severity: 'error',
+      from: {
+        path: '^src/',
+        pathNot: '^src/observability/sentry\\.adapter(\\.spec)?\\.ts$',
+      },
+      to: {
+        path: 'node_modules/@sentry',
+      },
+    },
   ],
   options: {
     doNotFollow: {

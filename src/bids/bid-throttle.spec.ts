@@ -38,7 +38,7 @@ async function startApp(hops: number): Promise<{ app: NestExpressApplication; ba
   }).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
 
-  app.useGlobalFilters(new DomainErrorFilter());
+  app.useGlobalFilters(new DomainErrorFilter({ capture: vi.fn() }));
   app.useGlobalPipes(createValidationPipe());
   applyTrustProxy(app, hops);
   await app.listen(0);

@@ -61,7 +61,7 @@ describe('BidController', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
-    app.useGlobalFilters(new DomainErrorFilter());
+    app.useGlobalFilters(new DomainErrorFilter({ capture: vi.fn() }));
     app.useGlobalPipes(createValidationPipe());
     await app.listen(0);
     baseUrl = await app.getUrl();

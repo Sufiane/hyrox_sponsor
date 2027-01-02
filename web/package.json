@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@hyrox-sponsor/shared": "*",
+    "@sentry/sveltekit": "11.30.0",
     "@stripe/stripe-js": "10.3.0",
     "cookie": "2.0.1"
   },

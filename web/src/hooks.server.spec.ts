@@ -8,6 +8,11 @@ vi.mock('$app/env', () => ({
   },
 }));
 
+vi.mock('@sentry/sveltekit', () => ({
+  init: vi.fn(),
+  handleErrorWithSentry: vi.fn(),
+}));
+
 const { handle } = await import('./hooks.server.ts');
 
 function run(pathname: string, status: number): Promise<Response> {

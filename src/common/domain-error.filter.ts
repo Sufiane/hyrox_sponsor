@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpStatus, Logger } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { ErrorReporter } from '../observability/error-reporter';
 import {
   StripeIdempotencyConflictError,
   StripeMisconfiguredError,
@@ -33,6 +34,12 @@ const STATUS_BY_ERROR: ReadonlyArray<readonly [DomainErrorClass, HttpStatus]> = 
   [StripeMisconfiguredError, HttpStatus.BAD_GATEWAY],
 ];
 
+export function statusForDomainError(exception: DomainError): HttpStatus {
+  const match = STATUS_BY_ERROR.find(([errorClass]) => exception instanceof errorClass);
+
+  return match ? match[1] : HttpStatus.INTERNAL_SERVER_ERROR;
+}
+
 const ERROR_LABEL_BY_STATUS: Partial<Record<HttpStatus, string>> = {
   [HttpStatus.BAD_REQUEST]: 'Bad Request',
   [HttpStatus.UNAUTHORIZED]: 'Unauthorized',
@@ -50,21 +57,23 @@ const ERROR_LABEL_BY_STATUS: Partial<Record<HttpStatus, string>> = {
 export class DomainErrorFilter implements ExceptionFilter<DomainError> {
   private readonly logger = new Logger(DomainErrorFilter.name);
 
+  constructor(private readonly errorReporter: ErrorReporter) {}
+
   catch(exception: DomainError, host: ArgumentsHost): void {
-    const status = this.statusFor(exception);
+    const status = statusForDomainError(exception);
 
     this.logger.warn(`Domain error ${exception.code} -> ${status}`);
+
+    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      const route = host.switchToHttp().getRequest<Request | undefined>()?.route as { path?: string } | undefined;
+
+      this.errorReporter.capture(exception, { route: route?.path });
+    }
 
     host.switchToHttp().getResponse<Response>().status(status).json({
       statusCode: status,
       message: exception.code,
       error: ERROR_LABEL_BY_STATUS[status],
     });
-  }
-
-  private statusFor(exception: DomainError): HttpStatus {
-    const match = STATUS_BY_ERROR.find(([errorClass]) => exception instanceof errorClass);
-
-    return match ? match[1] : HttpStatus.INTERNAL_SERVER_ERROR;
   }
 }

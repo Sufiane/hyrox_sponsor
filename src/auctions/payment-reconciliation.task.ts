@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import type { EnvironmentVariables } from '../config/env.validation';
+import { ErrorReporter } from '../observability/error-reporter';
 import { AuctionService } from './auction.service';
 
 const HOURLY_AT_MINUTE_17 = '17 * * * *';
@@ -14,6 +15,7 @@ export class PaymentReconciliationTask {
   constructor(
     private readonly auctions: AuctionService,
     private readonly config: ConfigService<EnvironmentVariables, true>,
+    private readonly errorReporter: ErrorReporter,
   ) {}
 
   @Cron(HOURLY_AT_MINUTE_17)
@@ -31,6 +33,7 @@ export class PaymentReconciliationTask {
         `Payment reconciliation: scanned=${totals.scanned} canceled=${totals.canceled} released=${totals.released} voided=${totals.voided} flagged=${totals.flagged} failed=${totals.failed}`,
       );
     } catch (error) {
+      this.errorReporter.capture(error);
       this.logger.error(`Payment reconciliation failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       this.running = false;

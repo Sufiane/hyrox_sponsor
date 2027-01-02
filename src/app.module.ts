@@ -31,12 +31,15 @@ import { HealthModule } from './health/health.module';
 import { JobHealthModule } from './job-health/job-health.module';
 import { TokenPurgeModule } from './token-purge/token-purge.module';
 import { DomainErrorFilter } from './common/domain-error.filter';
+import { ObservabilityModule } from './observability/observability.module';
+import { UnhandledExceptionFilter } from './observability/unhandled-exception.filter';
 import { validateEnv } from './config/env.validation';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     ScheduleModule.forRoot(),
+    ObservabilityModule,
     PrismaModule,
     AthletesModule,
     AthleteProfileModule,
@@ -68,6 +71,8 @@ import { validateEnv } from './config/env.validation';
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Nest checks later-registered global filters first, so the catch-all must come before the specific one.
+    { provide: APP_FILTER, useClass: UnhandledExceptionFilter },
     { provide: APP_FILTER, useClass: DomainErrorFilter },
   ],
 })

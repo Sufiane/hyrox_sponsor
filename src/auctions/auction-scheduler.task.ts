@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Interval } from '@nestjs/schedule';
 import type { EnvironmentVariables } from '../config/env.validation';
+import { ErrorReporter } from '../observability/error-reporter';
 import { AuctionService } from './auction.service';
 
 const ONE_MINUTE_MILLIS = 60_000;
@@ -15,6 +16,7 @@ export class AuctionSchedulerTask {
   constructor(
     private readonly auctions: AuctionService,
     private readonly config: ConfigService<EnvironmentVariables, true>,
+    private readonly errorReporter: ErrorReporter,
   ) {}
 
   @Interval(TICK_INTERVAL_MILLIS)
@@ -35,6 +37,7 @@ export class AuctionSchedulerTask {
         );
       }
     } catch (error) {
+      this.errorReporter.capture(error);
       this.logger.error(`Auction tick failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       this.running = false;
