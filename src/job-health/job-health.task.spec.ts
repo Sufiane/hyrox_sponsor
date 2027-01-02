@@ -1,11 +1,13 @@
 import { Logger } from '@nestjs/common';
 import { type Mock } from 'vitest';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import type { AlertRouterService } from '../alerting/alert-router.service';
 import { JobHealthService } from './job-health.service';
 import { JobHealthTask } from './job-health.task';
 
 describe('JobHealthTask', () => {
   let service: DeepMockProxy<JobHealthService>;
+  let router: DeepMockProxy<AlertRouterService>;
   let config: { get: Mock };
   let task: JobHealthTask;
   let error: ReturnType<typeof vi.spyOn>;
@@ -14,7 +16,8 @@ describe('JobHealthTask', () => {
     error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     service = mockDeep<JobHealthService>();
     config = { get: vi.fn().mockReturnValue(true) };
-    task = new JobHealthTask(service, config as never);
+    router = mockDeep<AlertRouterService>();
+    task = new JobHealthTask(service, router, config as never);
   });
 
   afterEach(() => {
@@ -75,6 +78,28 @@ describe('JobHealthTask', () => {
       await task.tick();
 
       expect(service.check).toHaveBeenCalledTimes(2);
+    });
+
+    it('raises job_health_probe_failed without the error message', async () => {
+      await task.tick();
+
+      expect(router.raise).toHaveBeenCalledWith(
+        {
+          code: 'job_health_probe_failed',
+          severity: 'error',
+          text: 'job_health_probe_failed: job monitor could not run its probes',
+        },
+        expect.any(Date),
+      );
+      expect(router.reconcile).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the check succeeds', () => {
+    it('does not raise', async () => {
+      await task.tick();
+
+      expect(router.raise).not.toHaveBeenCalled();
     });
   });
 });

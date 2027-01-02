@@ -190,6 +190,7 @@ Monitoring (HYR-25): alert on `expiry_attempts >= 3`, on `Auction <id> expiry de
 
 - Set `AUCTION_SCHEDULER_ENABLED=false` on replicas or local workspaces that should not tick (default `true`). If it is disabled everywhere, auctions silently stall; each tick that changes something logs its counts.
 - Set `JOB_MONITOR_ENABLED=false` to silence the job monitor on a replica (default `true`, independent of `AUCTION_SCHEDULER_ENABLED`).
+- Alert routing (HYR-103, `docs/runbooks/alerting.md`): set `ALERT_WEBHOOK_URL` to a Slack-compatible incoming webhook to receive job-monitor signals and chargeback alerts (unset = log only). `ALERT_MIN_SEVERITY` (`warn` default, or `error`), `ALERT_COOLDOWN_MINUTES` (reminder interval, default 60), `ALERT_WEBHOOK_TIMEOUT_MILLIS` (default 5000). State is in memory per instance, so set `JOB_MONITOR_ENABLED=false` on replicas.
 - Set `TOKEN_PURGE_ENABLED=false` to stop the daily expired refresh token purge on a replica (default `true`).
 - Spec: `docs/specs/2026-10-09-auction-scheduling-design.md`.
 

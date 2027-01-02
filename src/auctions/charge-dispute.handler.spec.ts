@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { mock, type MockProxy } from 'vitest-mock-extended';
+import type { AlertRouterService } from '../alerting/alert-router.service';
 import { auctionId } from '../common/ids';
 import { cents } from '../common/money';
 import { StripeUnavailableError } from '../common/stripe-errors';
@@ -45,6 +46,7 @@ describe('ChargeDisputeHandler', () => {
   let stripe: MockProxy<StripeGateway>;
   let db: MockProxy<ChargeDisputeDb>;
   let registry: MockProxy<StripeEventHandlerRegistry>;
+  let alerts: MockProxy<AlertRouterService>;
   let handler: ChargeDisputeHandler;
   let warnLog: ReturnType<typeof vi.spyOn>;
   let errorLog: ReturnType<typeof vi.spyOn>;
@@ -59,9 +61,10 @@ describe('ChargeDisputeHandler', () => {
     stripe = mock<StripeGateway>();
     db = mock<ChargeDisputeDb>();
     registry = mock<StripeEventHandlerRegistry>();
+    alerts = mock<AlertRouterService>();
     stripe.retrieveDispute.mockResolvedValue(dispute());
     db.findAuctionByPaymentIntent.mockResolvedValue(disputedAuction());
-    handler = new ChargeDisputeHandler(stripe, db, registry);
+    handler = new ChargeDisputeHandler(stripe, db, registry, alerts);
   });
 
   afterEach(() => {
@@ -158,6 +161,18 @@ describe('ChargeDisputeHandler', () => {
       );
     });
 
+    it('notifies a minimal alert without amount or reason', async () => {
+      await handler.handle(eventWith('charge.dispute.created'));
+
+      expect(alerts.notify).toHaveBeenCalledWith({
+        code: 'stripe_dispute_opened',
+        severity: 'error',
+        text:
+          'stripe_dispute_opened dispute=dp_1 auction=auction-1 ' +
+          'evidence_due_by=2026-12-28T23:59:59.000Z already_paid_out=false',
+      });
+    });
+
     describe('when the auction is already paid out', () => {
       it('flags already_paid_out=true', async () => {
         db.findAuctionByPaymentIntent.mockResolvedValue(disputedAuction({ hasTransfer: true }));
@@ -176,6 +191,14 @@ describe('ChargeDisputeHandler', () => {
 
         expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('evidence_due_by=none'));
       });
+    });
+  });
+
+  describe('when the event is not charge.dispute.created', () => {
+    it('does not notify', async () => {
+      await handler.handle(eventWith('charge.dispute.closed'));
+
+      expect(alerts.notify).not.toHaveBeenCalled();
     });
   });
 

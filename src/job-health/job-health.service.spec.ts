@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
+import type { AlertRouterService } from '../alerting/alert-router.service';
 import { auctionId } from '../common/ids';
 import type { JobHealthDb } from './job-health.db';
 import { JobHealthService } from './job-health.service';
@@ -16,6 +17,7 @@ function probes(overrides: Partial<Record<SignalCode, Probe>>): Record<SignalCod
 
 describe('JobHealthService.check', () => {
   let db: DeepMockProxy<JobHealthDb>;
+  let router: DeepMockProxy<AlertRouterService>;
   let service: JobHealthService;
   let log: ReturnType<typeof vi.spyOn>;
   let error: ReturnType<typeof vi.spyOn>;
@@ -26,7 +28,8 @@ describe('JobHealthService.check', () => {
     error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     db = mockDeep<JobHealthDb>();
-    service = new JobHealthService(db);
+    router = mockDeep<AlertRouterService>();
+    service = new JobHealthService(db, router);
   });
 
   afterEach(() => {
@@ -100,6 +103,62 @@ describe('JobHealthService.check', () => {
     it('rejects without logging a heartbeat', async () => {
       await expect(service.check(now)).rejects.toThrow('db down');
       expect(log).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('routing', () => {
+    describe('when signals are breached', () => {
+      beforeEach(() => {
+        db.probeAll.mockResolvedValue(
+          probes({
+            settlement_stuck: {
+              count: 3,
+              sample: [{ auctionId: auctionId('a1'), since: new Date('2026-12-12T10:25:00Z') }],
+            },
+            payment_failed_recent: { count: 1, sample: [{ auctionId: auctionId('a3'), since: now }] },
+          }),
+        );
+      });
+
+      it('reconciles the candidates with the log text', async () => {
+        await service.check(now);
+
+        expect(router.reconcile).toHaveBeenCalledWith(
+          [
+            {
+              code: 'settlement_stuck',
+              severity: 'error',
+              text: 'job_alert code=settlement_stuck count=3 oldest_age_min=95 auctions=a1',
+            },
+            {
+              code: 'payment_failed_recent',
+              severity: 'warn',
+              text: 'job_alert code=payment_failed_recent count=1 oldest_age_min=0 auctions=a3',
+            },
+          ],
+          now,
+        );
+      });
+    });
+
+    describe('when nothing is breached', () => {
+      it('reconciles an empty list so recoveries fire', async () => {
+        db.probeAll.mockResolvedValue(probes({}));
+
+        await service.check(now);
+
+        expect(router.reconcile).toHaveBeenCalledWith([], now);
+      });
+    });
+
+    describe('when the probes throw', () => {
+      it('does not reconcile', async () => {
+        db.probeAll.mockRejectedValue(new Error('db down'));
+
+        await expect(service.check(now)).rejects.toThrow('db down');
+
+        expect(router.reconcile).not.toHaveBeenCalled();
+      });
     });
   });
 });

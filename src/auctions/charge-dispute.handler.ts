@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { AlertRouterService } from '../alerting/alert-router.service';
 import { InvalidValueError } from '../common/domain-error';
 import { stripeDisputeId, type StripeDisputeId } from '../common/stripe-ids';
 import { StripeGateway, type DisputeSnapshot, type StripeEvent } from '../stripe/stripe-gateway';
@@ -19,6 +20,7 @@ export class ChargeDisputeHandler extends StripeEventHandler implements OnModule
     private readonly stripe: StripeGateway,
     private readonly db: ChargeDisputeDb,
     private readonly registry: StripeEventHandlerRegistry,
+    private readonly alerts: AlertRouterService,
   ) {
     super();
   }
@@ -58,10 +60,10 @@ export class ChargeDisputeHandler extends StripeEventHandler implements OnModule
       return;
     }
 
-    this.report(event.type, dispute, auction);
+    await this.report(event.type, dispute, auction);
   }
 
-  private report(eventType: string, dispute: DisputeSnapshot, auction: DisputedAuction): void {
+  private async report(eventType: string, dispute: DisputeSnapshot, auction: DisputedAuction): Promise<void> {
     const base = `dispute=${dispute.id} auction=${auction.auctionId}`;
 
     if (eventType === CREATED_EVENT) {
@@ -69,6 +71,7 @@ export class ChargeDisputeHandler extends StripeEventHandler implements OnModule
         `stripe_dispute_opened ${base} amount_cents=${dispute.amountCents} reason=${dispute.reason} ` +
           `evidence_due_by=${this.dueBy(dispute)} already_paid_out=${auction.hasTransfer}`,
       );
+      await this.alertOpened(base, dispute, auction);
 
       return;
     }
@@ -92,6 +95,14 @@ export class ChargeDisputeHandler extends StripeEventHandler implements OnModule
     }
 
     this.logger.debug(`Dispute ${dispute.id} updated, status=${dispute.status}`);
+  }
+
+  private async alertOpened(base: string, dispute: DisputeSnapshot, auction: DisputedAuction): Promise<void> {
+    await this.alerts.notify({
+      code: 'stripe_dispute_opened',
+      severity: 'error',
+      text: `stripe_dispute_opened ${base} evidence_due_by=${this.dueBy(dispute)} already_paid_out=${auction.hasTransfer}`,
+    });
   }
 
   private dueBy(dispute: DisputeSnapshot): string {

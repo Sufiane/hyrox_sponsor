@@ -1,6 +1,6 @@
 # Payment and auction job alerts (HYR-25)
 
-Spec: `docs/specs/2026-12-12-hyr-25-job-monitoring-design.md`. This repo emits signals and documents them. Delivering alerts (pager, Slack, log shipping) is infra and not built.
+Spec: `docs/specs/2026-12-12-hyr-25-job-monitoring-design.md`. This repo emits signals and documents them. Since HYR-103 the job signals, `job_health_probe_failed` and `stripe_dispute_opened` are also pushed to a Slack-compatible webhook when `ALERT_WEBHOOK_URL` is set; see `docs/runbooks/alerting.md`. Log-platform rules (section 4) remain the fallback and the only cover for a missing heartbeat.
 
 ## 1. How it works
 
