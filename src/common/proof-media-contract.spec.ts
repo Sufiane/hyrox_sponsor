@@ -12,3 +12,15 @@ describe('proof media limits contract', () => {
     });
   });
 });
+
+describe('image limits', () => {
+  it('pins the sanitiser limits', () => {
+    expect([
+      backend.IMAGE_MAX_PIXELS,
+      backend.IMAGE_MIN_SIDE_PX,
+      backend.IMAGE_MAX_OUTPUT_SIDE_PX,
+      backend.IMAGE_JPEG_QUALITY,
+      backend.IMAGE_WEBP_QUALITY,
+    ]).toEqual([50_000_000, 200, 4_096, 85, 85]);
+  });
+});

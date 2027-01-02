@@ -1,4 +1,4 @@
-import { detectDocumentType } from './document-sniffer';
+import { detectBibPhoto, detectDocumentType, detectVerificationDocument } from './document-sniffer';
 
 const webp = Buffer.concat([
   Buffer.from('RIFF', 'ascii'),
@@ -26,6 +26,36 @@ describe('detectDocumentType', () => {
       ['a RIFF container that is not WebP', Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE')])],
     ])('returns null for %s', (_name, buffer) => {
       expect(detectDocumentType(buffer)).toBeNull();
+    });
+  });
+});
+
+describe('detectBibPhoto', () => {
+  describe('when the bytes are a PDF', () => {
+    it('returns null', () => {
+      expect(detectBibPhoto(Buffer.from('%PDF-1.7 rest'))).toBeNull();
+    });
+  });
+
+  describe('when the bytes are a JPEG', () => {
+    it('returns jpg', () => {
+      expect(detectBibPhoto(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))?.extension).toBe('jpg');
+    });
+  });
+});
+
+describe('detectVerificationDocument', () => {
+  describe('when the bytes are a PDF', () => {
+    it('returns pdf', () => {
+      expect(detectVerificationDocument(Buffer.from('%PDF-1.7 rest'))?.extension).toBe('pdf');
+    });
+  });
+
+  describe('when the bytes are an mp4', () => {
+    it('returns null', () => {
+      const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom')]);
+
+      expect(detectVerificationDocument(mp4)).toBeNull();
     });
   });
 });

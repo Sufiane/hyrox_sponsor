@@ -1,10 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConflictError, ForbiddenError, InvalidValueError, NotFoundError } from '../../../common/domain-error';
-import { buildDocumentKey, type DocumentKey } from '../../../common/document-key';
-import { detectDocumentType, type DetectedDocument } from '../../../common/document-sniffer';
+import { buildDocumentKey, type DocumentExtension, type DocumentKey } from '../../../common/document-key';
+import { detectVerificationDocument } from '../../../common/document-sniffer';
 import { MAX_DOCUMENT_BYTES } from '../../../common/document-limits';
 import type { AthleteId, RaceEntryId } from '../../../common/ids';
 import { VERIFICATION_STATUS } from '../../../common/verification-status';
+import { ImageSanitizer } from '../../../media/image-sanitizer';
 import { DocumentStorage } from '../../../storage/document-storage';
 import { SubmitVerificationDocumentUsecaseDb, type SubmissionRecord } from './submit-verification-document.usecase.db';
 
@@ -20,6 +21,8 @@ export type SubmitVerificationDocumentResult = {
   verificationStatus: 'PENDING';
 };
 
+type PreparedFile = { extension: DocumentExtension; contentType: string; body: Buffer };
+
 @Injectable()
 export class SubmitVerificationDocumentUsecase {
   private readonly logger = new Logger(SubmitVerificationDocumentUsecase.name);
@@ -27,6 +30,7 @@ export class SubmitVerificationDocumentUsecase {
   constructor(
     private readonly db: SubmitVerificationDocumentUsecaseDb,
     private readonly storage: DocumentStorage,
+    private readonly sanitizer: ImageSanitizer,
   ) {}
 
   async execute(input: SubmitVerificationDocumentInput): Promise<SubmitVerificationDocumentResult> {
@@ -35,10 +39,10 @@ export class SubmitVerificationDocumentUsecase {
 
     this.assertEligible(input, record, now);
 
-    const { extension, contentType } = this.assertValidFile(input.file);
+    const { extension, contentType, body } = await this.prepareFile(input.file);
     const newKey = buildDocumentKey(input.raceEntryId, extension);
 
-    await this.storage.put(newKey, input.file, contentType);
+    await this.storage.put(newKey, body, contentType);
     await this.markSubmitted(input, record, newKey, now);
 
     if (record.verificationDocumentKey != null) {
@@ -78,7 +82,7 @@ export class SubmitVerificationDocumentUsecase {
     }
   }
 
-  private assertValidFile(file: Buffer): DetectedDocument {
+  private async prepareFile(file: Buffer): Promise<PreparedFile> {
     if (file.length === 0) {
       throw new InvalidValueError('document_missing');
     }
@@ -87,13 +91,19 @@ export class SubmitVerificationDocumentUsecase {
       throw new InvalidValueError('document_too_large');
     }
 
-    const detected = detectDocumentType(file);
+    const detected = detectVerificationDocument(file);
 
     if (!detected) {
       throw new InvalidValueError('document_type_unsupported');
     }
 
-    return detected;
+    if (detected.extension === 'pdf') {
+      return { extension: detected.extension, contentType: detected.contentType, body: file };
+    }
+
+    const clean = await this.sanitizer.sanitize(file);
+
+    return { extension: clean.extension, contentType: clean.contentType, body: clean.body };
   }
 
   private async markSubmitted(
