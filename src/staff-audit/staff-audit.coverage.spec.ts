@@ -28,6 +28,10 @@ const KNOWN_AUDITED_ACTIONS = [
   'payout.nudge',
   'proof.approve',
   'proof.reject',
+  'race.archive',
+  'race.create',
+  'race.unarchive',
+  'race.update',
   'result.approve',
   'result.reject',
   'settlement.adopt_charge',
@@ -119,10 +123,11 @@ function auditedHandlers(controllers: ControllerClass[]): { info: HandlerInfo; o
 
 function missingTargetParams(controllers: ControllerClass[]): string[] {
   return auditedHandlers(controllers)
+    .filter(({ options }) => options.targetParam !== undefined)
     .filter(({ info, options }) => {
       const route = `${info.controllerPath}/${pathOf(info.handler)}`;
 
-      return !route.split('/').includes(`:${options.targetParam}`);
+      return !route.split('/').includes(`:${options.targetParam ?? ''}`);
     })
     .map(({ info }) => info.id);
 }

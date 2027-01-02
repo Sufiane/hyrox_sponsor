@@ -2,10 +2,12 @@ import { SetMetadata, type CustomDecorator } from '@nestjs/common';
 
 export const STAFF_AUDITED_KEY = 'staff_audited';
 
-export type StaffAuditedOptions = {
+type StaffAuditedTarget =
+  { targetParam: string; targetResponseField?: never } | { targetResponseField: string; targetParam?: never };
+
+export type StaffAuditedOptions = StaffAuditedTarget & {
   action: string;
   targetType: string;
-  targetParam: string;
   bodyFields?: readonly string[];
 };
 
