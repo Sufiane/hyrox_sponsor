@@ -1,12 +1,15 @@
 <script lang="ts">
   import { TOS_VERSION } from '@hyrox-sponsor/shared/tos-version';
   import {
+    AUTH_INPUT_CLASS,
+    AUTH_PRIMARY_BUTTON_CLASS,
+    AUTH_SECONDARY_BUTTON_CLASS,
     ERROR_CLASS,
-    INPUT_CLASS,
     LABEL_CLASS,
-    PRIMARY_BUTTON_CLASS,
-    SECONDARY_BUTTON_CLASS,
   } from './auth-classes.ts';
+  import { LINK_CLASS, SUCCESS_CLASS } from '../ui/ui-classes.ts';
+  import PasswordField from './PasswordField.svelte';
+  import { ResendCooldown } from './resend-cooldown.svelte.ts';
   import { authErrorMessage } from './auth-errors.ts';
   import { AuthApiError } from './auth-types.ts';
   import type { Session } from './session.svelte.ts';
@@ -18,8 +21,6 @@
   }
 
   let { session }: Props = $props();
-
-  const RESEND_COOLDOWN_SECONDS = 60;
 
   let name = $state('');
   let email = $state('');
@@ -34,30 +35,17 @@
   let resendPending = $state(false);
   let resendSent = $state(false);
   let resendError = $state<string | null>(null);
-  let resendCooldownSeconds = $state(0);
-  let cooldownTimer: ReturnType<typeof setInterval> | null = null;
+  const cooldown = new ResendCooldown();
 
-  const resendDisabled = $derived(resendPending || resendCooldownSeconds > 0);
+  const resendDisabled = $derived(resendPending || cooldown.seconds > 0);
 
-  function startCooldown(): void {
-    resendCooldownSeconds = RESEND_COOLDOWN_SECONDS;
+  $effect(() => () => cooldown.stop());
 
-    if (cooldownTimer != null) {
-      clearInterval(cooldownTimer);
-    }
-
-    cooldownTimer = setInterval(() => {
-      resendCooldownSeconds -= 1;
-
-      if (resendCooldownSeconds <= 0) {
-        resendCooldownSeconds = 0;
-
-        if (cooldownTimer != null) {
-          clearInterval(cooldownTimer);
-          cooldownTimer = null;
-        }
-      }
-    }, 1000);
+  function startOver(): void {
+    verificationSent = false;
+    resendSent = false;
+    resendError = null;
+    cooldown.stop();
   }
 
   async function handleResend(): Promise<void> {
@@ -67,7 +55,7 @@
     try {
       await session.resendVerification(email.trim());
       resendSent = true;
-      startCooldown();
+      cooldown.start();
     } catch (error) {
       resendError =
         error instanceof AuthApiError ? authErrorMessage(error.code, error.status) : authErrorMessage('request_failed');
@@ -110,14 +98,6 @@
       pending = false;
     }
   }
-
-  $effect(() => {
-    return () => {
-      if (cooldownTimer != null) {
-        clearInterval(cooldownTimer);
-      }
-    };
-  });
 </script>
 
 {#if verificationSent}
@@ -131,19 +111,24 @@
       {/if}
     </div>
 
-    <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={handleResend} disabled={resendDisabled}>
+    <button type="button" class={AUTH_SECONDARY_BUTTON_CLASS} onclick={handleResend} disabled={resendDisabled}>
       {#if resendPending}
         Sending...
-      {:else if resendCooldownSeconds > 0}
-        Resend in {resendCooldownSeconds}s
+      {:else if cooldown.seconds > 0}
+        Resend in {cooldown.seconds}s
       {:else}
         Resend verification email
       {/if}
     </button>
 
     {#if resendSent}
-      <p class="text-sm text-success-ink">Verification email sent. Check your inbox.</p>
+      <p class={SUCCESS_CLASS}>Verification email sent. Check your inbox.</p>
     {/if}
+
+    <div class="flex flex-wrap items-center gap-4 text-sm">
+      <a class={LINK_CLASS} href="/login">Sign in</a>
+      <button type="button" class={LINK_CLASS} onclick={startOver}>Wrong email? Start over</button>
+    </div>
   </div>
 {:else}
   <form class="flex w-full max-w-sm flex-col gap-4" novalidate onsubmit={handleSubmit}>
@@ -151,7 +136,7 @@
       <label for="signup-name" class={LABEL_CLASS}>Name</label>
       <input
         id="signup-name"
-        class={INPUT_CLASS}
+        class={AUTH_INPUT_CLASS}
         type="text"
         autocomplete="name"
         bind:value={name}
@@ -167,7 +152,7 @@
       <label for="signup-email" class={LABEL_CLASS}>Email</label>
       <input
         id="signup-email"
-        class={INPUT_CLASS}
+        class={AUTH_INPUT_CLASS}
         type="email"
         autocomplete="email"
         bind:value={email}
@@ -179,44 +164,28 @@
       {/if}
     </div>
 
-    <div class="flex flex-col gap-1">
-      <label for="signup-password" class={LABEL_CLASS}>Password</label>
-      <input
-        id="signup-password"
-        class={INPUT_CLASS}
-        type="password"
-        autocomplete="new-password"
-        bind:value={password}
-        aria-invalid={fieldErrors.password != null}
-        aria-describedby={fieldErrors.password != null ? 'signup-password-error' : 'signup-password-hint'}
-      />
-      <p id="signup-password-hint" class="text-xs text-ink-soft">10 to 128 characters.</p>
-      {#if fieldErrors.password != null}
-        <p id="signup-password-error" class={ERROR_CLASS}>{fieldErrors.password}</p>
-      {/if}
-    </div>
+    <PasswordField
+      idPrefix="signup-password"
+      label="Password"
+      autocomplete="new-password"
+      bind:value={password}
+      error={fieldErrors.password}
+      hint="10 to 128 characters."
+    />
+
+    <PasswordField
+      idPrefix="signup-confirm"
+      label="Confirm password"
+      autocomplete="new-password"
+      bind:value={confirmPassword}
+      error={fieldErrors.confirmPassword}
+    />
 
     <div class="flex flex-col gap-1">
-      <label for="signup-confirm" class={LABEL_CLASS}>Confirm password</label>
-      <input
-        id="signup-confirm"
-        class={INPUT_CLASS}
-        type="password"
-        autocomplete="new-password"
-        bind:value={confirmPassword}
-        aria-invalid={fieldErrors.confirmPassword != null}
-        aria-describedby={fieldErrors.confirmPassword != null ? 'signup-confirm-error' : undefined}
-      />
-      {#if fieldErrors.confirmPassword != null}
-        <p id="signup-confirm-error" class={ERROR_CLASS}>{fieldErrors.confirmPassword}</p>
-      {/if}
-    </div>
-
-    <div class="flex flex-col gap-1">
-      <label class="flex items-center gap-2 text-sm text-ink">
+      <label class="flex min-h-11 items-center gap-2 text-sm text-ink">
         <input
           type="checkbox"
-          class="size-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-dark"
+          class="size-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-dark"
           bind:checked={adultAttested}
           aria-invalid={fieldErrors.adultAttested != null}
           aria-describedby={fieldErrors.adultAttested != null ? 'signup-adult-error' : undefined}
@@ -229,10 +198,10 @@
     </div>
 
     <div class="flex flex-col gap-1">
-      <label class="flex items-start gap-2 text-sm text-ink">
+      <label class="flex min-h-11 items-center gap-2 text-sm text-ink">
         <input
           type="checkbox"
-          class="mt-0.5 size-4 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-dark"
+          class="size-5 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-dark"
           bind:checked={tosAccepted}
           aria-invalid={fieldErrors.tosAccepted != null}
           aria-describedby={fieldErrors.tosAccepted != null ? 'signup-tos-error' : undefined}
@@ -258,7 +227,7 @@
       {/if}
     </div>
 
-    <button type="submit" class={PRIMARY_BUTTON_CLASS} disabled={pending}>
+    <button type="submit" class={AUTH_PRIMARY_BUTTON_CLASS} disabled={pending}>
       {pending ? 'Creating account...' : 'Create account'}
     </button>
   </form>

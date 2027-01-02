@@ -74,4 +74,36 @@ describe('ForgotPasswordForm', () => {
       expect(button).toBeDisabled();
     });
   });
+
+  describe('when the reset link was sent', () => {
+    it('offers a send again button with a cooldown', async () => {
+      await submit('a@b.co');
+
+      expect(await screen.findByText("Didn't get it? Check spam or try again.")).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Send again in 60s/ })).toBeDisabled();
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('when the cooldown has elapsed', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('requests again on send again', async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await submit('a@b.co');
+      await screen.findByText("Didn't get it? Check spam or try again.");
+
+      vi.advanceTimersByTime(60_000);
+      await user.click(await screen.findByRole('button', { name: 'Send again' }));
+
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenLastCalledWith('a@b.co');
+    });
+  });
 });

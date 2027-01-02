@@ -1,12 +1,14 @@
 <script lang="ts">
   import {
+    AUTH_INPUT_CLASS,
+    AUTH_PRIMARY_BUTTON_CLASS,
+    AUTH_SECONDARY_BUTTON_CLASS,
     ERROR_CLASS,
-    INPUT_CLASS,
     LABEL_CLASS,
-    PRIMARY_BUTTON_CLASS,
-    SECONDARY_BUTTON_CLASS,
   } from './auth-classes.ts';
-  import { LINK_CLASS } from '../ui/ui-classes.ts';
+  import { BANNER_DANGER_CLASS, HINT_CLASS, LINK_CLASS, SUCCESS_CLASS } from '../ui/ui-classes.ts';
+  import PasswordField from './PasswordField.svelte';
+  import { ResendCooldown } from './resend-cooldown.svelte.ts';
   import { authErrorMessage } from './auth-errors.ts';
   import { AuthApiError } from './auth-types.ts';
   import type { Session } from './session.svelte.ts';
@@ -29,6 +31,12 @@
   let resendPending = $state(false);
   let resendSent = $state(false);
   let resendError = $state<string | null>(null);
+  let lockedOut = $state(false);
+  let credentialsRejected = $state(false);
+  const cooldown = new ResendCooldown();
+  const resendDisabled = $derived(resendPending || cooldown.seconds > 0);
+
+  $effect(() => () => cooldown.stop());
 
   async function handleResend(): Promise<void> {
     resendError = null;
@@ -37,6 +45,7 @@
     try {
       await session.resendVerification(email.trim());
       resendSent = true;
+      cooldown.start();
     } catch (error) {
       resendError =
         error instanceof AuthApiError ? authErrorMessage(error.code, error.status) : authErrorMessage('request_failed');
@@ -49,6 +58,8 @@
     event.preventDefault();
     serverError = null;
     needsVerification = false;
+    lockedOut = false;
+    credentialsRejected = false;
     fieldErrors = validateLogin({ email, password });
 
     if (Object.keys(fieldErrors).length > 0) {
@@ -64,8 +75,10 @@
       serverError =
         error instanceof AuthApiError ? authErrorMessage(error.code, error.status) : authErrorMessage('request_failed');
 
-      if (error instanceof AuthApiError && error.code === 'email_not_verified') {
-        needsVerification = true;
+      if (error instanceof AuthApiError) {
+        needsVerification = error.code === 'email_not_verified';
+        lockedOut = error.status === 429;
+        credentialsRejected = error.code === 'invalid_credentials';
       }
     } finally {
       pending = false;
@@ -78,7 +91,7 @@
     <label for="login-email" class={LABEL_CLASS}>Email</label>
     <input
       id="login-email"
-      class={INPUT_CLASS}
+      class={AUTH_INPUT_CLASS}
       type="email"
       autocomplete="email"
       bind:value={email}
@@ -91,42 +104,57 @@
   </div>
 
   <div class="flex flex-col gap-1">
-    <label for="login-password" class={LABEL_CLASS}>Password</label>
-    <input
-      id="login-password"
-      class={INPUT_CLASS}
-      type="password"
+    <PasswordField
+      idPrefix="login-password"
+      label="Password"
       autocomplete="current-password"
       bind:value={password}
-      aria-invalid={fieldErrors.password != null}
-      aria-describedby={fieldErrors.password != null ? 'login-password-error' : undefined}
+      error={fieldErrors.password}
     />
-    {#if fieldErrors.password != null}
-      <p id="login-password-error" class={ERROR_CLASS}>{fieldErrors.password}</p>
-    {/if}
     <a class="{LINK_CLASS} self-start text-sm" href="/forgot-password">Forgot password?</a>
   </div>
 
-  <div role="alert">
-    {#if serverError != null}
+  <div role="alert" class="flex flex-col gap-2">
+    {#if lockedOut}
+      <div class={BANNER_DANGER_CLASS}>
+        <p>Too many attempts. Wait a minute and try again.</p>
+        <a class={LINK_CLASS} href="/forgot-password">Reset your password instead</a>
+      </div>
+    {:else if serverError != null}
       <p class={ERROR_CLASS}>{serverError}</p>
+    {/if}
+    {#if credentialsRejected}
+      <p class={HINT_CLASS}>
+        Forgot your password? <a class={LINK_CLASS} href="/forgot-password">Reset it</a>
+      </p>
     {/if}
     {#if resendError != null}
       <p class={ERROR_CLASS}>{resendError}</p>
     {/if}
   </div>
 
-  {#if needsVerification && !resendSent}
-    <button type="button" class={SECONDARY_BUTTON_CLASS} onclick={handleResend} disabled={resendPending || pending}>
-      {resendPending ? 'Sending...' : 'Resend verification email'}
+  {#if needsVerification}
+    <button
+      type="button"
+      class={AUTH_SECONDARY_BUTTON_CLASS}
+      onclick={handleResend}
+      disabled={resendDisabled || pending}
+    >
+      {#if resendPending}
+        Sending...
+      {:else if cooldown.seconds > 0}
+        Resend in {cooldown.seconds}s
+      {:else}
+        Resend verification email
+      {/if}
     </button>
   {/if}
 
   {#if resendSent}
-    <p role="status" class="text-sm text-success-ink">Verification email sent. Check your inbox.</p>
+    <p role="status" class={SUCCESS_CLASS}>Verification email sent. Check your inbox.</p>
   {/if}
 
-  <button type="submit" class={PRIMARY_BUTTON_CLASS} disabled={pending}>
+  <button type="submit" class={AUTH_PRIMARY_BUTTON_CLASS} disabled={pending}>
     {pending ? 'Signing in...' : 'Sign in'}
   </button>
 </form>

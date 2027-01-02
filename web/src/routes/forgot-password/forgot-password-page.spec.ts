@@ -14,4 +14,8 @@ describe('forgot password page', () => {
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/login');
   });
+
+  it('links to sign up', () => {
+    expect(screen.getByRole('link', { name: 'Create one' })).toHaveAttribute('href', '/signup');
+  });
 });

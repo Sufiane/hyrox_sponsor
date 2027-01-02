@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ERROR_CLASS, INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS } from '../auth/auth-classes.ts';
+  import { AUTH_INPUT_CLASS, AUTH_PRIMARY_BUTTON_CLASS, ERROR_CLASS, LABEL_CLASS } from '../auth/auth-classes.ts';
+  import PasswordField from '../auth/PasswordField.svelte';
   import { LINK_CLASS } from '../ui/ui-classes.ts';
   import { validateLogin } from '../auth/validation.ts';
   import type { FieldErrors } from '../auth/validation.ts';
@@ -50,7 +51,7 @@
     <label for="staff-login-email" class={LABEL_CLASS}>Email</label>
     <input
       id="staff-login-email"
-      class={INPUT_CLASS}
+      class={AUTH_INPUT_CLASS}
       type="email"
       autocomplete="email"
       bind:value={email}
@@ -63,19 +64,13 @@
   </div>
 
   <div class="flex flex-col gap-1">
-    <label for="staff-login-password" class={LABEL_CLASS}>Password</label>
-    <input
-      id="staff-login-password"
-      class={INPUT_CLASS}
-      type="password"
+    <PasswordField
+      idPrefix="staff-login-password"
+      label="Password"
       autocomplete="current-password"
       bind:value={password}
-      aria-invalid={fieldErrors.password != null}
-      aria-describedby={fieldErrors.password != null ? 'staff-login-password-error' : undefined}
+      error={fieldErrors.password}
     />
-    {#if fieldErrors.password != null}
-      <p id="staff-login-password-error" class={ERROR_CLASS}>{fieldErrors.password}</p>
-    {/if}
     <a class="{LINK_CLASS} self-start text-sm" href="/staff/forgot-password">Forgot password?</a>
   </div>
 
@@ -85,7 +80,7 @@
     {/if}
   </div>
 
-  <button type="submit" class={PRIMARY_BUTTON_CLASS} disabled={pending}>
+  <button type="submit" class={AUTH_PRIMARY_BUTTON_CLASS} disabled={pending}>
     {pending ? 'Signing in...' : 'Sign in'}
   </button>
 </form>
