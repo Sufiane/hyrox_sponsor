@@ -2,19 +2,18 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MAX_DOCUMENT_BYTES } from '../../../common/document-limits';
 import { ConflictError, ForbiddenError, InvalidValueError, NotFoundError } from '../../../common/domain-error';
-import { detectDocumentType } from '../../../common/document-sniffer';
+import { detectBibPhoto } from '../../../common/document-sniffer';
 import type { ProofUrl } from '../../../common/proof-url';
 import { buildResultProofKey, type ResultProofExtension, type ResultProofKey } from '../../../common/result-proof-key';
 import { VERIFICATION_STATUS } from '../../../common/verification-status';
 import type { EnvironmentVariables } from '../../../config/env.validation';
+import { ImageSanitizer } from '../../../media/image-sanitizer';
 import { DocumentStorage } from '../../../storage/document-storage';
 import { parseProofUrl } from '../../proof-url-policy';
 import type { SubmitRaceResultInput, SubmitRaceResultOutput } from './submit-race-result-input';
 import { SubmitRaceResultUsecaseDb, type SubmissionRecord } from './submit-race-result.usecase.db';
 
 type ValidPhoto = { extension: ResultProofExtension; contentType: string; body: Buffer };
-
-const RESULT_PHOTO_EXTENSIONS: readonly string[] = ['jpg', 'png', 'webp'];
 
 @Injectable()
 export class SubmitRaceResultUsecase {
@@ -23,6 +22,7 @@ export class SubmitRaceResultUsecase {
   constructor(
     private readonly db: SubmitRaceResultUsecaseDb,
     private readonly storage: DocumentStorage,
+    private readonly sanitizer: ImageSanitizer,
     private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
 
@@ -33,7 +33,7 @@ export class SubmitRaceResultUsecase {
     this.assertEligible(input, record, now);
 
     const proofUrl = this.parseLink(input.proofUrl);
-    const photo = this.validatePhoto(input.photo, record);
+    const photo = await this.validatePhoto(input.photo, record);
     const newKey = photo == null ? null : buildResultProofKey(input.raceEntryId, photo.extension);
 
     if (photo != null && newKey != null) {
@@ -92,7 +92,7 @@ export class SubmitRaceResultUsecase {
     return parseProofUrl(raw, this.config.get('RESULT_PROOF_URL_HOSTS', { infer: true }));
   }
 
-  private validatePhoto(photo: Buffer | null, record: SubmissionRecord): ValidPhoto | null {
+  private async validatePhoto(photo: Buffer | null, record: SubmissionRecord): Promise<ValidPhoto | null> {
     if (photo == null && record.existing != null) {
       return null;
     }
@@ -105,17 +105,13 @@ export class SubmitRaceResultUsecase {
       throw new InvalidValueError('proof_photo_too_large');
     }
 
-    const detected = detectDocumentType(photo);
-
-    if (!detected || !RESULT_PHOTO_EXTENSIONS.includes(detected.extension)) {
+    if (!detectBibPhoto(photo)) {
       throw new InvalidValueError('proof_photo_type_unsupported');
     }
 
-    return {
-      extension: detected.extension as ResultProofExtension,
-      contentType: detected.contentType,
-      body: photo,
-    };
+    const clean = await this.sanitizer.sanitize(photo);
+
+    return { extension: clean.extension, contentType: clean.contentType, body: clean.body };
   }
 
   private async writeRow(

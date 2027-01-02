@@ -8,6 +8,7 @@ import { ConflictError, ForbiddenError, InvalidValueError, NotFoundError } from 
 import type { AthleteId, RaceEntryId, RaceResultId } from '../../../common/ids';
 import { RESULT_PROOF_KEY_PATTERN, type ResultProofKey } from '../../../common/result-proof-key';
 import type { Seconds } from '../../../common/seconds';
+import { ImageSanitizer, type SanitizedImage } from '../../../media/image-sanitizer';
 import { DocumentStorage } from '../../../storage/document-storage';
 import type { SubmitRaceResultInput } from './submit-race-result-input';
 import { SubmitRaceResultUsecase } from './submit-race-result.usecase';
@@ -19,6 +20,13 @@ const raceEntryId = 'entry1' as RaceEntryId;
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]);
 const pdf = Buffer.from('%PDF-1.7 test');
 const exe = Buffer.from('MZ test');
+const sanitized: SanitizedImage = {
+  body: Buffer.from('sanitised'),
+  extension: 'png',
+  contentType: 'image/png',
+  width: 400,
+  height: 300,
+};
 const oldKey = 'race-results/entry1/0b8f6f3e-6a8c-4a6e-9a43-2f3b1d0b9c11.png' as ResultProofKey;
 const oldSubmittedAt = new Date('2026-09-20T10:00:00Z');
 const input: SubmitRaceResultInput = {
@@ -52,6 +60,7 @@ function withExisting(status: 'PENDING' | 'VERIFIED' | 'REJECTED'): SubmissionRe
 describe('SubmitRaceResultUsecase', () => {
   let db: DeepMockProxy<SubmitRaceResultUsecaseDb>;
   let storage: DeepMockProxy<DocumentStorage>;
+  let sanitizer: DeepMockProxy<ImageSanitizer>;
   let usecase: SubmitRaceResultUsecase;
   let warn: MockInstance;
 
@@ -65,11 +74,13 @@ describe('SubmitRaceResultUsecase', () => {
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     db = mockDeep<SubmitRaceResultUsecaseDb>();
     storage = mockDeep<DocumentStorage>();
+    sanitizer = mockDeep<ImageSanitizer>();
     const moduleRef = await Test.createTestingModule({
       providers: [
         SubmitRaceResultUsecase,
         { provide: SubmitRaceResultUsecaseDb, useValue: db },
         { provide: DocumentStorage, useValue: storage },
+        { provide: ImageSanitizer, useValue: sanitizer },
         { provide: ConfigService, useValue: { get: vi.fn().mockReturnValue(['results.example.com']) } },
       ],
     }).compile();
@@ -77,6 +88,7 @@ describe('SubmitRaceResultUsecase', () => {
     db.findForSubmission.mockResolvedValue(baseRecord);
     db.createResult.mockResolvedValue(true);
     db.updateResult.mockResolvedValue(1);
+    sanitizer.sanitize.mockResolvedValue(sanitized);
     storage.put.mockResolvedValue(undefined);
     storage.delete.mockResolvedValue(undefined);
   });
@@ -158,6 +170,19 @@ describe('SubmitRaceResultUsecase', () => {
     });
   });
 
+  describe('when the sanitiser rejects the photo', () => {
+    beforeEach(() => {
+      sanitizer.sanitize.mockRejectedValue(new InvalidValueError('image_decode_failed'));
+    });
+
+    it('propagates the error without storing', async () => {
+      await expect(run()).rejects.toThrow('image_decode_failed');
+
+      expect(storage.put).not.toHaveBeenCalled();
+      expect(db.createResult).not.toHaveBeenCalled();
+    });
+  });
+
   describe('when the proof link is not allowed', () => {
     it('throws proof_url_host_not_allowed before touching storage', async () => {
       await expect(run({ proofUrl: 'https://evil.test/x' })).rejects.toThrow('proof_url_host_not_allowed');
@@ -166,10 +191,15 @@ describe('SubmitRaceResultUsecase', () => {
   });
 
   describe('when a new result is created', () => {
-    it('stores the photo and creates the row with the allowed link', async () => {
+    it('stores the sanitised photo and creates the row with the allowed link', async () => {
       const result = await run({ proofUrl: ' https://results.example.com/a ' });
 
-      expect(storage.put).toHaveBeenCalledWith(expect.stringMatching(RESULT_PROOF_KEY_PATTERN), jpeg, 'image/jpeg');
+      expect(sanitizer.sanitize).toHaveBeenCalledWith(jpeg);
+      expect(storage.put).toHaveBeenCalledWith(
+        expect.stringMatching(RESULT_PROOF_KEY_PATTERN),
+        sanitized.body,
+        'image/png',
+      );
       expect(db.createResult).toHaveBeenCalledWith({
         raceEntryId,
         finishTimeSeconds: 4_000,

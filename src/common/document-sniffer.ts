@@ -41,3 +41,19 @@ export function detectDocumentType(buffer: Buffer): DetectedDocument | null {
 
   return null;
 }
+
+const BIB_PHOTO_EXTENSIONS: readonly DocumentExtension[] = ['jpg', 'png', 'webp'];
+
+export function detectBibPhoto(buffer: Buffer): DetectedDocument | null {
+  const detected = detectDocumentType(buffer);
+
+  if (detected === null || !BIB_PHOTO_EXTENSIONS.includes(detected.extension)) {
+    return null;
+  }
+
+  return detected;
+}
+
+export function detectVerificationDocument(buffer: Buffer): DetectedDocument | null {
+  return detectDocumentType(buffer);
+}

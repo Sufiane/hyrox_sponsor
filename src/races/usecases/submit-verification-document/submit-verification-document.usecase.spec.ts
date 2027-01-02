@@ -5,6 +5,7 @@ import { mockDeep, type DeepMockProxy } from 'vitest-mock-extended';
 import { ConflictError, ForbiddenError, InvalidValueError, NotFoundError } from '../../../common/domain-error';
 import { DOCUMENT_KEY_PATTERN, type DocumentKey } from '../../../common/document-key';
 import type { AthleteId, RaceEntryId } from '../../../common/ids';
+import { ImageSanitizer, type SanitizedImage } from '../../../media/image-sanitizer';
 import { DocumentStorage } from '../../../storage/document-storage';
 import { SubmitVerificationDocumentUsecase } from './submit-verification-document.usecase';
 import { SubmitVerificationDocumentUsecaseDb, type SubmissionRecord } from './submit-verification-document.usecase.db';
@@ -13,6 +14,14 @@ const now = new Date('2026-10-03T12:00:00Z');
 const athleteId = 'athlete-1' as AthleteId;
 const raceEntryId = 'entry1' as RaceEntryId;
 const pdf = Buffer.from('%PDF-1.7 test');
+const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('x')]);
+const sanitized: SanitizedImage = {
+  body: Buffer.from('sanitised'),
+  extension: 'webp',
+  contentType: 'image/webp',
+  width: 400,
+  height: 300,
+};
 const exe = Buffer.from('MZ test');
 const previousKey = 'race-entries/entry1/0b8f6f3e-6a8c-4a6e-9a43-2f3b1d0b9c11.png' as DocumentKey;
 
@@ -27,6 +36,7 @@ const baseRecord: SubmissionRecord = {
 describe('SubmitVerificationDocumentUsecase', () => {
   let db: DeepMockProxy<SubmitVerificationDocumentUsecaseDb>;
   let storage: DeepMockProxy<DocumentStorage>;
+  let sanitizer: DeepMockProxy<ImageSanitizer>;
   let usecase: SubmitVerificationDocumentUsecase;
   let warn: MockInstance;
 
@@ -40,16 +50,19 @@ describe('SubmitVerificationDocumentUsecase', () => {
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     db = mockDeep<SubmitVerificationDocumentUsecaseDb>();
     storage = mockDeep<DocumentStorage>();
+    sanitizer = mockDeep<ImageSanitizer>();
     const moduleRef = await Test.createTestingModule({
       providers: [
         SubmitVerificationDocumentUsecase,
         { provide: SubmitVerificationDocumentUsecaseDb, useValue: db },
         { provide: DocumentStorage, useValue: storage },
+        { provide: ImageSanitizer, useValue: sanitizer },
       ],
     }).compile();
     usecase = moduleRef.get(SubmitVerificationDocumentUsecase);
     db.findForSubmission.mockResolvedValue(baseRecord);
     db.markSubmitted.mockResolvedValue(1);
+    sanitizer.sanitize.mockResolvedValue(sanitized);
     storage.put.mockResolvedValue(undefined);
     storage.delete.mockResolvedValue(undefined);
   });
@@ -157,6 +170,32 @@ describe('SubmitVerificationDocumentUsecase', () => {
     });
   });
 
+  describe('when the document is an image', () => {
+    it('stores the sanitised bytes with the sanitised type', async () => {
+      await run(png);
+
+      const [key, body, contentType] = storage.put.mock.calls[0];
+
+      expect(sanitizer.sanitize).toHaveBeenCalledWith(png);
+      expect(key).toMatch(/\.webp$/);
+      expect(body).toBe(sanitized.body);
+      expect(contentType).toBe('image/webp');
+    });
+  });
+
+  describe('when the image cannot be decoded', () => {
+    beforeEach(() => {
+      sanitizer.sanitize.mockRejectedValue(new InvalidValueError('image_decode_failed'));
+    });
+
+    it('rejects and stores nothing', async () => {
+      await expect(run(png)).rejects.toThrow('image_decode_failed');
+
+      expect(storage.put).not.toHaveBeenCalled();
+      expect(db.markSubmitted).not.toHaveBeenCalled();
+    });
+  });
+
   describe('when a PENDING entry without a document gets a PDF', () => {
     it('stores the object and marks the entry submitted', async () => {
       const result = await run();
@@ -168,6 +207,7 @@ describe('SubmitVerificationDocumentUsecase', () => {
       expect(DOCUMENT_KEY_PATTERN.test(key)).toBe(true);
       expect(body).toBe(pdf);
       expect(contentType).toBe('application/pdf');
+      expect(sanitizer.sanitize).not.toHaveBeenCalled();
       expect(db.markSubmitted).toHaveBeenCalledWith({
         raceEntryId,
         previousKey: null,
