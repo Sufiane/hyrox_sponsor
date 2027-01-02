@@ -11,6 +11,7 @@ import {
   PROOF_VIDEO_UPLOAD_URL_TTL_SECONDS,
 } from '../../../common/proof-media-limits';
 import type { SponsorshipProofKey } from '../../../common/sponsorship-proof-key';
+import { ImageSanitizer, type SanitizedImage } from '../../../media/image-sanitizer';
 import { DocumentStorage } from '../../../storage/document-storage';
 import type { ConfirmProofInput, RequestProofUploadInput } from './submit-proof-input';
 import { SubmitProofUsecase } from './submit-proof.usecase';
@@ -24,6 +25,16 @@ const oldKey = 'sponsorship-proofs/auction1/22222222-2222-2222-2222-222222222222
 const oldSubmittedAt = new Date('2026-10-02T10:00:00Z');
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]);
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const mp4 = Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]);
+const videoKey = 'sponsorship-proofs/auction1/33333333-3333-3333-3333-333333333333.mp4';
+const rawPhoto = Buffer.from('raw-photo');
+const clean: SanitizedImage = {
+  body: Buffer.from('clean'),
+  extension: 'jpg',
+  contentType: 'image/jpeg',
+  width: 10,
+  height: 10,
+};
 const requestInput: RequestProofUploadInput = { athleteId, auctionId, contentType: 'image/jpeg', sizeBytes: 1_000 };
 const confirmInput: ConfirmProofInput = { athleteId, auctionId, key: uploadKey };
 
@@ -47,6 +58,7 @@ function withExisting(status: 'PENDING' | 'REJECTED' | 'APPROVED'): ProofSubmiss
 describe('SubmitProofUsecase', () => {
   let db: DeepMockProxy<SubmitProofUsecaseDb>;
   let storage: DeepMockProxy<DocumentStorage>;
+  let sanitizer: DeepMockProxy<ImageSanitizer>;
   let usecase: SubmitProofUsecase;
   let warn: MockInstance;
   let error: MockInstance;
@@ -58,11 +70,13 @@ describe('SubmitProofUsecase', () => {
     error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     db = mockDeep<SubmitProofUsecaseDb>();
     storage = mockDeep<DocumentStorage>();
+    sanitizer = mockDeep<ImageSanitizer>();
     const moduleRef = await Test.createTestingModule({
       providers: [
         SubmitProofUsecase,
         { provide: SubmitProofUsecaseDb, useValue: db },
         { provide: DocumentStorage, useValue: storage },
+        { provide: ImageSanitizer, useValue: sanitizer },
       ],
     }).compile();
     usecase = moduleRef.get(SubmitProofUsecase);
@@ -73,6 +87,9 @@ describe('SubmitProofUsecase', () => {
     storage.copy.mockResolvedValue(undefined);
     storage.head.mockResolvedValue({ sizeBytes: 5_000 });
     storage.readRange.mockResolvedValue(jpeg);
+    storage.read.mockResolvedValue(rawPhoto);
+    storage.put.mockResolvedValue(undefined);
+    sanitizer.sanitize.mockResolvedValue(clean);
     storage.createUploadPost.mockResolvedValue({ url: 'http://upload', fields: { a: 'b' } });
   });
 
@@ -264,7 +281,7 @@ describe('SubmitProofUsecase', () => {
       it('deletes it and rejects with proof_media_too_large', async () => {
         await expect(usecase.execute(confirmInput)).rejects.toThrow(new InvalidValueError('proof_media_too_large'));
         expect(storage.delete).toHaveBeenCalledWith(uploadKey);
-        expect(storage.copy).not.toHaveBeenCalled();
+        expect(storage.read).not.toHaveBeenCalled();
       });
     });
 
@@ -302,17 +319,17 @@ describe('SubmitProofUsecase', () => {
           new InvalidValueError('proof_media_type_unsupported'),
         );
         expect(storage.delete).toHaveBeenCalledWith(uploadKey);
-        expect(storage.copy).not.toHaveBeenCalled();
+        expect(storage.read).not.toHaveBeenCalled();
       });
     });
 
-    describe('when the object is overwritten after the first check', () => {
+    describe('when a video is overwritten after the first check', () => {
       beforeEach(() => {
-        storage.readRange.mockResolvedValueOnce(jpeg).mockResolvedValueOnce(Buffer.from('MZ test'));
+        storage.readRange.mockResolvedValueOnce(mp4).mockResolvedValueOnce(Buffer.from('MZ test'));
       });
 
       it('rejects and deletes the copy and the upload', async () => {
-        await expect(usecase.execute(confirmInput)).rejects.toThrow(
+        await expect(usecase.execute({ ...confirmInput, key: videoKey })).rejects.toThrow(
           new InvalidValueError('proof_media_type_unsupported'),
         );
         expect(storage.delete).toHaveBeenCalledTimes(2);
@@ -332,24 +349,26 @@ describe('SubmitProofUsecase', () => {
         await expect(usecase.execute(confirmInput)).rejects.toThrow(new InvalidValueError('proof_key_invalid'));
         expect(storage.delete).not.toHaveBeenCalled();
         expect(storage.copy).not.toHaveBeenCalled();
+        expect(storage.read).not.toHaveBeenCalled();
       });
     });
 
-    describe('when the copy fails', () => {
+    describe('when the video copy fails', () => {
       beforeEach(() => {
+        storage.readRange.mockResolvedValue(mp4);
         storage.copy.mockRejectedValue(new Error('copy_failed'));
       });
 
       it('deletes a possibly created copy but keeps the upload key', async () => {
-        await expect(usecase.execute(confirmInput)).rejects.toThrow('copy_failed');
+        await expect(usecase.execute({ ...confirmInput, key: videoKey })).rejects.toThrow('copy_failed');
         expect(storage.delete).toHaveBeenCalledTimes(1);
-        expect(storage.delete).not.toHaveBeenCalledWith(uploadKey);
+        expect(storage.delete).not.toHaveBeenCalledWith(videoKey);
       });
     });
 
     describe('when storage operations take time', () => {
       beforeEach(() => {
-        storage.copy.mockImplementation(async () => {
+        storage.put.mockImplementation(async () => {
           vi.setSystemTime(new Date(now.getTime() + 5_000));
         });
       });
@@ -363,26 +382,80 @@ describe('SubmitProofUsecase', () => {
       });
     });
 
-    describe('when there is no existing proof', () => {
-      it('stores a verified copy under a fresh key and drops the upload key', async () => {
+    describe('when the object is a photo', () => {
+      it('stores the re-encoded bytes under a fresh key and drops the upload key', async () => {
         const result = await usecase.execute(confirmInput);
+        const storedKey = storage.put.mock.calls[0][0];
 
-        const copyTarget = storage.copy.mock.calls[0][1];
-
-        expect(storage.copy).toHaveBeenCalledWith(uploadKey, copyTarget);
-        expect(copyTarget).not.toBe(uploadKey);
-        expect(storage.head).toHaveBeenLastCalledWith(copyTarget);
-        expect(storage.readRange).toHaveBeenLastCalledWith(copyTarget, 64);
+        expect(storage.read).toHaveBeenCalledWith(uploadKey, PROOF_PHOTO_MAX_BYTES);
+        expect(sanitizer.sanitize).toHaveBeenCalledWith(rawPhoto);
+        expect(storage.put).toHaveBeenCalledWith(storedKey, clean.body, 'image/jpeg');
+        expect(storedKey).not.toBe(uploadKey);
+        expect(storage.copy).not.toHaveBeenCalled();
         expect(db.createProof).toHaveBeenCalledWith({
           auctionId,
-          mediaKey: copyTarget,
+          mediaKey: storedKey,
           mediaKind: 'PHOTO',
           contentType: 'image/jpeg',
-          sizeBytes: 5_000,
+          sizeBytes: clean.body.length,
           at: now,
         });
         expect(storage.delete).toHaveBeenCalledWith(uploadKey);
         expect(result).toEqual({ status: 'PENDING', submittedAt: now });
+      });
+    });
+
+    describe('when the sanitised extension differs from the declared one', () => {
+      beforeEach(() => {
+        sanitizer.sanitize.mockResolvedValue({ ...clean, extension: 'png', contentType: 'image/png' });
+      });
+
+      it('uses the sanitised extension and content type', async () => {
+        await usecase.execute(confirmInput);
+
+        expect(storage.put.mock.calls[0][0]).toMatch(/\.png$/);
+        expect(db.createProof).toHaveBeenCalledWith(expect.objectContaining({ contentType: 'image/png' }));
+      });
+    });
+
+    describe('when sanitising fails', () => {
+      beforeEach(() => {
+        sanitizer.sanitize.mockRejectedValue(new Error('image_invalid'));
+      });
+
+      it('deletes the upload key, writes no row and rethrows', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow('image_invalid');
+        expect(storage.delete).toHaveBeenCalledWith(uploadKey);
+        expect(storage.put).not.toHaveBeenCalled();
+        expect(db.createProof).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when storing the re-encoded photo fails', () => {
+      beforeEach(() => {
+        storage.put.mockRejectedValue(new Error('put_failed'));
+      });
+
+      it('deletes the upload key and the possibly written key', async () => {
+        await expect(usecase.execute(confirmInput)).rejects.toThrow('put_failed');
+        expect(storage.delete).toHaveBeenCalledWith(uploadKey);
+        expect(storage.delete).toHaveBeenCalledWith(storage.put.mock.calls[0][0]);
+        expect(db.createProof).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the object is a video', () => {
+      beforeEach(() => {
+        storage.readRange.mockResolvedValue(mp4);
+      });
+
+      it('copies it and does not read or sanitise', async () => {
+        await usecase.execute({ ...confirmInput, key: videoKey });
+
+        expect(storage.copy).toHaveBeenCalledWith(videoKey, storage.copy.mock.calls[0][1]);
+        expect(storage.read).not.toHaveBeenCalled();
+        expect(sanitizer.sanitize).not.toHaveBeenCalled();
+        expect(db.createProof).toHaveBeenCalledWith(expect.objectContaining({ mediaKind: 'VIDEO', sizeBytes: 5_000 }));
       });
     });
 
@@ -393,7 +466,7 @@ describe('SubmitProofUsecase', () => {
 
       it('deletes the copy and rejects with proof_state_changed', async () => {
         await expect(usecase.execute(confirmInput)).rejects.toThrow(new ConflictError('proof_state_changed'));
-        expect(storage.delete).toHaveBeenCalledWith(storage.copy.mock.calls[0][1]);
+        expect(storage.delete).toHaveBeenCalledWith(storage.put.mock.calls[0][0]);
         expect(storage.delete).not.toHaveBeenCalledWith(uploadKey);
       });
     });
@@ -424,7 +497,7 @@ describe('SubmitProofUsecase', () => {
         await expect(usecase.execute(confirmInput)).rejects.toThrow(new ConflictError('proof_state_changed'));
         expect(storage.delete).not.toHaveBeenCalledWith(oldKey);
         expect(storage.delete).not.toHaveBeenCalledWith(uploadKey);
-        expect(storage.delete).toHaveBeenCalledWith(storage.copy.mock.calls[0][1]);
+        expect(storage.delete).toHaveBeenCalledWith(storage.put.mock.calls[0][0]);
       });
     });
 

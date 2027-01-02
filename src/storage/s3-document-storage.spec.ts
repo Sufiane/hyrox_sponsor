@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import type { ConfigService } from '@nestjs/config';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -134,6 +135,58 @@ describe('S3DocumentStorage', () => {
       it('throws', async () => {
         await expect(storage.readRange(KEY, 0)).rejects.toThrow('storage_invalid_range_length');
         expect(send).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('read', () => {
+    it('returns the whole object without a range', async () => {
+      send.mockResolvedValue({
+        ContentLength: 3,
+        Body: { transformToByteArray: async (): Promise<Uint8Array> => Uint8Array.from([1, 2, 3]) },
+      });
+
+      await expect(storage.read(KEY, 10)).resolves.toEqual(Buffer.from([1, 2, 3]));
+      expect(send.mock.calls[0][0].input).toEqual({ Bucket: 'test-bucket', Key: KEY });
+    });
+
+    describe('when the object is larger than the limit', () => {
+      it('rejects with storage_object_too_large', async () => {
+        send.mockResolvedValue({
+          ContentLength: 11,
+          Body: { transformToByteArray: async (): Promise<Uint8Array> => Uint8Array.from([1]) },
+        });
+
+        await expect(storage.read(KEY, 10)).rejects.toThrow('storage_object_too_large');
+      });
+    });
+
+    describe('when the body is missing', () => {
+      it('rejects with storage_body_missing', async () => {
+        send.mockResolvedValue({ ContentLength: 3 });
+
+        await expect(storage.read(KEY, 10)).rejects.toThrow('storage_body_missing');
+      });
+    });
+  });
+
+  describe('readStream', () => {
+    describe('when the body exists', () => {
+      it('returns it as a stream', async () => {
+        const body = Readable.from([Buffer.from([1])]);
+
+        send.mockResolvedValue({ Body: body });
+
+        await expect(storage.readStream(KEY)).resolves.toBe(body);
+        expect(send.mock.calls[0][0].input).toEqual({ Bucket: 'test-bucket', Key: KEY });
+      });
+    });
+
+    describe('when the body is missing', () => {
+      it('rejects with storage_body_missing', async () => {
+        send.mockResolvedValue({});
+
+        await expect(storage.readStream(KEY)).rejects.toThrow('storage_body_missing');
       });
     });
   });

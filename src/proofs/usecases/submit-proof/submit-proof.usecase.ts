@@ -15,6 +15,7 @@ import {
   type SponsorshipProofKey,
 } from '../../../common/sponsorship-proof-key';
 import { SPONSORSHIP_PROOF_STATUS } from '../../../common/sponsorship-proof-status';
+import { ImageSanitizer } from '../../../media/image-sanitizer';
 import { DocumentStorage } from '../../../storage/document-storage';
 import type {
   ConfirmProofInput,
@@ -26,6 +27,8 @@ import { SubmitProofUsecaseDb, type ProofMediaKindCode, type ProofSubmissionReco
 
 type DeclaredMedia = { extension: ProofMediaExtension; kind: ProofMediaKindCode };
 type InspectedObject = { sizeBytes: number; media: DetectedProofMedia };
+
+type StoredProof = { storedKey: SponsorshipProofKey; stored: InspectedObject };
 
 const MILLIS_PER_SECOND = 1000;
 const SNIFF_BYTES = 64;
@@ -63,6 +66,7 @@ export class SubmitProofUsecase {
   constructor(
     private readonly db: SubmitProofUsecaseDb,
     private readonly storage: DocumentStorage,
+    private readonly sanitizer: ImageSanitizer,
   ) {}
 
   async requestUpload(input: RequestProofUploadInput): Promise<RequestProofUploadOutput> {
@@ -105,11 +109,10 @@ export class SubmitProofUsecase {
 
     const uploadKey = this.parseKey(input, record);
     const uploaded = await this.inspectOrDelete(uploadKey, input);
-    const storedKey = buildSponsorshipProofKey(input.auctionId, uploaded.media.extension);
-
-    await this.copyOrCleanup(uploadKey, storedKey);
-
-    const stored = await this.inspectCopy(storedKey, uploadKey, input);
+    const { storedKey, stored } =
+      uploaded.media.kind === 'PHOTO'
+        ? await this.sanitizeToNewKey(uploadKey, input)
+        : await this.copyToNewKey(uploadKey, uploaded, input);
     const submittedAt = new Date();
 
     await this.writeRow(input, record, storedKey, stored, submittedAt);
@@ -220,6 +223,47 @@ export class SubmitProofUsecase {
 
       throw error;
     }
+  }
+
+  private async sanitizeToNewKey(uploadKey: SponsorshipProofKey, input: ConfirmProofInput): Promise<StoredProof> {
+    let storedKey: SponsorshipProofKey | null = null;
+
+    try {
+      const clean = await this.sanitizer.sanitize(await this.storage.read(uploadKey, PROOF_PHOTO_MAX_BYTES));
+      const key = buildSponsorshipProofKey(input.auctionId, clean.extension);
+
+      storedKey = key;
+      await this.storage.put(key, clean.body, clean.contentType);
+
+      return {
+        storedKey: key,
+        stored: {
+          sizeBytes: clean.body.length,
+          media: { kind: 'PHOTO', extension: clean.extension, contentType: clean.contentType },
+        },
+      };
+    } catch (error) {
+      this.logger.warn(`Proof photo ${uploadKey} for auction ${input.auctionId} could not be re-encoded`);
+      await this.deleteQuietly(uploadKey);
+
+      if (storedKey != null) {
+        await this.deleteQuietly(storedKey);
+      }
+
+      throw error;
+    }
+  }
+
+  private async copyToNewKey(
+    uploadKey: SponsorshipProofKey,
+    uploaded: InspectedObject,
+    input: ConfirmProofInput,
+  ): Promise<StoredProof> {
+    const storedKey = buildSponsorshipProofKey(input.auctionId, uploaded.media.extension);
+
+    await this.copyOrCleanup(uploadKey, storedKey);
+
+    return { storedKey, stored: await this.inspectCopy(storedKey, uploadKey, input) };
   }
 
   private async copyOrCleanup(from: SponsorshipProofKey, to: SponsorshipProofKey): Promise<void> {

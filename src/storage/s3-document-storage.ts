@@ -10,6 +10,7 @@ import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Readable } from 'node:stream';
 import type { EnvironmentVariables } from '../config/env.validation';
 import { DocumentStorage, type StorageKey, type UploadPost } from './document-storage';
 
@@ -120,5 +121,29 @@ export class S3DocumentStorage implements DocumentStorage {
     const bytes = await output.Body?.transformToByteArray();
 
     return Buffer.from(bytes ?? []);
+  }
+
+  async read(key: StorageKey, maxBytes: number): Promise<Buffer> {
+    const output = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+
+    if (output.ContentLength != null && output.ContentLength > maxBytes) {
+      throw new Error('storage_object_too_large');
+    }
+
+    if (output.Body == null) {
+      throw new Error('storage_body_missing');
+    }
+
+    return Buffer.from(await output.Body.transformToByteArray());
+  }
+
+  async readStream(key: StorageKey): Promise<Readable> {
+    const output = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+
+    if (output.Body == null) {
+      throw new Error('storage_body_missing');
+    }
+
+    return output.Body as Readable;
   }
 }
