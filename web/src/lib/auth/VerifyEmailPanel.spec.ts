@@ -66,4 +66,38 @@ describe('VerifyEmailPanel', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Wait a minute and try again.');
     });
   });
+
+  describe('when the token is invalid', () => {
+    beforeEach(async () => {
+      session.verifyEmail.mockRejectedValue(new AuthApiError(400, 'verification_token_invalid'));
+      render(VerifyEmailPanel, { session, token: 'stale-token' });
+      await screen.findByText('This verification link is invalid or has expired.');
+    });
+
+    it('explains the link may have been used and offers sign in', () => {
+      expect(screen.getByText(/already have been used/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    });
+  });
+
+  describe('when no token is present', () => {
+    it('shows the enter-your-email hint and navigation links', () => {
+      render(VerifyEmailPanel, { session, token: null });
+
+      expect(screen.getByText('Enter your email and we will send a new link.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Use a different email' })).toHaveAttribute('href', '/signup');
+      expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/login');
+    });
+  });
+
+  describe('when the verification email was resent', () => {
+    it('disables resend during the cooldown', async () => {
+      render(VerifyEmailPanel, { session, token: null });
+
+      await user.type(screen.getByLabelText('Email'), 'ada@example.com');
+      await user.click(screen.getByRole('button', { name: 'Resend verification email' }));
+
+      expect(await screen.findByRole('button', { name: /Resend in 60s/ })).toBeDisabled();
+    });
+  });
 });

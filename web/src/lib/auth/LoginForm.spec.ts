@@ -114,4 +114,52 @@ describe('LoginForm', () => {
       expect(await screen.findByRole('button', { name: 'Signing in...' })).toBeDisabled();
     });
   });
+
+  describe('when the credentials are rejected with invalid_credentials', () => {
+    it('offers a password reset link', async () => {
+      session.login.mockRejectedValue(new AuthApiError(401, 'invalid_credentials'));
+
+      await fillAndSubmit('a@b.co', 'bad');
+
+      expect(await screen.findByText(/Forgot your password\?/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Reset it' })).toHaveAttribute('href', '/forgot-password');
+    });
+  });
+
+  describe('when the server rate limits the login', () => {
+    it('shows the lockout message with a reset link', async () => {
+      session.login.mockRejectedValue(new AuthApiError(429, 'rate_limited'));
+
+      await fillAndSubmit('a@b.co', 'bad');
+
+      expect(await screen.findByText(/Too many attempts/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Reset your password instead' })).toHaveAttribute(
+        'href',
+        '/forgot-password',
+      );
+      expect(screen.queryByText(/Forgot your password\?/)).toBeNull();
+    });
+  });
+
+  describe('when the verification email was resent', () => {
+    it('disables resend during the cooldown', async () => {
+      const user = userEvent.setup();
+      session.login.mockRejectedValue(new AuthApiError(403, 'email_not_verified'));
+
+      await fillAndSubmit('a@b.co', 'secret');
+      await user.click(await screen.findByRole('button', { name: 'Resend verification email' }));
+
+      expect(await screen.findByRole('button', { name: /Resend in 60s/ })).toBeDisabled();
+    });
+  });
+
+  describe('when the password toggle is used', () => {
+    it('reveals the password', async () => {
+      const user = userEvent.setup();
+
+      await user.click(screen.getByRole('button', { name: 'Show password' }));
+
+      expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text');
+    });
+  });
 });

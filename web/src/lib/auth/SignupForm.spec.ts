@@ -140,4 +140,28 @@ describe('SignupForm', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('That email is already registered.');
     });
   });
+
+  describe('when the confirmation is shown and the address is wrong', () => {
+    beforeEach(async () => {
+      await fill('longenough1', true);
+      await screen.findByText('Check your email for a verification link.');
+    });
+
+    it('links to sign in', () => {
+      expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    });
+
+    it('returns to the form on start over', async () => {
+      await user.click(screen.getByRole('button', { name: 'Wrong email? Start over' }));
+
+      expect(screen.getByRole('button', { name: 'Create account' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Email')).toHaveValue('ada@example.com');
+    });
+  });
+
+  describe('when rendered', () => {
+    it('shows the password length hint', () => {
+      expect(screen.getByLabelText('Password', { exact: true })).toHaveAccessibleDescription('10 to 128 characters.');
+    });
+  });
 });
