@@ -123,7 +123,7 @@ describe('SiteHeader', () => {
       setup({ mode: 'staff', pathname: '/staff/proofs' });
 
       expect(screen.getByRole('navigation', { name: 'Staff' })).toBeInTheDocument();
-      expect(linkNames()).toEqual(['Proofs', 'Bibs', 'Results', 'Blocked payouts']);
+      expect(linkNames()).toEqual(['Proofs', 'Bibs', 'Results', 'Blocked payouts', 'Race catalogue']);
       expect(screen.queryByRole('link', { name: 'Races' })).toBeNull();
       expect(screen.queryByRole('link', { name: 'Log in' })).toBeNull();
     });
