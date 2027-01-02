@@ -14,6 +14,9 @@ export const EXCLUDED_BIDDER_FIELDS = [
   'stripeCustomerId',
   'defaultPaymentMethodId',
   'tokenVersion',
+  'bannedAt',
+  'banExpiresAt',
+  'banReason',
   'updatedAt',
 ] as const satisfies readonly Prisma.BidderScalarFieldEnum[];
 
